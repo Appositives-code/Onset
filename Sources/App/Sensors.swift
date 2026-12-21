@@ -1,0 +1,72 @@
+import Foundation
+import SwiftUI
+
+struct Sensor: Identifiable, Equatable {
+    let id: String, name: String, group: Group
+    var value: Double
+    enum Group: String, CaseIterable { case cpu = "Processor", gpu = "Graphics", memory = "Memory and storage", battery = "Battery", body = "Case and airflow", other = "Other sensors" }
+}
+struct Fan: Identifiable, Equatable { let id: Int; var rpm: Double, min: Double, max: Double, manual: Bool
+    var fraction: Double { max > min ? Swift.min(1, Swift.max(0, (rpm - min) / (max - min))) : 0 } }
+
+/// Reads the Mac's own temperature sensors through the SMC. Nothing is estimated.
+final class SMC {
+    static let shared = SMC()
+    private let lock = NSLock()
+    private var temps: [(key: String, name: String, group: Sensor.Group)] = []
+    private var scanned = false
+
+    static let names: [String: (String, Sensor.Group)] = [
+        "TC0P": ("CPU, beside the chip", .cpu), "TC0E": ("CPU die, peak estimate", .cpu), "TC0F": ("CPU die, filtered peak", .cpu),
+        "TCXC": ("CPU package", .cpu), "TCMX": ("Hottest spot in the CPU", .cpu), "TCSA": ("CPU system agent", .cpu),
+        "TCGC": ("Built-in Intel graphics", .gpu), "TGDD": ("Radeon chip", .gpu), "TG0P": ("Radeon, beside the chip", .gpu), "TG1P": ("Radeon, second sensor", .gpu),
+        "TGDE": ("Radeon chip, edge", .gpu), "TGDF": ("Radeon chip, filtered", .gpu), "TGVF": ("Radeon power stage, filtered", .gpu), "TGVP": ("Radeon power stage", .gpu),
+        "TM0P": ("Memory", .memory), "TH0F": ("SSD, filtered", .memory), "TH0X": ("SSD, hottest", .memory),
+        "TH0a": ("SSD bank A1", .memory), "TH0b": ("SSD bank A2", .memory), "TH1a": ("SSD bank B1", .memory), "TH1b": ("SSD bank B2", .memory),
+        "TB0T": ("Battery", .battery), "TB1T": ("Battery cell 1", .battery), "TB2T": ("Battery cell 2", .battery),
+        "TA0V": ("Surrounding air", .body), "TaLC": ("Airflow, left", .body), "TaRC": ("Airflow, right", .body),
+        "Ts0P": ("Palm rest, left", .body), "Ts1P": ("Palm rest, right", .body), "Ts0S": ("Case underside 1", .body), "Ts1S": ("Case underside 2", .body), "Ts2S": ("Case underside 3", .body),
+        "Th1H": ("Heat pipe, left", .body), "Th2H": ("Heat pipe, right", .body), "TW0P": ("Wi-Fi", .other), "TPCD": ("Platform controller", .other),
+        "Tm0P": ("Logic board", .other), "TTLD": ("Thunderbolt, left", .other), "TTRD": ("Thunderbolt, right", .other),
+    ]
+    private func scan() {
+        scanned = true
+        guard onset_smc_open() == 0 else { return }
+        var k = [CChar](repeating: 0, count: 5), v = 0.0, t = [CChar](repeating: 0, count: 5)
+        for i in 0..<max(0, onset_smc_count()) {
+            guard onset_smc_key_at(i, &k) == 0, k[0] == 84 /* T */ else { continue }
+            let key = String(cString: k)
+            guard onset_smc_read(key, &v, &t) == 0, t[0] == 115 && t[1] == 112 || t[0] == 102, v > 5, v < 125 else { continue }
+            if let n = Self.names[key] { temps.append((key, n.0, n.1)); continue }
+            #if arch(arm64)
+            if key.hasPrefix("Tp") || key.hasPrefix("Te") { temps.append((key, "CPU sensor \(key)", .cpu)) }
+            else if key.hasPrefix("Tg") { temps.append((key, "GPU sensor \(key)", .gpu)) }
+            else if key.hasPrefix("Tm") { temps.append((key, "Memory sensor \(key)", .memory)) }
+            #else
+            if key.hasPrefix("TC"), key.hasSuffix("C"), let n = Int(key.dropFirst(2).dropLast()) { temps.append((key, "Core \(n)", .cpu)) }
+            #endif
+        }
+        temps.sort { $0.group.order != $1.group.order ? $0.group.order < $1.group.order : $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+    func read() -> (sensors: [Sensor], cpu: Double?, gpu: Double?, fans: [Fan], watts: Double?) {
+        lock.lock(); defer { lock.unlock() }
+        if !scanned { scan() }
+        var out: [Sensor] = [], v = 0.0
+        for t in temps where onset_smc_read(t.key, &v, nil) == 0 && v > 0 && v < 130 { out.append(Sensor(id: t.key, name: t.name, group: t.group, value: v)) }
+        func at(_ k: String) -> Double? { out.first { $0.id == k }?.value }
+        let cores = out.filter { $0.group == .cpu && $0.name.hasPrefix("Core ") }.map(\.value)
+        let armCPU = out.filter { $0.name.hasPrefix("CPU sensor") }.map(\.value), armGPU = out.filter { $0.group == .gpu }.map(\.value)
+        let cpu = at("TCXC") ?? cores.max() ?? armCPU.max() ?? at("TC0P")
+        let gpu = at("TG0P") ?? at("TCGC") ?? armGPU.max()
+        var fans: [Fan] = []
+        if onset_smc_read("FNum", &v, nil) == 0 {
+            for i in 0..<Int(v) {
+                func f(_ s: String) -> Double? { var x = 0.0; return onset_smc_read("F\(i)\(s)", &x, nil) == 0 ? x : nil }
+                if let r = f("Ac"), let lo = f("Mn"), let hi = f("Mx") { fans.append(Fan(id: i, rpm: r, min: lo, max: hi, manual: f("Md") == 1)) }
+            }
+        }
+        var w = 0.0
+        return (out, cpu, gpu, fans, onset_smc_read("PSTR", &w, nil) == 0 && w > 0 ? w : nil)
+    }
+}
+extension Sensor.Group { var order: Int { Self.allCases.firstIndex(of: self)! } }
