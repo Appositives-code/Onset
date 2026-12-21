@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>app.cove.Cove</string><key>CFBundleName</key><string>Tide</string><key>CFBundleDisplayName</key><string>Tide</string>
+<key>CFBundleExecutable</key><string>Tide</string><key>CFBundleIconFile</key><string>Tide</string><key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>1.1</string><key>CFBundleVersion</key><string>2</string><key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>TideRepository</key><string></string>
+<key>LSUIElement</key><true/><key>NSHighResolutionCapable</key><true/><key>NSPrincipalClass</key><string>NSApplication</string>
+<key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
+<key>NSBluetoothAlwaysUsageDescription</key><string>Tide shows when headphones and other devices connect, with their battery level.</string>
+<key>NSCalendarsFullAccessUsageDescription</key><string>Tide shows your next events in the notch.</string>
+<key>NSDownloadsFolderUsageDescription</key><string>Tide looks for old installers you may want to remove.</string>
+</dict></plist>

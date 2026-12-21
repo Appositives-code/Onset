@@ -1,0 +1,21 @@
+#!/bin/bash
+# Builds Tide.app with Apple's command line tools only.
+set -euo pipefail
+cd "$(dirname "$0")"; B=build; A=$B/Tide.app; MIN=14.0
+SDK=$(xcrun --show-sdk-path)
+rm -rf "$A"; mkdir -p "$A/Contents/"{MacOS,Resources,Frameworks}
+one() { local a=$1; mkdir -p $B/$a
+  clang -c -O2 -arch $a -mmacosx-version-min=$MIN Sources/CSMC/smc.c -o $B/$a/smc.o
+  clang -c -O2 -fobjc-arc -arch $a -mmacosx-version-min=$MIN Sources/CSMC/shim.m -o $B/$a/shim.o
+  swiftc ${OPT:--O} -wmo -file-prefix-map "$PWD"=. -swift-version 5 -target $a-apple-macosx$MIN -sdk "$SDK" -module-name Tide -import-objc-header Sources/CSMC/shim.h Sources/App/*.swift $B/$a/smc.o $B/$a/shim.o -framework IOKit -framework IOBluetooth -framework EventKit -framework CoreAudio -framework ServiceManagement -o $B/$a/Tide; }
+P=(); for a in ${ARCHS:-x86_64 arm64}; do one $a > $B/$a.log 2>&1 & P+=($!); done
+clang -O2 -fobjc-arc -dynamiclib -arch x86_64 -arch arm64 -arch arm64e -mmacosx-version-min=$MIN -framework Foundation -install_name @rpath/libtidemedia.dylib Sources/Media/tidemedia.m -o "$A/Contents/Frameworks/libtidemedia.dylib"
+clang -O2 -Wall -arch x86_64 -arch arm64 -mmacosx-version-min=$MIN Sources/Helper/helper.c Sources/CSMC/smc.c -framework IOKit -o "$A/Contents/MacOS/tide-helper"
+[ -f $B/Tide.icns ] || { swiftc Sources/icon.swift -o $B/icon && $B/icon $B/Tide.iconset && iconutil -c icns $B/Tide.iconset -o $B/Tide.icns; }
+F=0; for p in "${P[@]}"; do wait $p || F=1; done
+[ $F = 0 ] || { grep -hE "error:" $B/*.log | sort -u | head -40; exit 1; }
+O=(); for a in ${ARCHS:-x86_64 arm64}; do O+=($B/$a/Tide); done
+lipo -create "${O[@]}" -output "$A/Contents/MacOS/Tide"; strip -Sx "$A/Contents/MacOS/Tide"
+cp Info.plist "$A/Contents/"; plutil -replace TideRepository -string "${REPO:-$(cat .repository 2>/dev/null || true)}" "$A/Contents/Info.plist"; cp $B/Tide.icns Sources/Media/tidemedia.pl "$A/Contents/Resources/"
+codesign -f -s - "$A/Contents/Frameworks/libtidemedia.dylib"; codesign -f -s - -i app.cove.helper "$A/Contents/MacOS/tide-helper"; codesign -f -s - "$A"
+codesign --verify --deep --strict "$A" && echo "built $A"
