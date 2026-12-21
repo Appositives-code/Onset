@@ -1,0 +1,147 @@
+import AppKit
+import CryptoKit
+
+/// Opening a newer Tide, for example from its disk image, updates the installed one in place.
+/// Settings live outside the app, so they carry over.
+struct Updater {
+    enum Step: Equatable { case none, install, update(from: String), openInstalled }
+    var target = URL(fileURLWithPath: "/Applications/Tide.app")
+    /// Tide was called Cove in version 1.0. Its internal identifier is unchanged, so settings carry over.
+    var legacy = URL(fileURLWithPath: "/Applications/Cove.app")
+    var trash: (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }
+    static func info(_ u: URL) -> (id: String, version: String, build: Int)? {
+        guard let i = NSDictionary(contentsOf: u.appendingPathComponent("Contents/Info.plist")), let id = i["CFBundleIdentifier"] as? String else { return nil }
+        return (id, i["CFBundleShortVersionString"] as? String ?? "?", Int(i["CFBundleVersion"] as? String ?? "") ?? 0)
+    }
+    func plan(for me: URL) -> Step {
+        let p = me.standardizedFileURL.path
+        if p.hasPrefix("/Applications/") || p.hasPrefix(NSHomeDirectory() + "/Applications/") || p == target.standardizedFileURL.path { return .none }
+        guard let mine = Self.info(me) else { return .none }
+        guard let old = Self.info(target) else { return Self.info(legacy).map { $0.id == mine.id ? .update(from: $0.version) : .install } ?? .install }
+        guard old.id == mine.id else { return .none }
+        return mine.build > old.build ? .update(from: old.version) : .openInstalled
+    }
+    /// Copies the new app beside the old one, checks the copy, then swaps them in a single step.
+    func apply(from me: URL) throws {
+        let fm = FileManager.default, tmp = target.deletingLastPathComponent().appendingPathComponent(".Tide-\(UUID().uuidString).app")
+        defer { try? fm.removeItem(at: tmp) }
+        try fm.copyItem(at: me, to: tmp)
+        run("/usr/bin/xattr", ["-d", "com.apple.FinderInfo", tmp.path])
+        guard run("/usr/bin/codesign", ["--verify", "--deep", "--strict", tmp.path]).code == 0, Self.info(tmp)?.id == Self.info(me)?.id else {
+            throw NSError(domain: "Tide", code: 1, userInfo: [NSLocalizedDescriptionKey: "The new copy did not pass its check."])
+        }
+        if fm.fileExists(atPath: target.path) { _ = try fm.replaceItemAt(target, withItemAt: tmp) } else { try fm.moveItem(at: tmp, to: target) }
+        if legacy.path != me.path, Self.info(legacy)?.id == Self.info(target)?.id { try? trash(legacy) }
+    }
+
+    /// Runs first at launch. Returns true when another copy takes over and this one should quit.
+    static func handleLaunch() -> Bool {
+        let me = Bundle.main.bundleURL, u = Updater(), step = u.plan(for: me)
+        let others = { NSRunningApplication.runningApplications(withBundleIdentifier: "app.cove.Cove").filter { $0.processIdentifier != getpid() } }
+        func quitOthers() -> Bool { others().forEach { $0.terminate() }; for _ in 0..<50 where !others().isEmpty { RunLoop.main.run(until: Date().addingTimeInterval(0.1)) }; return others().isEmpty }
+        func handOver() -> Bool { run("/usr/bin/open", ["-n", u.target.path, "--args", "--relaunched"]).code == 0 }
+        let a = NSAlert(); a.icon = NSApp.applicationIconImage
+        switch step {
+        case .none: return false
+        case .openInstalled: if others().isEmpty { return handOver() }; return false
+        case .install: a.messageText = "Move Tide to Applications?"; a.informativeText = "Tide works best from there, and future versions can update it."; a.addButton(withTitle: "Move and Open")
+        case .update(let old): a.messageText = "Update Tide to \(info(me)?.version ?? "the new version")?"; a.informativeText = "This replaces version \(old) and keeps your settings."; a.addButton(withTitle: "Update")
+        }
+        a.addButton(withTitle: "Not Now")
+        NSApp.activate(ignoringOtherApps: true)
+        guard a.runModal() == .alertFirstButtonReturn else { return step != .install }
+        do {
+            guard quitOthers() else { throw NSError(domain: "Tide", code: 2, userInfo: [NSLocalizedDescriptionKey: "The older Tide is still open. Quit it, then try again."]) }
+            try u.apply(from: me); return handOver()
+        } catch {
+            let f = NSAlert(); f.messageText = "Tide could not be updated"; f.informativeText = "\(error.localizedDescription)\n\nYou can drag Tide to Applications and choose Replace instead. Your settings are kept either way."; f.runModal()
+            return true
+        }
+    }
+    static var justUpdated = false
+    static func noteVersion() {
+        let d = UserDefaults.standard, now = info(Bundle.main.bundleURL)?.build ?? 0, was = d.integer(forKey: "lastBuild")
+        guard now != was else { return }
+        d.set(now, forKey: "lastBuild"); justUpdated = d.bool(forKey: "welcomed")
+        // macOS ties Accessibility access to the exact build, and a stale entry blocks a new one. Clear Tide's own.
+        if justUpdated && !AXIsProcessTrusted() { run("/usr/bin/tccutil", ["reset", "Accessibility", "app.cove.Cove"]) }
+    }
+}
+
+/// Looks for newer releases on GitHub. It downloads nothing until the person chooses to update.
+final class Online: ObservableObject {
+    static let shared = Online()
+    struct Release: Equatable { let version: String, url: URL, sha256: String, page: URL? }
+    @Published var found: Release?
+    @Published var status: String?
+    @Published var busy = false
+    /// "owner/name", written into the app when it is built. Empty means there is nowhere to check.
+    static let repo = Bundle.main.object(forInfoDictionaryKey: "TideRepository") as? String ?? ""
+    static var available: Bool { repo.split(separator: "/").count == 2 }
+    private var timer: Timer?
+
+    func start() {
+        guard Self.available else { return }
+        timer = Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { [weak self] _ in self?.automatic() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20) { self.automatic() }
+    }
+    private func automatic() {
+        guard Prefs.shared.autoCheck, Date().timeIntervalSince(UserDefaults.standard.object(forKey: "lastCheck") as? Date ?? .distantPast) > 20 * 3600 else { return }
+        check(quiet: true)
+    }
+    static func newer(_ a: String, than b: String) -> Bool { a.compare(b, options: .numeric) == .orderedDescending }
+    /// Accepts only a release whose disk image comes over HTTPS with a checksum from GitHub.
+    static func parse(_ d: Data) -> Release? {
+        guard let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any], let tag = j["tag_name"] as? String, j["draft"] as? Bool != true, j["prerelease"] as? Bool != true,
+              let a = (j["assets"] as? [[String: Any]])?.first(where: { $0["name"] as? String == "Tide.dmg" }),
+              let u = (a["browser_download_url"] as? String).flatMap(URL.init(string:)), u.scheme == "https",
+              let g = a["digest"] as? String, g.hasPrefix("sha256:"), g.count == 71 else { return nil }
+        return Release(version: tag.hasPrefix("v") ? String(tag.dropFirst()) : tag, url: u, sha256: String(g.dropFirst(7)).lowercased(), page: (j["html_url"] as? String).flatMap(URL.init(string:)))
+    }
+    func check(quiet: Bool = false) {
+        guard Self.available, !busy, let u = URL(string: "https://api.github.com/repos/\(Self.repo)/releases/latest") else { return }
+        busy = true; status = quiet ? nil : "Checking"
+        var r = URLRequest(url: u, timeoutInterval: 20); r.setValue("Tide", forHTTPHeaderField: "User-Agent"); r.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        URLSession.shared.dataTask(with: r) { d, resp, _ in DispatchQueue.main.async {
+            self.busy = false
+            guard (resp as? HTTPURLResponse)?.statusCode == 200, let d, let rel = Self.parse(d) else { self.status = quiet ? nil : "Could not check for updates. Try again later."; return }
+            UserDefaults.standard.set(Date(), forKey: "lastCheck")
+            let mine = Updater.info(Bundle.main.bundleURL)?.version ?? "0"
+            if Self.newer(rel.version, than: mine) { self.found = rel; self.status = nil; if quiet { Activities.shared.present(.update(rel.version), for: 6) } }
+            else { self.found = nil; self.status = "Tide is up to date." }
+        } }.resume()
+    }
+    func install() {
+        guard let rel = found, !busy else { return }
+        busy = true; status = "Downloading Tide \(rel.version)"
+        URLSession.shared.downloadTask(with: rel.url) { f, _, e in
+            let r = Result { () throws -> Void in
+                guard let f else { throw e ?? Self.fail("The download did not finish.") }
+                try Self.install(dmg: f, sha256: rel.sha256, updater: Updater())
+            }
+            DispatchQueue.main.async {
+                self.busy = false
+                switch r {
+                case .failure(let e): self.status = "The update was not installed. \(e.localizedDescription)"
+                case .success: Tide.run("/usr/bin/open", ["-n", Updater().target.path, "--args", "--relaunched"]); NSApp.terminate(nil)
+                }
+            }
+        }.resume()
+    }
+    static func fail(_ s: String) -> NSError { NSError(domain: "Tide", code: 3, userInfo: [NSLocalizedDescriptionKey: s]) }
+    /// Checks the download against GitHub's checksum before opening it, then swaps the app.
+    static func install(dmg: URL, sha256: String, updater: Updater) throws {
+        let sum = SHA256.hash(data: try Data(contentsOf: dmg, options: .mappedIfSafe)).map { String(format: "%02x", $0) }.joined()
+        guard sum == sha256 else { throw fail("The download was damaged or changed.") }
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("tide-update-\(UUID().uuidString)"), image = dir.appendingPathComponent("Tide.dmg"), mount = dir.appendingPathComponent("mount")
+        try FileManager.default.createDirectory(at: mount, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try FileManager.default.copyItem(at: dmg, to: image)
+        guard Tide.run("/usr/bin/hdiutil", ["attach", "-quiet", "-nobrowse", "-readonly", "-mountpoint", mount.path, image.path]).code == 0 else { throw fail("The disk image could not be opened.") }
+        defer { Tide.run("/usr/bin/hdiutil", ["detach", "-quiet", "-force", mount.path]) }
+        let new = mount.appendingPathComponent("Tide.app")
+        guard let n = Updater.info(new), n.id == "app.cove.Cove" else { throw fail("The disk image does not contain Tide.") }
+        if let old = Updater.info(updater.target), n.build <= old.build { throw fail("That version is not newer.") }
+        try updater.apply(from: new)
+    }
+}

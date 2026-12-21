@@ -1,0 +1,45 @@
+import AppKit
+import SwiftUI
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var item: NSStatusItem?
+    func applicationDidFinishLaunching(_ n: Notification) {
+        NSApp.setActivationPolicy(.accessory)
+        let mates = { NSRunningApplication.runningApplications(withBundleIdentifier: "app.cove.Cove").count }
+        if args.contains("--relaunched") { for _ in 0..<60 where mates() > 1 { RunLoop.main.run(until: Date().addingTimeInterval(0.1)) } }
+        else if !args.contains("--in-place"), Updater.handleLaunch() { exit(0) }
+        if mates() > 1 { exit(0) }
+        Updater.noteVersion()
+        let s = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        s.button?.image = NSImage(systemSymbolName: "water.waves", accessibilityDescription: "Tide")
+        let m = NSMenu()
+        m.addItem(withTitle: "Open the Notch", action: #selector(notch), keyEquivalent: "").target = self
+        m.addItem(.separator())
+        for p in Page.allCases { let i = m.addItem(withTitle: p == .settings ? "Settings…" : p.title, action: #selector(page(_:)), keyEquivalent: p == .settings ? "," : ""); i.target = self; i.representedObject = p.rawValue }
+        m.addItem(.separator()); m.addItem(withTitle: "Quit Tide", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        s.menu = m; item = s
+        let main = NSMenu(), a = NSMenuItem(); main.addItem(a); a.submenu = NSMenu()
+        a.submenu!.addItem(withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"); a.submenu!.addItem(withTitle: "Quit Tide", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let e = NSMenuItem(), em = NSMenu(title: "Edit"); main.addItem(e); e.submenu = em
+        em.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x"); em.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c"); em.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        NSApp.mainMenu = main
+        Stats.shared.start(); Battery.shared.start(); Volume.shared.start(); Media.shared.start(); Power.shared.start(); CalendarStore.shared.start()
+        Inbox.shared.start(); Online.shared.start(); Clipboard.shared.refresh(); Switches.shared.refresh(); Bluetooth.shared.start(); KeyTap.shared.refresh(); NotchManager.shared.start()
+        if !UserDefaults.standard.bool(forKey: "welcomed") { UserDefaults.standard.set(true, forKey: "welcomed"); MainWindow.shared.show(.settings) }
+        else if Updater.justUpdated { MainWindow.shared.show(.settings) }
+    }
+    func applicationShouldHandleReopen(_ s: NSApplication, hasVisibleWindows v: Bool) -> Bool { MainWindow.shared.show(); return true }
+    func applicationWillTerminate(_ n: Notification) { Power.shared.shutdown(); Media.shared.stop() }
+    @objc private func notch() { NotchManager.shared.toggle() }
+    @objc private func page(_ i: NSMenuItem) { MainWindow.shared.show(Page(rawValue: i.representedObject as! String)) }
+}
+
+let args = CommandLine.arguments
+if args.count > 1, args[1] == "--self-test" { SelfTest.run(); exit(SelfTest.failed == 0 ? 0 : 1) }
+let app = NSApplication.shared
+if args.count > 2, args[1] == "--snapshots" { Snapshots.run(to: URL(fileURLWithPath: args[2])); exit(0) }
+if args.count > 1, args[1] == "--live-check" { LiveCheck.run() }
+if args.count > 1, args[1] == "--idle-check" { LiveCheck.idle() }
+let delegate = AppDelegate()
+app.delegate = delegate
+app.run()

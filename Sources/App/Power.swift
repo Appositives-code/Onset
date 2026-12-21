@@ -1,0 +1,131 @@
+import AppKit
+import IOKit.pwr_mgt
+import SwiftUI
+
+/// Performance controls. Everything needing root goes through the small helper.
+final class Power: ObservableObject {
+    static let shared = Power()
+    enum Profile: String, CaseIterable, Identifiable {
+        case quiet, balanced, boost
+        var id: String { rawValue }
+        var title: String { ["quiet": "Quiet", "balanced": "Balanced", "boost": "Full power"][rawValue]! }
+        var symbol: String { ["quiet": "leaf", "balanced": "circle.lefthalf.filled", "boost": "bolt"][rawValue]! }
+        var blurb: String { ["quiet": "Low Power Mode on, cooler and silent", "balanced": "Everything set the way macOS ships it", "boost": "Low Power Mode off, fans raised early to prevent slowdowns"][rawValue]! }
+    }
+    @Published var installed = false
+    @Published var lowPower = false
+    @Published var gpuMode: Int?          // 0 integrated, 1 discrete, 2 automatic
+    @Published var fanPercent: Double?    // nil means macOS is in charge
+    @Published var awake = false
+    @Published var busy = false
+    @Published var message: String?
+    private var assertion: IOPMAssertionID = 0
+    private var beat: Timer?
+    private let q = DispatchQueue(label: "app.cove.power")
+    static let sock = "/var/run/app.cove.helper.sock"
+
+    var profile: Profile? {
+        if lowPower && fanPercent == nil { return .quiet }
+        if !lowPower && fanPercent == nil && (gpuMode == nil || gpuMode == 2) { return .balanced }
+        if !lowPower, let f = fanPercent, f >= 60 { return .boost }
+        return nil
+    }
+    func start() { refresh(); beat = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in self?.heartbeat() } }
+    func refresh() {
+        q.async {
+            let up = Self.ask("ping") != nil
+            let s = String(data: run("/usr/bin/pmset", ["-g"]).out, encoding: .utf8) ?? ""
+            var vals: [String: Int] = [:]
+            for line in s.split(separator: "\n") {
+                let f = line.split(separator: " ")
+                if f.count > 1, let n = Int(f[1]) { vals[String(f[0])] = n }
+            }
+            let low = vals["lowpowermode"] == 1, gpu = vals["gpuswitch"]
+            DispatchQueue.main.async { self.installed = up; self.lowPower = low; self.gpuMode = gpu }
+        }
+    }
+    private func heartbeat() {
+        guard installed, fanPercent != nil else { return }
+        q.async {
+            let r = Self.ask("ping")
+            DispatchQueue.main.async {
+                if r == nil { self.installed = false; self.fanPercent = nil }
+                else if r == "ok auto" { self.fanPercent = nil; self.message = "The Mac got hot, so fan control went back to macOS." }
+            }
+        }
+    }
+    static func ask(_ cmd: String) -> String? {
+        let f = socket(AF_UNIX, SOCK_STREAM, 0); guard f >= 0 else { return nil }
+        defer { close(f) }
+        var on: Int32 = 1; setsockopt(f, SOL_SOCKET, SO_NOSIGPIPE, &on, 4)
+        var tv = timeval(tv_sec: 8, tv_usec: 0); setsockopt(f, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
+        var a = sockaddr_un(); a.sun_family = sa_family_t(AF_UNIX)
+        withUnsafeMutableBytes(of: &a.sun_path) { p in _ = sock.withCString { strlcpy(p.baseAddress!.assumingMemoryBound(to: CChar.self), $0, p.count) } }
+        let ok = withUnsafePointer(to: &a) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(f, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) } }
+        guard ok == 0, (cmd + "\n").withCString({ write(f, $0, strlen($0)) }) > 0 else { return nil }
+        var b = [UInt8](repeating: 0, count: 64); let n = read(f, &b, 63)
+        return n > 0 ? String(decoding: b[0..<n], as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) : nil
+    }
+    private func send(_ cmds: [String], then: @escaping () -> Void) {
+        busy = true; message = nil
+        q.async {
+            var fail: String?
+            for c in cmds { let r = Self.ask(c); if r != "ok" { fail = r ?? "The helper did not answer."; break } }
+            DispatchQueue.main.async {
+                self.busy = false
+                if let f = fail { self.message = f == "err hot" ? "The CPU is above 92°C, so macOS keeps control of the fans." : "That setting could not be changed (\(f))." } else { then() }
+                self.refresh()
+            }
+        }
+    }
+    func apply(_ p: Profile) {
+        let gpu = gpuMode != nil
+        switch p {
+        case .quiet: send(["fan auto", "lowpower 1"]) { self.fanPercent = nil }
+        case .balanced: send(["fan auto", "lowpower 0"] + (gpu ? ["gpu 2"] : [])) { self.fanPercent = nil }
+        case .boost: send(["lowpower 0", "fan 70"]) { self.fanPercent = 70 }
+        }
+    }
+    func setFan(_ p: Double?) { send([p.map { "fan \(Int($0))" } ?? "fan auto"]) { self.fanPercent = p } }
+    func setLowPower(_ on: Bool) { send(["lowpower \(on ? 1 : 0)"]) {} }
+    func setGPU(_ m: Int) { send(["gpu \(m)"]) {} }
+    func setAwake(_ on: Bool) {
+        if on, assertion == 0 {
+            awake = IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleDisplaySleep as CFString, IOPMAssertionLevel(kIOPMAssertionLevelOn), "Tide is keeping this Mac awake" as CFString, &assertion) == kIOReturnSuccess
+        } else if !on, assertion != 0 { IOPMAssertionRelease(assertion); assertion = 0; awake = false }
+    }
+    func shutdown() { if fanPercent != nil { _ = Self.ask("fan auto") }; setAwake(false) }
+
+    // MARK: helper install
+
+    static let installScript = """
+    set -e
+    L=app.cove.helper
+    D=/Library/PrivilegedHelperTools
+    P=/Library/LaunchDaemons/$L.plist
+    case "$2" in ''|*[!0-9]*) exit 9;; esac
+    /bin/launchctl bootout system/$L 2>/dev/null || true
+    /bin/mkdir -p "$D"
+    /usr/bin/install -o root -g wheel -m 0755 "$1" "$D/$L"
+    /usr/bin/printf '%s' '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>Label</key><string>app.cove.helper</string><key>ProgramArguments</key><array><string>/Library/PrivilegedHelperTools/app.cove.helper</string><string>--uid</string><string>'"$2"'</string></array><key>RunAtLoad</key><true/><key>KeepAlive</key><true/></dict></plist>' > "$P"
+    /usr/sbin/chown root:wheel "$P"
+    /bin/chmod 644 "$P"
+    /bin/launchctl bootstrap system "$P"
+    """
+    static let removeScript = """
+    /bin/launchctl bootout system/app.cove.helper 2>/dev/null
+    /bin/rm -f /Library/LaunchDaemons/app.cove.helper.plist /Library/PrivilegedHelperTools/app.cove.helper /var/run/app.cove.helper.sock
+    """
+    func install() {
+        guard let h = Bundle.main.url(forAuxiliaryExecutable: "tide-helper") else { message = "The helper is missing from the app."; return }
+        admin(Self.installScript, [h.path, "\(getuid())"], "Tide needs to install its helper to control fans, Low Power Mode and graphics switching.")
+    }
+    func removeHelper() { fanPercent = nil; admin(Self.removeScript, [], "Tide will remove its performance helper.") }
+    private func admin(_ s: String, _ a: [String], _ p: String) {
+        busy = true; message = nil
+        q.async {
+            let r = runAsAdmin(s, args: a, prompt: p); Thread.sleep(forTimeInterval: 0.8)
+            DispatchQueue.main.async { self.busy = false; if !r.ok { self.message = r.message }; self.refresh() }
+        }
+    }
+}
