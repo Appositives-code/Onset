@@ -9,7 +9,7 @@ static class Tests {
     /// What is under the pointer, for a pointer check that failed.
     static string Where(Window w) {
         Native.GetCursorPos(out var p); var h = Native.WindowFromPoint(p); var n = new System.Text.StringBuilder(64); Native.GetClassName(h, n, 64); var me = new System.Windows.Interop.WindowInteropHelper(w).Handle; Native.GetWindowRect(me, out var r); var front = new System.Text.StringBuilder(128); Native.GetWindowText(h, front, 128);
-        return $"pointer {(int)p},{(int)(p >> 32)} over {n} "{front}" (island {h == me}); island at {r.L},{r.T} to {r.R},{r.B}; screen {SystemParameters.PrimaryScreenWidth}x{SystemParameters.PrimaryScreenHeight}, scale {Scale(w)}, visible {w.Visibility}, mouse present {System.Windows.Forms.SystemInformation.MousePresent}";
+        return $"pointer {(int)p},{(int)(p >> 32)} over {n} '{front}' (island {h == me}); island at {r.L},{r.T} to {r.R},{r.B}; screen {SystemParameters.PrimaryScreenWidth}x{SystemParameters.PrimaryScreenHeight}, scale {Scale(w)}, visible {w.Visibility}, mouse present {System.Windows.Forms.SystemInformation.MousePresent}";
     }
     static void Settle(double ms = 60) { var f = new DispatcherFrame(); var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(ms) }; t.Tick += (_, _) => { t.Stop(); f.Continue = false; }; t.Start(); Dispatcher.PushFrame(f); }
     /// A colorful backdrop, so glass can be judged.
