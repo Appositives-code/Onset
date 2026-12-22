@@ -57,3 +57,21 @@ jobs:
             results
             *.log
           retention-days: 14
+  keep:
+    # Drafts are not public. They hold the pictures and downloads until someone looks at them and publishes.
+    needs: build
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: got
+      - run: |
+          for d in got/*/; do n=$(basename "$d"); mv "$d"*.exe . 2>/dev/null || true; (cd "$d" && zip -qr "$OLDPWD/$n-results.zip" .); done
+          bash .github/draft.sh check-windows "Windows check results" *-results.zip *.exe
