@@ -80,3 +80,23 @@ jobs:
             bench.txt
             bench-*.png
           retention-days: 14
+  keep:
+    # Drafts are not public. They hold the pictures and downloads until someone looks at them and publishes.
+    needs: build
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: got
+      - run: |
+          for d in got/result-*/; do n=$(basename "$d"); (cd "$d" && zip -qr "$OLDPWD/$n.zip" .); done
+          ls result-*.zip > /dev/null 2>&1 && bash .github/draft.sh check-mac "Mac check results" result-*.zip || true
+      - if: needs.build.result == 'success'
+        run: bash .github/draft.sh v2.0 "Onset 2.0" got/dmg-macos-26/Onset.dmg got/dmg-macos-26/Onset.dmg
