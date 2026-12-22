@@ -122,7 +122,13 @@ sealed class Island : Window {
     public void AddFiles(IEnumerable<string> f) { foreach (var p in f) if (!Shelf.Contains(p, StringComparer.OrdinalIgnoreCase)) Shelf.Insert(0, p); Draw(); }
 
     // Drawing
-    public void Draw() { live = null; stage.Children.Clear(); stage.Children.Add(Open ? Opened() : Closed_()); }
+    string drawn = "";
+    public void Draw() {
+        live = null; stage.Children.Clear(); body = null; var all = Open ? Opened() : Closed_(); stage.Children.Add(all);
+        Color? glow = Open && Tab == "now" && Media.Active ? Media.Color : null; if (glow != shape.Glow) { shape.Glow = glow; shape.InvalidateVisual(); }
+        var now = Open ? Tab : alert?.text ?? "closed"; if (now != drawn) { drawn = now; Arrive(body ?? (FrameworkElement)all, Open ? 7 : 3, Open ? 240 : 180); }
+    }
+    FrameworkElement? body;
     Brush Tint => Accent(O);
     /// Music takes its color from the cover.
     Color Song => Media.Color ?? ((SolidColorBrush)Tint).Color;
@@ -148,7 +154,7 @@ sealed class Island : Window {
     UIElement Opened() {
         var top = new DockPanel { Margin = new(18, 8, 18, 0), LastChildFill = false }; StackPanel l = Row(3), r = Row(3);
         foreach (var t in O.Shown) (RightTabs.Contains(t) ? r : l).Put(TabButton(t)); DockPanel.SetDock(l, Dock.Left); DockPanel.SetDock(r, Dock.Right); top.Children.Add(l); top.Children.Add(r);
-        var body = Tab switch { "calendar" => Calendar(), "shelf" => ShelfTab(), "clipboard" => ClipTab(), "timer" => TimerTab(), "system" => SystemTab(), "tools" => ToolsTab(), _ => Now() }; ((FrameworkElement)body).Margin = new(24, 12, 24, 22);
+        body = (FrameworkElement)(Tab switch { "calendar" => Calendar(), "shelf" => ShelfTab(), "clipboard" => ClipTab(), "timer" => TimerTab(), "system" => SystemTab(), "tools" => ToolsTab(), _ => Now() }); body.Margin = new(24, 12, 24, 22);
         var g = new Grid { Width = O.OpenWidth, Height = OpenHeight, HorizontalAlignment = HorizontalAlignment.Center }; g.RowDefinitions.Add(new() { Height = GridLength.Auto }); g.RowDefinitions.Add(new()); g.Children.Add(top); Grid.SetRow(body, 1); g.Children.Add(body); return g;
     }
     static Grid Split(FrameworkElement left, FrameworkElement right, double side) { var g = new Grid(); g.ColumnDefinitions.Add(new()); g.ColumnDefinitions.Add(new() { Width = new(side) }); Grid.SetColumn(right, 1); left.Margin = new(0, 0, 26, 0); g.Children.Add(left); g.Children.Add(right); return g; }

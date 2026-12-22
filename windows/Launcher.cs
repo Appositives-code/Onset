@@ -43,7 +43,7 @@ sealed class Launcher : Window {
         scroll = new() { Content = new Grid { Children = { grid, none } }, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, Focusable = false, Margin = new(0, 0, 0, 40) };
         var d = new DockPanel(); DockPanel.SetDock(bar, Dock.Top); d.Children.Add(bar); d.Children.Add(scroll); Content = d;
         MouseLeftButtonUp += (_, _) => Leave(); Deactivated += (_, _) => Leave(); PreviewKeyDown += Keys; Closing += (_, _) => closing = true;
-        Loaded += async (_, _) => { Activate(); Native.SetForegroundWindow(new System.Windows.Interop.WindowInteropHelper(this).Handle); find.Focus(); Fill(); var n = all; await Load(); if (!closing && !n.Select(e => e.Id).SequenceEqual(all.Select(e => e.Id))) Fill(); };
+        Loaded += async (_, _) => { Arrive(d, 14, 260); Activate(); Native.SetForegroundWindow(new System.Windows.Interop.WindowInteropHelper(this).Handle); find.Focus(); Fill(); var n = all; await Load(); if (!closing && !n.Select(e => e.Id).SequenceEqual(all.Select(e => e.Id))) Fill(); };
     }
     /// A dark sky with light coming over the horizon at the bottom.
     static Brush Horizon() { var b = new RadialGradientBrush(new GradientStopCollection { new(C("#F0204F9C"), 0), new(C("#EE0D1E40"), .45), new(C("#EC05080F"), 1) }) { Center = new(.5, 1.12), GradientOrigin = new(.5, 1.12), RadiusX = .95, RadiusY = .8 }; b.Freeze(); return b; }

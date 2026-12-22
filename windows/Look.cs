@@ -47,6 +47,8 @@ static class Look {
         var c = new FrameworkElementFactory(typeof(ContentPresenter)); c.SetBinding(FrameworkElement.HorizontalAlignmentProperty, new System.Windows.Data.Binding("HorizontalContentAlignment") { RelativeSource = System.Windows.Data.RelativeSource.TemplatedParent }); c.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center); f.AppendChild(c);
         var b = new Button { Content = inside, Padding = pad ?? new Thickness(8), Background = back ?? Clear, BorderThickness = default, Cursor = Cursors.Hand, ToolTip = name, Template = new ControlTemplate(typeof(Button)) { VisualTree = f }, FocusVisualStyle = Focus(round) };
         var rest = b.Background; b.MouseEnter += (_, _) => b.Background = Hover; b.MouseLeave += (_, _) => b.Background = rest; b.Click += (_, e) => { e.Handled = true; act(); };
+        var z = new ScaleTransform(1, 1); b.RenderTransform = z; b.RenderTransformOrigin = new(.5, .5); void Press(double v) { if (!Motion) return; var a = new DoubleAnimation(v, TimeSpan.FromMilliseconds(v < 1 ? 70 : 220)) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut } }; z.BeginAnimation(ScaleTransform.ScaleXProperty, a); z.BeginAnimation(ScaleTransform.ScaleYProperty, a); }
+        b.PreviewMouseLeftButtonDown += (_, _) => Press(.95); b.PreviewMouseLeftButtonUp += (_, _) => Press(1); b.MouseLeave += (_, _) => { if (z.ScaleX < 1) Press(1); };
         System.Windows.Automation.AutomationProperties.SetName(b, name); return b;
     }
     static Style Focus(double r) {
@@ -107,6 +109,11 @@ static class Look {
         g.Children.Add(new Polyline { Points = [.. pts], Stroke = new SolidColorBrush(c), StrokeThickness = 2, StrokeLineJoin = PenLineJoin.Round }); return g;
     }
     public static bool Motion => SystemParameters.ClientAreaAnimation;
+    /// Fades something in while it settles into place.
+    public static void Arrive(FrameworkElement e, double fromY = 7, int ms = 220) {
+        if (!Motion) return; var ease = new CubicEase { EasingMode = EasingMode.EaseOut }; var t = new TranslateTransform(0, fromY); e.RenderTransform = t; e.Opacity = 0;
+        t.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(ms)) { EasingFunction = ease }); e.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(ms)) { EasingFunction = ease });
+    }
     public static void To(FrameworkElement e, DependencyProperty p, double v, int ms = 320) {
         if (!Motion) { e.BeginAnimation(p, null); e.SetValue(p, v); return; }
         e.BeginAnimation(p, new DoubleAnimation(v, TimeSpan.FromMilliseconds(ms)) { EasingFunction = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = .18 } });
@@ -116,18 +123,20 @@ static class Look {
 
 /// The island's outline: it grows out of the screen edge with curved shoulders, or floats as a pill.
 sealed class Shell : Decorator {
-    public Brush? Fill; public Pen? Edge; public double Flare = 8, Round = 16; public bool Pill; public string Skin = "";
+    public Brush? Fill; public Pen? Edge; public double Flare = 8, Round = 16; public bool Pill; public string Skin = ""; public Color? Glow;
+    /// The cover's color, spread softly behind it.
+    void Shine(DrawingContext d, double w, double h) { if (Glow is not { } g) return; var c = new Point(w * .13, h * .58); var b = new RadialGradientBrush(new GradientStopCollection { new(Color.FromArgb(96, g.R, g.G, g.B), 0), new(Color.FromArgb(34, g.R, g.G, g.B), .45), new(Color.FromArgb(0, g.R, g.G, g.B), 1) }) { MappingMode = BrushMappingMode.Absolute, Center = c, GradientOrigin = c, RadiusX = w * .46, RadiusY = h * 1.25 }; b.Freeze(); d.DrawRectangle(b, null, new(0, 0, w, h)); }
     protected override Size MeasureOverride(Size s) { Child?.Measure(s); return new(0, 0); }
     protected override Size ArrangeOverride(Size s) { var f = Pill ? 0 : Math.Min(Flare, s.Width / 2); Child?.Arrange(new(f, 0, Math.Max(0, s.Width - 2 * f), s.Height)); InvalidateVisual(); return s; }
     protected override void OnRender(DrawingContext d) {
         double w = RenderSize.Width, h = RenderSize.Height; if (w < 1 || h < 1) return;
-        if (Pill) { var r = Math.Min(Round, h / 2); d.DrawRoundedRectangle(Fill, null, new(0, 0, w, h), r, r); d.PushClip(new RectangleGeometry(new(0, 0, w, h), r, r)); Look.Light(d, Skin, w, h); d.Pop(); if (Edge != null) d.DrawRoundedRectangle(null, Edge, new(.6, .6, w - 1.2, h - 1.2), r, r); return; }
+        if (Pill) { var r = Math.Min(Round, h / 2); d.DrawRoundedRectangle(Fill, null, new(0, 0, w, h), r, r); d.PushClip(new RectangleGeometry(new(0, 0, w, h), r, r)); Look.Light(d, Skin, w, h); Shine(d, w, h); d.Pop(); if (Edge != null) d.DrawRoundedRectangle(null, Edge, new(.6, .6, w - 1.2, h - 1.2), r, r); return; }
         double f = Math.Min(Flare, h / 2), b = Math.Max(0, Math.Min(Round, Math.Min(h - f, (w - 2 * f) / 2))), k = b * .3; var g = new StreamGeometry();
         using (var c = g.Open()) {
             c.BeginFigure(new(0, 0), true, false); c.QuadraticBezierTo(new(f, 0), new(f, f), true, true); c.LineTo(new(f, h - b), true, true); c.BezierTo(new(f, h - k), new(f + k, h), new(f + b, h), true, true);
             c.LineTo(new(w - f - b, h), true, true); c.BezierTo(new(w - f - k, h), new(w - f, h - k), new(w - f, h - b), true, true); c.LineTo(new(w - f, f), true, true); c.QuadraticBezierTo(new(w - f, 0), new(w, 0), true, true);
         }
-        g.Freeze(); d.DrawGeometry(Fill, null, g); d.PushClip(g); Look.Light(d, Skin, w, h); d.Pop();
+        g.Freeze(); d.DrawGeometry(Fill, null, g); d.PushClip(g); Look.Light(d, Skin, w, h); Shine(d, w, h); d.Pop();
         if (Edge != null) { d.PushClip(new RectangleGeometry(new(0, 1.5, w, h))); d.DrawGeometry(null, Edge, g); d.Pop(); }
     }
 }
