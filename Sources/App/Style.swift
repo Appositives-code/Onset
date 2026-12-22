@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// A colour that can be saved.
+/// A color that can be saved.
 struct RGB: Codable, Equatable, Hashable {
     var r, g, b: Double
     init(_ r: Double, _ g: Double, _ b: Double) { self.r = r; self.g = g; self.b = b }
@@ -10,7 +10,7 @@ struct RGB: Codable, Equatable, Hashable {
     static let black = RGB(0, 0, 0), white = RGB(1, 1, 1)
     var color: Color { Color(.sRGB, red: r, green: g, blue: b) }
     var ns: NSColor { NSColor(srgbRed: r, green: g, blue: b, alpha: 1) }
-    /// How bright the colour looks, from 0 to 1.
+    /// How bright the color looks, from 0 to 1.
     var luminance: Double { 0.2126 * r + 0.7152 * g + 0.0722 * b }
     func mixed(with o: RGB, _ k: Double) -> RGB { RGB(r + (o.r - r) * k, g + (o.g - g) * k, b + (o.b - b) * k) }
 }
@@ -43,7 +43,7 @@ struct Skin: Codable, Equatable {
     var top = RGB.black, bottom = RGB(hex: 0x0b2a5c)
     /// Direction of the gradient in degrees. Zero runs from top to bottom.
     var angle = 0.0
-    /// How much colour sits on top of glass.
+    /// How much color sits on top of glass.
     var tint = 0.35
     init(_ f: Finish, _ top: RGB = .black, _ bottom: RGB = RGB(hex: 0x0b2a5c), angle: Double = 0, tint: Double = 0.35) { finish = f; self.top = top; self.bottom = bottom; self.angle = angle; self.tint = tint }
     var points: (UnitPoint, UnitPoint) {
@@ -51,7 +51,7 @@ struct Skin: Codable, Equatable {
         return (UnitPoint(x: 0.5 - x, y: 0.5 - y), UnitPoint(x: 0.5 + x, y: 0.5 + y))
     }
     var gradient: LinearGradient { LinearGradient(colors: [top.color, bottom.color], startPoint: points.0, endPoint: points.1) }
-    /// Darkens pale colours enough for white text to stay readable.
+    /// Darkens pale colors enough for white text to stay readable.
     var scrim: Double {
         switch finish {
         case .system: return 0
@@ -116,7 +116,7 @@ enum WaveStyle: String, Codable, CaseIterable, Identifiable {
 enum Outline: String, Codable, CaseIterable, Identifiable {
     case off, soft, accent, artwork
     var id: String { rawValue }
-    var title: String { ["off": "None", "soft": "Soft white", "accent": "Accent colour", "artwork": "Artwork colour"][rawValue]! }
+    var title: String { ["off": "None", "soft": "Soft white", "accent": "Accent color", "artwork": "Artwork color"][rawValue]! }
 }
 
 /// Everything about how the notch looks and moves.

@@ -136,7 +136,7 @@ extension SelfTest {
         var w = NotchLook(); w.skin = Skin(.gradient, RGB(hex: 0x123456), RGB(hex: 0xffffff), angle: 40); w.tabOrder = ["convert"]
         check("a look survives saving", (try? JSONDecoder().decode(NotchLook.self, from: JSONEncoder().encode(w))) == w)
         w.openWidth = 9999; w.openHeight = -4; check("sizes stay in range", w.safeWidth == 980 && w.safeHeight == 152)
-        check("white text stays readable on pale colours", Skin(.solid, .white).scrim > 0.6 && Skin(.solid).scrim == 0 && Skin(.gradient, .black, .white).scrim > 0.6)
+        check("white text stays readable on pale colors", Skin(.solid, .white).scrim > 0.6 && Skin(.solid).scrim == 0 && Skin(.gradient, .black, .white).scrim > 0.6)
         w.hiddenTabs = NotchModel.Tab.allCases.map(\.rawValue); check("one tab always remains", NotchModel.Tab.shown(w) == [.now])
         w.hiddenTabs = ["now"]; check("tabs follow the chosen order", NotchModel.Tab.shown(w).first == .convert && !NotchModel.Tab.shown(w).contains(.now) && NotchModel.Tab.shown(w).count == NotchModel.Tab.allCases.count - 1)
         let pill = NotchShape(flare: 6, round: 11, pill: true).path(in: CGRect(x: 0, y: 0, width: 200, height: 30)).boundingRect

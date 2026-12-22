@@ -2,7 +2,7 @@ import AppKit
 import ApplicationServices
 import SwiftUI
 
-/// Places a coloured or glass layer just behind the menu bar and, if asked, behind the Dock.
+/// Places a colored or glass layer just behind the menu bar and, if asked, behind the Dock.
 /// Apple's own bars stay untouched on top; nothing in macOS is modified.
 final class Backdrops {
     static let shared = Backdrops()

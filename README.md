@@ -1,6 +1,6 @@
 # Onset
 
-Onset turns the top of your Mac's screen into a place for music, messages, battery and quick controls. It also shows real temperatures, cleans up files and uninstalls apps completely. It works on Macs with or without a notch.
+Onset turns the top of your Mac's screen into a place for music, messages, files and quick controls. It also converts files, launches apps, shows real temperatures, cleans up and uninstalls apps completely. It was called Tide before version 2.0. It works on Macs with or without a notch.
 
 ![Onset open, showing music, the date and battery](docs/now.png)
 
@@ -11,9 +11,26 @@ Onset turns the top of your Mac's screen into a place for music, messages, batte
 - Notifications from Mail, Messages and other apps, plus unread counts
 - Battery percentage, time left, charging and low battery
 - Volume, brightness and keyboard light indicators
-- Calendar events, Bluetooth devices, Focus changes and the Lock Screen
+- A month calendar with your events, and a button that joins video meetings
+- Shuffle, repeat and a picker for where sound plays
+- Bluetooth devices, Focus changes, and cards on the Lock Screen
 - A shelf for files, clipboard history and a timer
 - Switches for dark mode, microphone, keep awake, screenshot and display
+
+**Converter**
+- Hold Shift while dragging a file to convert it, Command for tools, or Control for file actions
+- Images, PDFs, documents, subtitles, sound and video, all converted on your Mac
+- 26 tools, such as crop and redact, remove background, merge PDFs, read text and trim
+- WebP, more video formats, Crop video and Sound to video need FFmpeg, which you install yourself
+
+**Launcher**
+- Command, Shift and Space opens every app, with search, pages and folders
+- Your own grid, background, shortcut and hot corner, plus layout backups
+
+**Appearance**
+- Solid, gradient, clear glass or frosted looks for the notch, launcher, menu bar layer, Dock layer and Onset's window
+- Size, corners, outline, motion, volume style, waveform and tab order
+- Dock size, position and hiding, and menu bar spacing
 
 **In the window**
 - CPU, GPU, memory, storage, network and power use, with the busiest apps
@@ -39,8 +56,9 @@ Each one is optional and only affects the feature beside it.
 
 | Permission | Used for |
 | --- | --- |
-| Accessibility | Notifications, unread counts, and the volume and brightness keys |
+| Accessibility | Notifications, unread counts, the volume and brightness keys, and the layer behind the Dock |
 | Calendar | Upcoming events |
+| System audio | The live waveform, if you choose it. The sound is measured and never kept |
 | Full Disk Access | Focus changes, the Trash, and removing protected leftovers |
 | Administrator password | Installing the performance helper, and removing system-wide files |
 
@@ -66,7 +84,7 @@ bash make-dmg.sh               # packs Onset.dmg into the folder above
 
 1. Raise both `CFBundleShortVersionString` and `CFBundleVersion` in `Info.plist`.
 2. Build, check and pack.
-3. Create a GitHub release tagged with the version, such as `v1.2`, and attach `Onset.dmg`.
+3. Create a GitHub release tagged with the version, such as `v2.0`, and attach `Onset.dmg`. Attach `Tide.dmg` too, because copies of Tide 1.1 look for that name to update themselves.
 
 Installed copies find it, verify its checksum and replace themselves, keeping all settings. If you fork Onset, put your own `owner/name` in `.repository`.
 
