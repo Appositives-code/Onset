@@ -35,6 +35,32 @@ struct EarPower: Equatable {
     }
 }
 
+/// One connected Bluetooth device that reports how full it is.
+struct Gadget: Equatable, Identifiable {
+    let id: String, name: String, symbol: String, ear: Bool, power: EarPower
+    var percent: Int { power.lowest ?? 0 }
+    /// Reads every connected device from the system's Bluetooth report. Devices without a battery reading are left out.
+    static func read(_ list: [[String: Any]], symbol: (String) -> String) -> [Gadget] {
+        list.flatMap { $0 }.compactMap { name, v -> Gadget? in
+            guard let d = v as? [String: Any] else { return nil }; let p = EarPower(d); guard p.lowest != nil else { return nil }
+            let kind = (d["device_minorType"] as? String ?? "").lowercased(), s = symbol(name)
+            return Gadget(id: d["device_address"] as? String ?? name, name: name, symbol: s, ear: kind.contains("head") || EarKind.bluetooth(name: name, major: 0, minor: 0) != nil, power: p)
+        }.sorted { ($0.ear ? 0 : 1, $0.name, $0.id) < ($1.ear ? 0 : 1, $1.name, $1.id) }
+    }
+}
+/// Warns once at 20% and once more at 10%, and starts again after charging.
+struct LowWatch {
+    private var warned: [String: Int] = [:]
+    mutating func check(_ list: [Gadget]) -> [Gadget] {
+        warned = warned.filter { w in list.contains { $0.id == w.key } }
+        return list.filter { g in
+            if g.percent > 25 { warned[g.id] = nil }
+            guard let lim = [10, 20].first(where: { g.percent <= $0 }), lim < warned[g.id] ?? 100 else { return false }
+            warned[g.id] = lim; return true
+        }
+    }
+}
+
 typealias V3 = SIMD3<Float>
 private func dot(_ a: V3, _ b: V3) -> Float { (a * b).sum() }
 private func len(_ a: V3) -> Float { dot(a, a).squareRoot() }
@@ -43,7 +69,7 @@ private func cross(_ a: V3, _ b: V3) -> V3 { V3(a.y * b.z - a.z * b.y, a.z * b.x
 
 /// Triangles ready to draw.
 struct Mesh { var points: [V3] = [], normals: [V3] = [], faces: [UInt32] = [] }
-struct EarPart { enum Finish: String { case shell, dark, cushion }; let finish: Finish, mesh: Mesh }
+struct EarPart { enum Finish: String { case shell, dark, metal, cushion }; let finish: Finish, mesh: Mesh }
 
 /// Shapes described by their distance from the surface, so that parts can melt into each other like molded plastic.
 private struct Form {
@@ -54,14 +80,15 @@ private struct Form {
         let ab = b - a, l2 = max(dot(ab, ab), 1e-6), m = max(ra, rb)
         return Form(d: { p in let t = max(0, min(1, dot(p - a, ab) / l2)); return len(p - a - ab * t) - (ra + (rb - ra) * t) }, low: V3(min(a.x, b.x), min(a.y, b.y), min(a.z, b.z)) - V3(repeating: m), high: V3(max(a.x, b.x), max(a.y, b.y), max(a.z, b.z)) + V3(repeating: m))
     }
-    /// A flat disc facing `axis`, with soft edges.
-    static func disc(_ c: V3, axis: V3, radius: Float, half: Float, edge: Float) -> Form {
-        let n = unit(axis), r = radius + half
-        return Form(d: { p in let q = p - c, y = dot(q, n), x = len(q - n * y), u = x - radius + edge, v = abs(y) - half + edge; let a = max(u, 0), b = max(v, 0); return (a * a + b * b).squareRoot() + min(max(u, v), 0) - edge }, low: c - V3(repeating: r), high: c + V3(repeating: r))
+    /// A flat disc facing `axis`, with soft edges. `tall` stretches it upward into an oval.
+    static func disc(_ c: V3, axis: V3, radius: Float, half: Float, edge: Float, tall: Float = 1) -> Form {
+        let n = unit(axis), r = radius * tall + half
+        return Form(d: { p in var q = p - c; q.y /= tall; let y = dot(q, n), x = len(q - n * y), u = x - radius + edge, v = abs(y) - half + edge; let a = max(u, 0), b = max(v, 0); return (a * a + b * b).squareRoot() + min(max(u, v), 0) - edge }, low: c - V3(repeating: r), high: c + V3(repeating: r))
     }
     func melt(_ o: Form, _ k: Float) -> Form { let a = d, b = o.d; return Form(d: { p in let x = a(p), y = b(p), h = max(k - abs(x - y), 0) / k; return min(x, y) - h * h * k / 4 }, low: V3(min(low.x, o.low.x), min(low.y, o.low.y), min(low.z, o.low.z)), high: V3(max(high.x, o.high.x), max(high.y, o.high.y), max(high.z, o.high.z))) }
     /// Keeps only what lies in both.
     func within(_ o: Form) -> Form { let a = d, b = o.d; return Form(d: { max(a($0), b($0)) }, low: V3(max(low.x, o.low.x), max(low.y, o.low.y), max(low.z, o.low.z)), high: V3(min(high.x, o.high.x), min(high.y, o.high.y), min(high.z, o.high.z))) }
+    func without(_ o: Form) -> Form { let a = d, b = o.d; return Form(d: { max(a($0), -b($0)) }, low: low, high: high) }
     /// The outside of a form, moved out a little, for paint that sits on its surface.
     func grown(_ g: Float) -> Form { let a = d; return Form(d: { a($0) - g }, low: low - V3(repeating: g), high: high + V3(repeating: g)) }
 
@@ -114,20 +141,24 @@ extension Mesh {
 /// Onset's own two small models. They are plain on purpose, because they are seen at the size of an icon.
 enum EarModel {
     static func build(_ k: EarKind) -> [EarPart] { k == .airPods ? [Float(-1), 1].flatMap(bud) : headphones() }
-    /// One earbud with a stem. `s` is the side.
+    /// One earbud with a stem. `s` is the side. The two lean apart a little, so they never read as one shape.
     private static func bud(_ s: Float) -> [EarPart] {
-        let x = 0.6 * s, nose = V3(x - 0.2 * s, 0.5, 0.2), out = unit(V3(-0.62 * s, 0, 0.6))
-        let shell = Form.ball(V3(x, 0.5, 0), V3(0.42, 0.40, 0.38)).melt(.ball(nose, V3(0.27, 0.26, 0.28)), 0.25).melt(.rod(V3(x + 0.16 * s, 0.46, -0.12), V3(x + 0.14 * s, -0.85, -0.06), 0.165, 0.15), 0.2)
-        return [EarPart(finish: .shell, mesh: shell.mesh(44)), EarPart(finish: .dark, mesh: shell.grown(0.008).within(.ball(nose + out * 0.28, V3(repeating: 0.17))).mesh(24))]
+        let x = 0.56 * s, tip = V3(x - 0.17 * s, 0.50, 0.24), out = unit(V3(-0.55 * s, -0.08, 0.72))
+        let top = V3(x + 0.13 * s, 0.50, -0.10), end = V3(x + 0.20 * s, -0.80, -0.02), foot = unit(end - top)
+        let shell = Form.ball(V3(x, 0.52, 0), V3(0.35, 0.36, 0.33)).melt(.ball(tip, V3(0.21, 0.20, 0.23)), 0.22).melt(.rod(top, end, 0.150, 0.128), 0.26)
+        let mouth = Form.ball(tip + out * 0.21, V3(0.135, 0.105, 0.135))
+        return [EarPart(finish: .shell, mesh: shell.mesh(56)), EarPart(finish: .dark, mesh: shell.grown(0.007).within(mouth).mesh(26)),
+                EarPart(finish: .metal, mesh: Form.disc(end + foot * 0.105, axis: foot, radius: 0.088, half: 0.030, edge: 0.024).mesh(20))]
     }
-    /// A band, two cups and two cushions.
+    /// A band with a soft inside, two thin arms, two oval cups and two hollow cushions.
     private static func headphones() -> [EarPart] {
-        let w: Float = 0.78, arc = (0...36).map { i -> V3 in let t = 0.1 + (Float.pi - 0.2) * Float(i) / 36; return V3(-cos(t) * w, -0.2 + sin(t) * 1.15, 0) }
-        var parts = [EarPart(finish: .shell, mesh: .tube(arc, 0.085, sides: 18, flat: 1.7))]
+        func arc(_ w: Float, _ h: Float, _ a: Float) -> [V3] { (0...40).map { i in let t = a + (Float.pi - 2 * a) * Float(i) / 40; return V3(-cos(t) * w, -0.12 + sin(t) * h, 0) } }
+        var parts = [EarPart(finish: .shell, mesh: .tube(arc(0.80, 1.08, 0.16), 0.052, sides: 18, flat: 2.3)), EarPart(finish: .cushion, mesh: .tube(arc(0.735, 1.005, 0.62), 0.048, sides: 16, flat: 2.0))]
         for s in [Float(-1), 1] {
-            let c = V3((w + 0.02) * s, -0.4, 0)
-            parts.append(EarPart(finish: .shell, mesh: Form.disc(c, axis: V3(1, 0, 0), radius: 0.46, half: 0.13, edge: 0.12).mesh(40)))
-            parts.append(EarPart(finish: .cushion, mesh: Form.disc(c - V3(0.19 * s, 0, 0), axis: V3(1, 0, 0), radius: 0.42, half: 0.11, edge: 0.10).mesh(38)))
+            let c = V3(0.80 * s, -0.42, 0), side = V3(1, 0, 0)
+            parts.append(EarPart(finish: .metal, mesh: .tube([V3(0.79 * s, 0.10, 0), V3(0.815 * s, -0.02, 0), V3(0.82 * s, -0.16, 0)], 0.034, sides: 14)))
+            parts.append(EarPart(finish: .shell, mesh: Form.disc(c, axis: side, radius: 0.37, half: 0.115, edge: 0.105, tall: 1.18).mesh(46)))
+            parts.append(EarPart(finish: .cushion, mesh: Form.disc(c - V3(0.17 * s, 0, 0), axis: side, radius: 0.35, half: 0.095, edge: 0.09, tall: 1.18).without(.disc(c - V3(0.26 * s, 0, 0), axis: side, radius: 0.20, half: 0.10, edge: 0.05, tall: 1.25)).mesh(46)))
         }
         return parts
     }

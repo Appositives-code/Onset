@@ -7,6 +7,7 @@
 - Added an app launcher with search, pages, folders and layout backups.
 - Added appearance settings for the notch, menu bar, Dock, window and Lock Screen.
 - Added small spinning 3D AirPods and headphones in the notch when you connect them, with the battery beside them.
+- Added the battery of your connected Bluetooth device to the closed notch, beside the music too, and every device to the Power tab. Onset warns you at 20% and 10%.
 - Added Moonlight and Clear glass looks with their own light and edges.
 - Added a calendar tab, meeting links, shuffle, repeat and a sound output picker.
 - Added volume styles, waveform styles, and music beside a timer or conversion.

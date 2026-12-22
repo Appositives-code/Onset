@@ -56,7 +56,7 @@ enum EarScene {
     private static func paint(_ f: EarPart.Finish) -> SCNMaterial {
         let m = SCNMaterial(); m.lightingModel = .physicallyBased
         func set(_ c: Int, _ rough: Double, _ metal: Double) { m.diffuse.contents = NSColor(srgbRed: CGFloat(c >> 16 & 255) / 255, green: CGFloat(c >> 8 & 255) / 255, blue: CGFloat(c & 255) / 255, alpha: 1); m.roughness.contents = NSNumber(value: rough); m.metalness.contents = NSNumber(value: metal) }
-        switch f { case .shell: set(0xf4f5f7, 0.24, 0); case .dark: set(0x1a1c21, 0.5, 0); case .cushion: set(0x2a2d34, 0.9, 0) }
+        switch f { case .shell: set(0xf4f5f7, 0.24, 0); case .dark: set(0x121419, 0.55, 0); case .metal: set(0xc4cad4, 0.22, 1); case .cushion: set(0x30343d, 0.85, 0) }
         return m
     }
     static func model(_ k: EarKind) -> SCNNode {

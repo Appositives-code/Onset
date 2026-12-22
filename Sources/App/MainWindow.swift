@@ -124,7 +124,7 @@ struct ActivityPage: View {
                     VStack { kv("Health", b.health.map { "\($0)% of original" } ?? "n/a"); kv("Charge cycles", b.cycles.map(String.init) ?? "n/a") }
                     VStack { kv(b.watts ?? 0 < 0 ? "Using" : "Charging at", b.watts.map { String(format: "%.1f W", abs($0)) } ?? "n/a"); kv("Power adapter", b.plugged ? b.adapter.map { "\($0) W" } ?? "Connected" : "Not connected") }
                 }
-                ForEach(b.devices, id: \.name) { d in kv(d.name, "\(d.percent)%") }
+                ForEach(b.devices) { d in kv(d.name, "\(d.percent)%") }
             }.onAppear { b.loadDetails() } }
             Panel {
                 HStack { Text("Busiest apps").font(.headline).foregroundStyle(.primary); Spacer(); Text("CPU").frame(width: 60, alignment: .trailing); Text("Memory").frame(width: 80, alignment: .trailing); Color.clear.frame(width: 50, height: 1) }.font(.system(size: 11)).foregroundStyle(.secondary)
@@ -337,7 +337,7 @@ struct SettingsPage: View {
             Panel {
                 Text("Show in the notch").font(.headline)
                 Toggle("Music and video", isOn: $p.showMedia); Toggle(isOn: $p.showMessages) { label("Messages, mail and other notifications", "Needs Accessibility access") }; Toggle("Show message text", isOn: $p.messagePreviews).disabled(!p.showMessages); Toggle("Charging and low battery", isOn: $p.showPower); Toggle("Remind me to unplug at 80%", isOn: $p.unplugReminder)
-                Toggle("Headphones and Bluetooth devices", isOn: $p.showDevices); Toggle("Upcoming events", isOn: $p.showCalendar); Toggle("Overheating alert", isOn: $p.heatAlerts)
+                Toggle("Headphones and Bluetooth devices", isOn: $p.showDevices); Toggle(isOn: $p.deviceBattery) { label("Keep their battery in the notch", "Shows while a Bluetooth device that reports its battery is connected") }.disabled(!p.showDevices); Toggle("Upcoming events", isOn: $p.showCalendar); Toggle("Overheating alert", isOn: $p.heatAlerts)
                 Toggle("Lock Screen", isOn: $p.lockScreen)
                 Toggle(isOn: $p.showFocus) { label("Focus changes", "Needs Full Disk Access") }
                 Toggle(isOn: $p.replaceHUD) { label("Volume, brightness and keyboard light", KeyTap.trusted ? "Replaces the macOS indicators" : "Needs Accessibility access to replace the macOS indicators") }
