@@ -1,0 +1,31 @@
+name: Check
+on:
+  push:
+    branches-ignore: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          set -o pipefail
+          sw_vers; swiftc --version
+          bash build.sh 2>&1 | tee build.log
+      - name: Check
+        run: |
+          set -o pipefail
+          for a in build/*.app; do bash check.sh "$a" 2>&1 | tee check.log; done
+      - name: Report problems
+        if: always()
+        run: |
+          # Errors become annotations, so they can be read from the commit page.
+          note() { python3 -c 'import sys;t=sys.stdin.read()[-3500:];print("::%s title=%s::%s"%(sys.argv[1],sys.argv[2],t.replace("%","%25").replace("\r","").replace("\n","%0A")))' "$1" "$2"; }
+          [ -f build.log ] && (grep -E 'error:' build.log | sort -u | head -40 || true) | note notice "Build errors"
+          [ -f build.log ] && tail -n 15 build.log | note notice "Build log end"
+          [ -f check.log ] && (grep -E 'FAIL' check.log || echo none) | note notice "Failed checks"
+          [ -f check.log ] && tail -n 45 check.log | note notice "Check log end"
