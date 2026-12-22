@@ -5,7 +5,7 @@ struct Swatch: View {
     let t: String; @Binding var c: RGB
     var body: some View { HStack { Text(t).font(.system(size: 13)); Spacer(); ColorPicker(t, selection: Binding(get: { c.color }, set: { c = RGB($0) }), supportsOpacity: false).labelsHidden() } }
 }
-/// Picks a material and its colours for one surface.
+/// Picks a material and its colors for one surface.
 struct SkinEditor: View {
     @Binding var skin: Skin
     var finishes: [Skin.Finish] = Skin.Finish.allCases
@@ -19,9 +19,9 @@ struct SkinEditor: View {
             } }
             HStack { Text("Material").font(.system(size: 13)); Spacer(); Picker("Material", selection: $skin.finish) { ForEach(finishes) { Text($0.title).tag($0) } }.labelsHidden().frame(width: 160) }
             if skin.finish != .system {
-                Swatch(t: skin.finish == .solid ? "Colour" : "First colour", c: $skin.top)
-                if skin.finish != .solid { Swatch(t: "Second colour", c: $skin.bottom); slide("Direction", $skin.angle, 0...360, "\(Int(skin.angle))°") }
-                if skin.finish.glass { slide("Colour strength", $skin.tint, 0...0.9, "\(Int(skin.tint * 100))%") }
+                Swatch(t: skin.finish == .solid ? "Color" : "First color", c: $skin.top)
+                if skin.finish != .solid { Swatch(t: "Second color", c: $skin.bottom); slide("Direction", $skin.angle, 0...360, "\(Int(skin.angle))°") }
+                if skin.finish.glass { slide("Color strength", $skin.tint, 0...0.9, "\(Int(skin.tint * 100))%") }
             }
         }
     }
@@ -60,7 +60,7 @@ struct AppearancePage: View {
         Panel { Text("Material").font(.headline); SkinEditor(skin: $p.look.skin, finishes: [.solid, .gradient, .clear, .frosted]) }
         Panel {
             Text("Accent").font(.headline)
-            HStack(spacing: 10) { ForEach(Self.accents, id: \.self) { c in Button { p.look.accent = c } label: { Circle().fill(c.color).frame(width: 22, height: 22).overlay(Circle().strokeBorder(.primary.opacity(p.look.accent == c ? 0.9 : 0.15), lineWidth: p.look.accent == c ? 2 : 1)) }.buttonStyle(.plain).accessibilityLabel("Accent colour").accessibilityAddTraits(p.look.accent == c ? .isSelected : []) }; Spacer(); ColorPicker("Custom accent", selection: Binding(get: { p.look.accent.color }, set: { p.look.accent = RGB($0) }), supportsOpacity: false).labelsHidden() }
+            HStack(spacing: 10) { ForEach(Self.accents, id: \.self) { c in Button { p.look.accent = c } label: { Circle().fill(c.color).frame(width: 22, height: 22).overlay(Circle().strokeBorder(.primary.opacity(p.look.accent == c ? 0.9 : 0.15), lineWidth: p.look.accent == c ? 2 : 1)) }.buttonStyle(.plain).accessibilityLabel("Accent color").accessibilityAddTraits(p.look.accent == c ? .isSelected : []) }; Spacer(); ColorPicker("Custom accent", selection: Binding(get: { p.look.accent.color }, set: { p.look.accent = RGB($0) }), supportsOpacity: false).labelsHidden() }
         }
         Panel {
             Text("Size and shape").font(.headline)
@@ -98,7 +98,7 @@ struct AppearancePage: View {
     }
     @ViewBuilder private var bar: some View {
         Panel {
-            Toggle(isOn: $p.bar.on) { label("Colour the menu bar", "Places a layer behind it, so its menus and icons stay on top") }
+            Toggle(isOn: $p.bar.on) { label("Color the menu bar", "Places a layer behind it, so its menus and icons stay on top") }
             if p.bar.on {
                 HStack { Text("Shape").font(.system(size: 13)); Spacer(); Picker("Shape", selection: $p.bar.shape) { ForEach(BarLook.Shape.allCases) { Text($0.title).tag($0) } }.labelsHidden().frame(width: 160) }
                 slide("Extra height", $p.bar.extra, 0...20, "\(Int(p.bar.extra))"); slide("Opacity", $p.bar.opacity, 0.2...1, "\(Int(p.bar.opacity * 100))%")

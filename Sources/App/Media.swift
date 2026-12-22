@@ -77,7 +77,7 @@ final class Media: ObservableObject {
 }
 
 extension NSImage {
-    /// The most saturated common colour, lifted so it stays readable on black.
+    /// The most saturated common color, lifted so it stays readable on black.
     func vividColor() -> Color? {
         let n = 24
         guard let cg = cgImage(forProposedRect: nil, context: nil, hints: nil),

@@ -30,7 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !UserDefaults.standard.bool(forKey: "welcomed") { UserDefaults.standard.set(true, forKey: "welcomed"); MainWindow.shared.show(.settings) }
         else if Updater.justUpdated { MainWindow.shared.show(.settings) }
     }
-    /// The horizon from the logo, drawn as a template so macOS colours it to suit the menu bar.
+    /// The horizon from the logo, drawn as a template so macOS colors it to suit the menu bar.
     static func menuIcon() -> NSImage {
         let i = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { _ in
             NSColor.black.setStroke(); NSColor.black.setFill()
