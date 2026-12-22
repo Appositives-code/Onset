@@ -3,11 +3,15 @@
 <plist version="1.0"><dict>
 <key>CFBundleIdentifier</key><string>app.cove.Cove</string><key>CFBundleName</key><string>Onset</string><key>CFBundleDisplayName</key><string>Onset</string>
 <key>CFBundleExecutable</key><string>Onset</string><key>CFBundleIconFile</key><string>Onset</string><key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>1.1</string><key>CFBundleVersion</key><string>2</string><key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>CFBundleShortVersionString</key><string>2.0</string><key>CFBundleVersion</key><string>3</string><key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>OnsetRepository</key><string></string>
 <key>LSUIElement</key><true/><key>NSHighResolutionCapable</key><true/><key>NSPrincipalClass</key><string>NSApplication</string>
 <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
 <key>NSBluetoothAlwaysUsageDescription</key><string>Onset shows when headphones and other devices connect, with their battery level.</string>
 <key>NSCalendarsFullAccessUsageDescription</key><string>Onset shows your next events in the notch.</string>
-<key>NSDownloadsFolderUsageDescription</key><string>Onset looks for old installers you may want to remove.</string>
+<key>NSDownloadsFolderUsageDescription</key><string>Onset looks for old installers you may want to remove, and can save converted files here.</string>
+<key>NSDesktopFolderUsageDescription</key><string>Onset reads and saves the files you choose to convert.</string>
+<key>NSDocumentsFolderUsageDescription</key><string>Onset reads and saves the files you choose to convert.</string>
+<key>NSRemovableVolumesUsageDescription</key><string>Onset reads and saves the files you choose to convert.</string>
+<key>NSAudioCaptureUsageDescription</key><string>Onset measures how loud your Mac is playing to move the waveform. It never keeps the sound.</string>
 </dict></plist>

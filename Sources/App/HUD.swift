@@ -110,6 +110,7 @@ final class KeyTap: ObservableObject {
             guard down else { return true }
             if code == 0 && Volume.shared.muted { _ = Volume.shared.setMuted(false) }
             guard Volume.shared.set(v + (code == 0 ? step : -step)) else { return false }
+            if code == 0 ? v >= 0.999 : v <= 0.001 { Activities.shared.bump += 1 }
             Volume.shared.show(); return true
         case 7:
             guard down else { return true }
@@ -122,6 +123,7 @@ final class KeyTap: ObservableObject {
             guard down else { return true }
             let x = min(1, max(0, v + (code == 2 ? step : -step)))
             guard onset_display_set(d, x) else { return false }
+            if x == v { Activities.shared.bump += 1 }
             Activities.shared.present(.level(.brightness, Double(x), muted: false), for: 1.5); return true
         case 21, 22: // keyboard light up, down
             var v: Float = 0

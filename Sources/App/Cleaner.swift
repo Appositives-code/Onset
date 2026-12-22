@@ -58,7 +58,7 @@ struct CleanEngine {
             return CleanItem(url: u, name: Self.label(n), note: open ? "Open now" : nil, root: cr, size: allocatedSize(u), on: on && !open)
         }
         // Apple's own caches are skipped apart from a short known-safe list.
-        let apps = cs.filter { let n = $0.lastPathComponent; return !dev.contains(n) && !n.hasPrefix(".") && !n.hasPrefix("app.onset") &&
+        let apps = cs.filter { let n = $0.lastPathComponent; return !dev.contains(n) && !n.hasPrefix(".") && !n.hasPrefix("app.cove") &&
             (n.contains(".") || n.first?.isUppercase == true) && (!n.hasPrefix("com.apple.") || Self.appleOK.contains(n)) && !["CloudKit", "FamilyCircle", "GeoServices", "PassKit", "GameKit"].contains(n) }
         out.append(CleanCategory(id: "caches", title: "App caches", symbol: "shippingbox", blurb: "Temporary files that apps rebuild when they need them", disposal: .delete, items: tidy(apps.map { cacheItem($0, on: true) }), blocked: cb))
 

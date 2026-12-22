@@ -94,7 +94,7 @@ extension SelfTest {
         func install(_ v: String, _ b: String) { try? FileManager.default.removeItem(at: old); try! FileManager.default.createDirectory(at: old.appendingPathComponent("Contents"), withIntermediateDirectories: true)
             NSDictionary(dictionary: ["CFBundleIdentifier": "app.cove.Cove", "CFBundleShortVersionString": v, "CFBundleVersion": b]).write(to: old.appendingPathComponent("Contents/Info.plist"), atomically: true); FileManager.default.createFile(atPath: old.appendingPathComponent("Contents/old").path, contents: Data()) }
         try! FileManager.default.createDirectory(at: apps, withIntermediateDirectories: true)
-        let was = apps.appendingPathComponent("Cove.app"); var u = Updater(target: old, legacy: was); u.trash = { try FileManager.default.removeItem(at: $0) }; check("offers a first install", u.plan(for: me) == .install)
+        let was = apps.appendingPathComponent("Cove.app"); var u = Updater(target: old, legacy: [apps.appendingPathComponent("Onset.app"), was]); u.trash = { try FileManager.default.removeItem(at: $0) }; check("offers a first install", u.plan(for: me) == .install)
         install("99.0", "9999"); check("never downgrades", u.plan(for: me) == .openInstalled)
         install("1.0", "1"); check("offers an update", u.plan(for: me) == .update(from: "1.0"))
         do { try u.apply(from: me); check("update replaces the old app", Updater.info(old)?.build == Updater.info(me)?.build && !FileManager.default.fileExists(atPath: old.appendingPathComponent("Contents/old").path) && Onset.run("/usr/bin/codesign", ["--verify", "--strict", old.path]).code == 0)
@@ -104,6 +104,11 @@ extension SelfTest {
         install("1.0", "1"); try! FileManager.default.moveItem(at: old, to: was)
         check("offers to update from Cove", u.plan(for: me) == .update(from: "1.0"))
         try? u.apply(from: me); check("Onset replaces Cove", (try? FileManager.default.contentsOfDirectory(atPath: apps.path)) == ["Onset.app"] && Updater.info(old)?.build == Updater.info(me)?.build)
+
+        install("1.1", "2"); let onset = apps.appendingPathComponent("Onset.app"); try! FileManager.default.moveItem(at: old, to: onset)
+        check("offers to update from Onset", u.plan(for: me) == .update(from: "1.1"))
+        check("a Onset updated in place takes the new name", u.renameLegacy(onset) && Updater.info(old)?.build == 2 && !FileManager.default.fileExists(atPath: onset.path))
+        try! FileManager.default.copyItem(at: old, to: onset); check("renaming never replaces an installed Onset", !u.renameLegacy(onset)); try? FileManager.default.removeItem(at: onset)
 
         // Online updates, without the network
         let sha = String(repeating: "a", count: 64)
@@ -132,7 +137,7 @@ enum Snapshots {
             NSGradient(colors: [NSColor(red: 0.95, green: 0.5, blue: 0.35, alpha: 1), NSColor(red: 0.25, green: 0.2, blue: 0.5, alpha: 1)])!.draw(in: r, angle: 60)
             NSColor(white: 1, alpha: 0.8).setFill(); NSBezierPath(ovalIn: NSRect(x: 60, y: 80, width: 80, height: 80)).fill(); return true }
         let b64 = NSBitmapImageRep(data: art.tiffRepresentation!)!.representation(using: .png, properties: [:])!.base64EncodedString()
-        func song(_ on: Bool) { Media.shared.apply(["title": "Low Light Morning", "artist": "Sample Artist", "album": "Sample", "track": "t", "duration": 214.0, "elapsedtime": 71.0, "playbackrate": 1.0, "playing": on, "art": b64]) }
+        func song(_ on: Bool) { Media.shared.apply(["title": "First Light", "artist": "Sample Artist", "album": "Sample", "track": "t", "duration": 214.0, "elapsedtime": 71.0, "playbackrate": 1.0, "playing": on, "art": b64]) }
         func notch(_ n: String, real: Bool = false, open: Bool = false, tab: NotchModel.Tab = .now) {
             let m = NotchModel(notch: CGSize(width: 190, height: real ? 32 : 24), real: real); m.open = open; m.tab = tab
             shot(NotchView(model: m, close: {}).background(LinearGradient(colors: [.blue.opacity(0.4), .teal.opacity(0.5)], startPoint: .top, endPoint: .bottom)), CGSize(width: 780, height: open ? 210 : n == "t-message" ? 100 : 60), dir.appendingPathComponent(n + ".png"), dark: true)
