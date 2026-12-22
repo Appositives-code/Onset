@@ -84,8 +84,14 @@ struct DockLayer: View {
 /// The Dock and menu bar settings macOS already has, including sizes past what its own sliders make easy to reach.
 final class DockTools: ObservableObject {
     static let shared = DockTools()
-    @Published var size = 48.0, magnify = false, magnifiedSize = 80.0, autohide = false, edge = "bottom", recents = true
-    @Published var menuHide = false, spacing = 16.0
+    @Published var size = 48.0
+    @Published var magnify = false
+    @Published var magnifiedSize = 80.0
+    @Published var autohide = false
+    @Published var edge = "bottom"
+    @Published var recents = true
+    @Published var menuHide = false
+    @Published var spacing = 16.0
     @Published var busy = false
     static let sizes = 16.0...128.0
     private static let dock = "com.apple.dock" as CFString

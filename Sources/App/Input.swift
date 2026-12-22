@@ -385,7 +385,9 @@ enum MusicBlock {
 /// A small notice near the bottom of the screen, for things the notch doesn't cover.
 final class Banner: ObservableObject {
     static let shared = Banner()
-    @Published var text = "", symbol = "", fill = 0.0
+    @Published var text = ""
+    @Published var symbol = ""
+    @Published var fill = 0.0
     private var panel: NSPanel?, token = 0
     func show(_ t: String, symbol s: String, fill f: Double = 0) {
         text = t; symbol = s; fill = f; token += 1; let mine = token

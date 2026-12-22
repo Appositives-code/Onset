@@ -266,7 +266,7 @@ enum Painter {
             switch m.kind {
             case .line: g.move(to: a); g.addLine(to: b); g.strokePath()
             case .arrow:
-                let l = hypot(b.x - a.x, b.y - a.y), t = atan2(b.y - a.y, b.x - a.x), h = min(l, m.size * 4.2), e = CGPoint(x: b.x - cos(t) * h * 0.8, y: b.y - sin(t) * h * 0.8); if l > 2 { g.move(to: a); g.addLine(to: e); g.strokePath(); g.move(to: b); for s in [0.44, -0.44] { g.addLine(to: CGPoint(x: b.x - cos(t + s) * h, y: b.y - sin(t + s) * h)) }; g.closePath(); g.fillPath() }
+                let l = hypot(b.x - a.x, b.y - a.y), t = atan2(b.y - a.y, b.x - a.x), h = min(l, m.size * 4.2), e = CGPoint(x: b.x - cos(t) * h * 0.8, y: b.y - sin(t) * h * 0.8); if l > 2 { g.move(to: a); g.addLine(to: e); g.strokePath(); g.move(to: b); for s in [CGFloat(0.44), CGFloat(-0.44)] { g.addLine(to: CGPoint(x: b.x - cos(t + s) * h, y: b.y - sin(t + s) * h)) }; g.closePath(); g.fillPath() }
             case .box: g.stroke(m.rect)
             case .oval: g.strokeEllipse(in: m.rect)
             case .pen, .marker: if m.kind == .marker { g.setBlendMode(.multiply); g.setLineWidth(m.size * 4); g.setAlpha(0.55) }; g.move(to: a); if m.points.count == 1 { g.addLine(to: CGPoint(x: a.x + 0.1, y: a.y)) }; for p in m.points.dropFirst() { g.addLine(to: p) }; g.strokePath()

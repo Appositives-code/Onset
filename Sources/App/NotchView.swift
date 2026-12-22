@@ -123,15 +123,18 @@ struct NotchView: View {
     private var sung: String? { showsMedia && act.current == nil && !act.locked ? lyrics.line : nil }
     private var showsStats: Bool { idle.0 != .nothing || idle.1 != .nothing }
     private var message: Note? { if case .message(let n) = act.current, !act.locked { return n }; return nil }
+    /// Headphones shown as a large card below the notch.
+    private var greeting: (String, EarKind, EarPower, Bool)? { if case .ears(let n, let k, let p, let on) = act.current, look.ears == .card, !act.locked { return (n, k, p, on) }; return nil }
     private var wing: CGFloat {
         if let c = act.current {
             switch c { case .level: switch look.hud { case .sides: return 96; case .icon: return 52; case .bar: return 24; case .slim: return 34 }
-            case .converted, .notice: return 128; case .device, .event, .focus: return 128; case .lock: return 34; case .lowBattery, .timerDone, .charged, .update: return 116; case .mic: return 112; case .message: return 0; default: return 96 }
+            case .ears: return look.ears == .mini ? 58 : look.ears == .card ? 0 : 128; case .converted, .notice: return 128; case .device, .event, .focus: return 128; case .lock: return 34; case .lowBattery, .timerDone, .charged, .update: return 116; case .mic: return 112; case .message: return 0; default: return 96 }
         }
         return job != nil || showsTimer || load != nil ? 60 : showsMedia || thinking ? 40 : showsStats ? 58 : 0
     }
     private var size: CGSize {
         if model.open { return CGSize(width: NotchModel.openSize.width, height: NotchModel.openSize.height + model.notch.height) }
+        if greeting != nil { return CGSize(width: model.notch.width + 250, height: model.notch.height + 82) }
         if message != nil { return CGSize(width: model.notch.width + 210, height: model.notch.height + 50) }
         if level, look.hud == .bar { return CGSize(width: model.notch.width + wing * 2 + 12, height: model.notch.height + 26) }
         if level, look.hud == .slim { return CGSize(width: model.notch.width + wing * 2 + 12, height: model.notch.height + 8) }
@@ -139,7 +142,7 @@ struct NotchView: View {
         let hide = !model.real && prefs.hideWhenIdle && wing == 0
         return CGSize(width: model.notch.width + wing * 2 + 12, height: hide ? 0 : model.notch.height)
     }
-    private var shape: NotchShape { NotchShape(flare: model.open ? 12 : 6, round: model.open ? CGFloat(look.corner) : message != nil ? 20 : CGFloat(look.closedCorner), pill: pill) }
+    private var shape: NotchShape { NotchShape(flare: model.open ? 12 : 6, round: model.open ? CGFloat(look.corner) : message != nil ? 20 : greeting != nil ? 24 : CGFloat(look.closedCorner), pill: pill) }
     private var edge: Color? {
         switch look.outline { case .off: return nil; case .soft: return .white.opacity(0.28); case .accent: return Theme.accent; case .artwork: return media.track != nil ? media.tint : .white.opacity(0.28) }
     }
@@ -151,6 +154,7 @@ struct NotchView: View {
                 if model.open, look.artGlow, model.tab == .now, let a = media.art { Image(nsImage: a).resizable().aspectRatio(contentMode: .fill).frame(width: 260, height: 200).blur(radius: 60).opacity(0.38).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading).mask(LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)).allowsHitTesting(false).accessibilityHidden(true) }
                 if model.open { OpenPanel(model: model, close: close).padding(.horizontal, 30).transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .top))) }
                 else if let n = message { MessageCard(n: n, preview: prefs.messagePreviews).padding(.top, model.notch.height).padding(.horizontal, 22).transition(.opacity) }
+                else if let g = greeting { EarCard(name: g.0, kind: g.1, power: g.2, on: g.3).padding(.top, model.notch.height + 2).padding(.horizontal, 22).transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .top))) }
                 else { closed.frame(height: model.notch.height).offset(y: pill ? 1 : 0).padding(.horizontal, 14).transition(.opacity)
                     if let s = sung { Text(s).font(.system(size: 11.5, weight: .medium)).lineLimit(1).minimumScaleFactor(0.75).foregroundStyle(.white.opacity(0.85)).id(s).transition(.blurReplace).padding(.horizontal, 22).padding(.top, model.notch.height + 2) }
                     if level, case .level(_, let v, let m) = act.current { under(m ? 0 : v) } }
@@ -268,6 +272,7 @@ struct TransientRow: View {
         case .power(let c, _): tag(c ? "bolt.fill" : "powerplug", c ? "Charging" : "Unplugged", c ? Theme.accent : .white)
         case .lowBattery: tag("battery.25percent", "Low battery", Theme.flare)
         case .device(let n, let s, _, _): tag(s, n)
+        case .ears(let n, let k, _, let on): if look.ears == .icon { tag(k.symbol, n) } else { EarSpin(kind: k).frame(width: 34, height: 30).opacity(on ? 1 : 0.45).accessibilityLabel("\(n) \(on ? "connected" : "disconnected")") }
         case .focus(let n, let s, _): tag(s, n, Theme.accent)
         case .lock(let l): Image(systemName: l ? "lock.fill" : "lock.open.fill").contentTransition(.symbolEffect(.replace))
         case .event(let title, _): tag("calendar", title, Theme.accent)
@@ -295,6 +300,8 @@ struct TransientRow: View {
         case .device(_, _, let b, let on):
             if let b { HStack(spacing: 6) { Meter(value: Double(b) / 100, tint: b <= 20 ? Theme.flare : Theme.accent).frame(width: 36); Text("\(b)%") } }
             else { Text(on ? "Connected" : "Disconnected").foregroundStyle(Theme.dim) }
+        case .ears(_, _, let p, let on):
+            if !on { Text(look.ears == .icon ? "Disconnected" : "Off").foregroundStyle(Theme.dim) } else if let b = p.lowest { EarRing(value: b, size: 22) } else { Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.accent).accessibilityLabel("Connected") }
         case .focus(_, _, let on): Text(on ? "On" : "Off").foregroundStyle(Theme.dim)
         case .lock, .message: EmptyView()
         case .converted(_, let f): Text(f > 0 ? "\(f) failed" : "Done").foregroundStyle(Theme.dim)

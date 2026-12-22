@@ -162,8 +162,11 @@ struct ToolForm: View {
 }
 struct ImageEditor: View {
     let url: URL, close: () -> Void
-    @State private var image: CGImage?, error: String?
-    @State private var crop: CGRect?, redact: [CGRect] = [], live: CGRect?
+    @State private var image: CGImage? = nil
+    @State private var error: String? = nil
+    @State private var crop: CGRect? = nil
+    @State private var redact: [CGRect] = []
+    @State private var live: CGRect? = nil
     @State private var redacting = false
     var body: some View {
         VStack(spacing: 0) {
@@ -201,13 +204,24 @@ struct ImageEditor: View {
 struct PageOrganizer: View {
     struct Sheet: Identifiable, Equatable { let id = UUID(), page: Int; var turn = 0; let thumb: NSImage }
     let url: URL, close: () -> Void
-    @State private var sheets: [Sheet] = [], error: String?
+    @State private var sheets: [Sheet] = []
+    @State private var error: String? = nil
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
                 if let e = error { Text(e).foregroundStyle(.secondary).padding(40) }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 132), spacing: 16)], spacing: 18) { ForEach(Array(sheets.enumerated()), id: \.element.id) { i, s in
-                    VStack(spacing: 7) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 132), spacing: 16)], spacing: 18) { ForEach(Array(sheets.enumerated()), id: \.element.id) { i, s in cell(i, s) } }.padding(20)
+            }
+            Divider()
+            HStack { Text("\(sheets.count) pages").foregroundStyle(.secondary); Spacer(); Button("Cancel", action: close).keyboardShortcut(.cancelAction)
+                Button("Save a copy") { let u = url, l = sheets.map { (page: $0.page, turn: $0.turn) }; Jobs.shared.start("Organize pages", [(u.lastPathComponent, { [try $0.assemble(u, l)] })]); close() }.buttonStyle(.borderedProminent).disabled(sheets.isEmpty).keyboardShortcut(.defaultAction) }.padding(14)
+        }.tint(Theme.accentDeep).onAppear {
+            guard let d = PDFDocument(url: url), !d.isLocked else { error = "The PDF could not be opened."; return }
+            sheets = (0..<min(d.pageCount, 500)).compactMap { k in d.page(at: k).map { Sheet(page: k, thumb: $0.thumbnail(of: NSSize(width: 220, height: 260), for: .cropBox)) } }
+        }
+    }
+    private func cell(_ i: Int, _ s: Sheet) -> some View {
+        VStack(spacing: 7) {
                         Image(nsImage: s.thumb).resizable().aspectRatio(contentMode: .fit).rotationEffect(.degrees(Double(s.turn))).frame(width: 110, height: 130).shadow(color: .black.opacity(0.3), radius: 3, y: 1)
                         Text("Page \(s.page + 1)").font(.system(size: 11)).foregroundStyle(.secondary)
                         HStack(spacing: 9) {
@@ -218,15 +232,6 @@ struct PageOrganizer: View {
                             b("arrow.right", "Move later") { if i < sheets.count - 1 { sheets.swapAt(i, i + 1) } }.disabled(i == sheets.count - 1)
                         }
                     }
-                } }.padding(20)
-            }
-            Divider()
-            HStack { Text("\(sheets.count) pages").foregroundStyle(.secondary); Spacer(); Button("Cancel", action: close).keyboardShortcut(.cancelAction)
-                Button("Save a copy") { let u = url, l = sheets.map { (page: $0.page, turn: $0.turn) }; Jobs.shared.start("Organize pages", [(u.lastPathComponent, { [try $0.assemble(u, l)] })]); close() }.buttonStyle(.borderedProminent).disabled(sheets.isEmpty).keyboardShortcut(.defaultAction) }.padding(14)
-        }.tint(Theme.accentDeep).onAppear {
-            guard let d = PDFDocument(url: url), !d.isLocked else { error = "The PDF could not be opened."; return }
-            sheets = (0..<min(d.pageCount, 500)).compactMap { k in d.page(at: k).map { Sheet(page: k, thumb: $0.thumbnail(of: NSSize(width: 220, height: 260), for: .cropBox)) } }
-        }
     }
     private func b(_ s: String, _ t: String, _ a: @escaping () -> Void) -> some View { Button { withAnimation(.easeOut(duration: 0.15), a) } label: { Image(systemName: s).font(.system(size: 11)) }.buttonStyle(.plain).help(t).accessibilityLabel(t) }
 }

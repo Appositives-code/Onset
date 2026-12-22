@@ -88,6 +88,8 @@ struct AppearancePage: View {
             Text("Activities").font(.headline)
             HStack { Text("Music waveform").font(.system(size: 13)); Spacer(); Picker("Music waveform", selection: $p.look.wave) { ForEach(WaveStyle.allCases.filter { $0 != .live || SoundTap.supported }) { Text($0.title).tag($0) } }.labelsHidden().frame(width: 190) }
             if p.look.wave == .live { Text("macOS asks to let Onset record system audio. The sound is measured for the bars and never kept.").font(.system(size: 11.5)).foregroundStyle(.secondary) }
+            HStack { Text("Headphones").font(.system(size: 13)); Spacer(); Picker("Headphones", selection: $p.look.ears) { ForEach(EarStyle.allCases) { Text($0.title).tag($0) } }.labelsHidden().frame(width: 190) }
+            HStack { Text("Try it").font(.system(size: 13)); Spacer(); ForEach(EarKind.allCases) { k in Button(k.title) { var e = EarPower(); if k == .airPods { e.left = 84; e.right = 81; e.box = 62 } else { e.main = 76 }; Activities.shared.present(.ears(name: k.title, k, e, connected: true), for: 5) }.controlSize(.small) } }
             Toggle(isOn: $p.look.duo) { label("Two at once", "Shows the artwork beside a timer or a conversion") }
         }.toggleStyle(Trailing())
         Panel {

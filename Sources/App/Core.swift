@@ -116,6 +116,7 @@ enum Transient: Equatable {
     case power(charging: Bool, percent: Int)
     case lowBattery(Int)
     case device(name: String, symbol: String, battery: Int?, connected: Bool)
+    case ears(name: String, EarKind, EarPower, connected: Bool)
     case focus(name: String, symbol: String, on: Bool)
     case lock(Bool)
     case event(title: String, minutes: Int)
@@ -133,7 +134,7 @@ enum Transient: Equatable {
         switch self {
         case .level: return "level"
         case .power, .lowBattery, .charged: return "power"
-        case .device: return "device"
+        case .device, .ears: return "device"
         case .focus: return "focus"
         case .lock: return "lock"
         case .event: return "event"
@@ -159,7 +160,7 @@ final class Activities: ObservableObject {
     func present(_ t: Transient, for seconds: Double = 2.6) {
         DispatchQueue.main.async {
             // While locked, show nothing that reveals names or schedules.
-            if self.locked { switch t { case .device, .event, .focus, .message, .converted, .notice: return; default: break } }
+            if self.locked { switch t { case .device, .ears, .event, .focus, .message, .converted, .notice: return; default: break } }
             self.token += 1; let mine = self.token
             withAnimation(Theme.spring) { self.current = t }
             DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {

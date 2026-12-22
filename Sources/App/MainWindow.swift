@@ -337,7 +337,7 @@ struct SettingsPage: View {
             Panel {
                 Text("Show in the notch").font(.headline)
                 Toggle("Music and video", isOn: $p.showMedia); Toggle(isOn: $p.showMessages) { label("Messages, mail and other notifications", "Needs Accessibility access") }; Toggle("Show message text", isOn: $p.messagePreviews).disabled(!p.showMessages); Toggle("Charging and low battery", isOn: $p.showPower); Toggle("Remind me to unplug at 80%", isOn: $p.unplugReminder)
-                Toggle("Bluetooth devices", isOn: $p.showDevices); Toggle("Upcoming events", isOn: $p.showCalendar); Toggle("Overheating alert", isOn: $p.heatAlerts)
+                Toggle("Headphones and Bluetooth devices", isOn: $p.showDevices); Toggle("Upcoming events", isOn: $p.showCalendar); Toggle("Overheating alert", isOn: $p.heatAlerts)
                 Toggle("Lock Screen", isOn: $p.lockScreen)
                 Toggle(isOn: $p.showFocus) { label("Focus changes", "Needs Full Disk Access") }
                 Toggle(isOn: $p.replaceHUD) { label("Volume, brightness and keyboard light", KeyTap.trusted ? "Replaces the macOS indicators" : "Needs Accessibility access to replace the macOS indicators") }
