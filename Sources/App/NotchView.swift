@@ -121,7 +121,10 @@ struct NotchView: View {
     private var thinking: Bool { !act.locked && agents.bots.contains { $0.working } }
     /// The line being sung, shown under the closed notch.
     private var sung: String? { showsMedia && act.current == nil && !act.locked ? lyrics.line : nil }
-    private var showsStats: Bool { idle.0 != .nothing || idle.1 != .nothing }
+    private var showsStats: Bool { idle.0 != .nothing || idle.1 != .nothing || gadget != nil }
+    private var gadget: Gadget? { act.locked || !prefs.showDevices || !prefs.deviceBattery ? nil : bat.devices.first }
+    /// The device takes an empty side, and the left one when both are used.
+    private var gadgetLeft: Bool { idle.0 == .nothing || idle.1 != .nothing }
     private var message: Note? { if case .message(let n) = act.current, !act.locked { return n }; return nil }
     /// Headphones shown as a large card below the notch.
     private var greeting: (String, EarKind, EarPower, Bool)? { if case .ears(let n, let k, let p, let on) = act.current, look.ears == .card, !act.locked { return (n, k, p, on) }; return nil }
@@ -130,7 +133,7 @@ struct NotchView: View {
             switch c { case .level: switch look.hud { case .sides: return 96; case .icon: return 52; case .bar: return 24; case .slim: return 34 }
             case .ears: return look.ears == .mini ? 58 : look.ears == .card ? 0 : 128; case .converted, .notice: return 128; case .device, .event, .focus: return 128; case .lock: return 34; case .lowBattery, .timerDone, .charged, .update: return 116; case .mic: return 112; case .message: return 0; default: return 96 }
         }
-        return job != nil || showsTimer || load != nil ? 60 : showsMedia || thinking ? 40 : showsStats ? 58 : 0
+        return job != nil || showsTimer || load != nil ? 60 : showsMedia ? (gadget == nil ? 40 : 62) : thinking ? 40 : showsStats ? 58 : 0
     }
     private var size: CGSize {
         if model.open { return CGSize(width: NotchModel.openSize.width, height: NotchModel.openSize.height + model.notch.height) }
@@ -210,12 +213,12 @@ struct NotchView: View {
             }.font(.system(size: 12, weight: .medium)).monospacedDigit().padding(.horizontal, 6).accessibilityLabel("Downloading \(d.name)")
         }
         else if showsMedia {
-            HStack { Artwork(size: min(20, model.notch.height - 6)); Spacer(); Wave(on: true, tint: media.tint, style: look.wave) }.padding(.horizontal, 6)
+            HStack { Artwork(size: min(20, model.notch.height - 6)); Spacer(); if let g = gadget { EarRing(value: g.percent, size: min(20, model.notch.height - 6)).help("\(g.name), \(g.percent)%") }; Wave(on: true, tint: media.tint, style: look.wave) }.padding(.horizontal, 6)
                 .accessibilityLabel("Playing \(media.track?.title ?? "")")
         } else if thinking {
             HStack { Image(systemName: "brain").foregroundStyle(Theme.accent); Spacer(); Wave(on: true, tint: Theme.accent, style: .dots) }.font(.system(size: 12, weight: .medium)).padding(.horizontal, 6).accessibilityLabel("An AI agent is working")
         } else if showsStats {
-            HStack { readout(idle.0); Spacer(); readout(idle.1) }.font(.system(size: 11, weight: .medium)).monospacedDigit().padding(.horizontal, 2)
+            HStack { if let g = gadget, gadgetLeft { GadgetTag(g: g) } else { readout(idle.0) }; Spacer(); if let g = gadget, !gadgetLeft { GadgetTag(g: g) } else { readout(idle.1) } }.font(.system(size: 11, weight: .medium)).monospacedDigit().padding(.horizontal, 2)
         }
     }
     @ViewBuilder private func readout(_ r: Readout) -> some View {
@@ -231,6 +234,14 @@ struct NotchView: View {
     }
 }
 
+/// A connected device and how full it is, small enough for the closed notch.
+struct GadgetTag: View {
+    let g: Gadget; var name = false
+    var body: some View {
+        HStack(spacing: 5) { Image(systemName: g.symbol).frame(width: 15); if name { Text(g.name).lineLimit(1).truncationMode(.tail) }; Text("\(g.percent)%").foregroundStyle(g.percent <= 20 ? Theme.flare : name ? Theme.dim : .white) }
+            .monospacedDigit().accessibilityElement(children: .ignore).accessibilityLabel("\(g.name) battery \(g.percent) percent")
+    }
+}
 struct MessageCard: View {
     let n: Note, preview: Bool
     var body: some View {
@@ -495,8 +506,10 @@ struct ActivityTab: View {
 }
 struct PowerTab: View {
     @ObservedObject var p = Power.shared
+    @ObservedObject var bat = Battery.shared
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
+            if !bat.devices.isEmpty { ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 16) { ForEach(bat.devices) { GadgetTag(g: $0, name: true) } } }.font(.system(size: 11.5, weight: .medium)).frame(height: 16) }
             HStack(spacing: 8) {
                 ForEach(Power.Profile.allCases) { x in
                     let on = p.installed && p.profile == x
@@ -505,7 +518,7 @@ struct PowerTab: View {
                             HStack { Image(systemName: x.symbol).foregroundStyle(on ? .black : Theme.accent); Text(x.title).font(.system(size: 13, weight: .semibold)); Spacer(minLength: 0); if on { Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)) } }
                             Text(x.blurb).font(.system(size: 10.5)).opacity(0.72).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                             Spacer(minLength: 0)
-                        }.padding(10).frame(maxWidth: .infinity, alignment: .leading).frame(height: 82).foregroundStyle(on ? .black : .white)
+                        }.padding(10).frame(maxWidth: .infinity, alignment: .leading).frame(height: bat.devices.isEmpty ? 82 : 70).foregroundStyle(on ? .black : .white)
                             .background(on ? Theme.accent : Theme.faint, in: RoundedRectangle(cornerRadius: 12, style: .continuous)).contentShape(Rectangle())
                     }.buttonStyle(.plain).disabled(!p.installed || p.busy)
                 }

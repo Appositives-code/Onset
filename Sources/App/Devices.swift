@@ -15,7 +15,8 @@ final class Battery: ObservableObject {
     @Published var health: Int?
     @Published var watts: Double?
     @Published var adapter: Int?
-    @Published var devices: [(name: String, percent: Int)] = []
+    @Published var devices: [Gadget] = []
+    private var low = LowWatch(), clock: Timer?, reading = false, again = false
     private var reminded = false
     private var warned: Int?
     private var ready = false
@@ -25,7 +26,21 @@ final class Battery: ObservableObject {
         if let s = IOPSNotificationCreateRunLoopSource(cb, nil)?.takeRetainedValue() {
             CFRunLoopAddSource(CFRunLoopGetMain(), s, .commonModes)
         }
-        update(); ready = true
+        update(); ready = true; loadDevices()
+        let t = Timer(timeInterval: 120, repeats: true) { _ in Battery.shared.loadDevices() }; t.tolerance = 20; RunLoop.main.add(t, forMode: .common); clock = t
+    }
+    /// Asks macOS how full each connected Bluetooth device is. One question at a time, off the main thread.
+    func loadDevices() {
+        guard Prefs.shared.showDevices else { devices = []; return }
+        guard !reading else { again = true; return }; reading = true
+        DispatchQueue.global(qos: .utility).async {
+            let l = Bluetooth.gadgets()
+            DispatchQueue.main.async { [self] in
+                reading = false; if devices != l { devices = l }
+                for g in low.check(l) where Prefs.shared.showPower { Activities.shared.present(.notice(g.symbol, g.name, "\(g.percent)% left", warn: true), for: 5) }
+                if again { again = false; loadDevices() }
+            }
+        }
     }
     func update() {
         guard let blob = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
@@ -66,7 +81,7 @@ extension Battery {
     var status: String { charging ? (timeLeft.map { "Full in \($0)" } ?? "Charging") : plugged ? "Plugged in" : (timeLeft.map { "\($0) left" } ?? "On battery") }
     func loadDetails() {
         update(); adapter = (IOPSCopyExternalPowerAdapterDetails()?.takeRetainedValue() as? [String: Any])?["Watts"] as? Int
-        DispatchQueue.global().async { let l = Bluetooth.allBatteries(); DispatchQueue.main.async { self.devices = l } }
+        loadDevices()
     }
 }
 
@@ -81,6 +96,7 @@ final class Bluetooth: NSObject {
     @objc private func connected(_ n: IOBluetoothUserNotification, device: IOBluetoothDevice) {
         let id = device.addressString ?? UUID().uuidString
         watched[id] = device.register(forDisconnectNotification: self, selector: #selector(disconnected(_:device:)))
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { Battery.shared.loadDevices() }
         // macOS reports everything already connected at launch; only announce new ones.
         guard Prefs.shared.showDevices, Date().timeIntervalSince(since) > 4 else { return }
         let name = device.name ?? "Bluetooth device", sym = Self.symbol(name, device.deviceClassMajor), major = Int(device.deviceClassMajor), minor = Int(device.deviceClassMinor)
@@ -98,6 +114,8 @@ final class Bluetooth: NSObject {
     }
     @objc private func disconnected(_ n: IOBluetoothUserNotification, device: IOBluetoothDevice) {
         let id = device.addressString ?? "", kind = kinds.removeValue(forKey: id); n.unregister(); watched[id] = nil
+        let gone = id.replacingOccurrences(of: "-", with: ":").uppercased(); Battery.shared.devices.removeAll { $0.id.uppercased() == gone }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { Battery.shared.loadDevices() }
         guard Prefs.shared.showDevices else { return }
         let name = device.name ?? "Bluetooth device"
         if let k = kind ?? EarKind.bluetooth(name: name, major: Int(device.deviceClassMajor), minor: Int(device.deviceClassMinor)) { Activities.shared.present(.ears(name: name, k, EarPower(), connected: false), for: 2.5) }
@@ -121,13 +139,7 @@ final class Bluetooth: NSObject {
         let j = try? JSONSerialization.jsonObject(with: r.out) as? [String: Any]
         return (j?["SPBluetoothDataType"] as? [[String: Any]])?.first?["device_connected"] as? [[String: Any]] ?? []
     }
-    static func allBatteries() -> [(name: String, percent: Int)] {
-        connected().flatMap { $0 }.compactMap { n, v in
-            guard let d = v as? [String: Any] else { return nil }
-            let p = ["Main", "Left", "Right"].compactMap { (d["device_batteryLevel" + $0] as? String).flatMap { Int($0.filter(\.isNumber)) } }.min()
-            return p.map { (n, $0) }
-        }.sorted { $0.name < $1.name }
-    }
+    static func gadgets() -> [Gadget] { Gadget.read(connected()) { symbol($0, 0) } }
     /// What the system reports about one connected device.
     static func report(_ address: String) -> [String: Any]? {
         let want = address.replacingOccurrences(of: "-", with: ":").uppercased()

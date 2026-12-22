@@ -8,6 +8,8 @@ import SwiftUI
 /// `Onset --self-test` checks sensors, cleaning and uninstalling against a throwaway home folder.
 enum SelfTest {
     static var failed = 0
+    /// Where to keep pictures for a person to look at, if anywhere.
+    static var pictures: URL? { ProcessInfo.processInfo.environment["ONSET_PICTURES"].map { URL(fileURLWithPath: $0) } }
     static func check(_ n: String, _ ok: Bool, _ d: String = "") { print(ok ? "PASS" : "FAIL", n, d); if !ok { failed += 1 } }
     /// The optional tools, tested without touching this Mac's settings, clipboard or windows.
     static func tools() {
@@ -166,6 +168,10 @@ extension SelfTest {
         check("speakers and mice aren't headphones", EarKind.bluetooth(name: "Kitchen speaker", major: 4, minor: 6) == nil && EarKind.bluetooth(name: "Boom", major: 4, minor: 5) == nil && EarKind.bluetooth(name: "Magic Mouse", major: 5, minor: 2) == nil)
         check("wired sets are recognized", EarKind.wired(name: "EarPods", jack: false) == .headphones && EarKind.wired(name: "x", jack: true) == .headphones && EarKind.wired(name: "Studio Display", jack: false) == nil)
         let p = EarPower(["device_batteryLevelLeft": "84%", "device_batteryLevelRight": "7 %", "device_batteryLevelCase": "60%"]); check("each side's battery is read", p.left == 84 && p.right == 7 && p.box == 60 && p.lowest == 7 && EarPower().lowest == nil)
+        let raw: [[String: Any]] = [["Mouse": ["device_address": "A", "device_batteryLevelMain": "18%"]], ["Buds": ["device_address": "B", "device_minorType": "Headphones", "device_batteryLevelLeft": "70%", "device_batteryLevelRight": "64%"]], ["Phone": ["device_address": "C"]]]
+        let gs = Gadget.read(raw) { _ in "x" }; check("connected devices show their battery, headphones first", gs.map(\.name) == ["Buds", "Mouse"] && gs.map(\.percent) == [64, 18], "\(gs.map(\.percent))")
+        func at(_ v: Int) -> [Gadget] { Gadget.read([["Mouse": ["device_address": "A", "device_batteryLevelMain": "\(v)%"]]]) { _ in "x" } }
+        var w = LowWatch(); check("low devices warn once at 20 and once at 10", [50, 20, 19, 10, 9, 60, 15].map { w.check(at($0)).count } == [0, 1, 0, 1, 0, 0, 1])
         for k in EarKind.allCases { let l = EarModel.build(k); check("the \(k.title) model is whole", l.count > 3 && l.allSatisfy { m in !m.mesh.faces.isEmpty && m.mesh.points.count == m.mesh.normals.count && m.mesh.faces.allSatisfy { Int($0) < m.mesh.points.count } }) }
         guard let gpu = MTLCreateSystemDefaultDevice() else { print("note  this Mac has no graphics device, so the 3D models weren't drawn"); return }
         for k in EarKind.allCases {
@@ -326,6 +332,8 @@ enum Snapshots {
         notch("o6-shelf", open: true, tab: .shelf); notch("o7-timer", open: true, tab: .timer); notch("o8-inbox", open: true, tab: .inbox)
         Shelf.shared.preview([URL(fileURLWithPath: "/System/Applications/Notes.app"), URL(fileURLWithPath: "/System/Applications/Maps.app")]); notch("o6-shelf-full", real: true, open: true, tab: .shelf)
         Countdown.shared.start(1500); notch("o7-timer-on", open: true, tab: .timer); notch("c2-timer"); Countdown.shared.cancel(); song(false); notch("c0-idle")
+        Battery.shared.devices = Gadget.read([["AirPods Pro": ["device_address": "1", "device_batteryLevelLeft": "84%", "device_batteryLevelRight": "81%"]], ["Magic Mouse": ["device_address": "2", "device_batteryLevelMain": "46%"]]]) { Bluetooth.symbol($0, 0) }
+        notch("c3-device", real: true); notch("o3-power-devices", open: true, tab: .power); song(true); notch("c4-device-song", real: true); song(false); Battery.shared.devices = []
         notch("o9-calendar", open: true, tab: .calendar); ConvertDesk.shared.files = [URL(fileURLWithPath: "/tmp/photo.png")]; notch("p1-convert", real: true, open: true, tab: .convert); ConvertDesk.shared.files = []
         let saved = Prefs.shared.look; song(true); Activities.shared.present(.level(.volume, 0.62, muted: false), for: 9); pump(0.4)
         for h in HUDStyle.allCases { Prefs.shared.look.hud = h; notch("h-\(h.rawValue)", real: true) }

@@ -31,7 +31,8 @@ final class Prefs: ObservableObject {
     @Published var clipboardOn: Bool { didSet { d.set(clipboardOn, forKey: "clipboardOn"); Clipboard.shared.refresh() } }
     @Published var autoCheck: Bool { didSet { d.set(autoCheck, forKey: "autoCheck") } }
     @Published var unplugReminder: Bool { didSet { d.set(unplugReminder, forKey: "unplugReminder") } }
-    @Published var showDevices: Bool { didSet { d.set(showDevices, forKey: "showDevices") } }
+    @Published var showDevices: Bool { didSet { d.set(showDevices, forKey: "showDevices"); if showDevices != oldValue { Battery.shared.loadDevices() } } }
+    @Published var deviceBattery: Bool { didSet { d.set(deviceBattery, forKey: "deviceBattery") } }
     @Published var showPower: Bool { didSet { d.set(showPower, forKey: "showPower") } }
     @Published var showFocus: Bool { didSet { d.set(showFocus, forKey: "showFocus") } }
     @Published var showCalendar: Bool { didSet { d.set(showCalendar, forKey: "showCalendar") } }
@@ -53,7 +54,7 @@ final class Prefs: ObservableObject {
         look = Saved.read("look", NotchLook(), d); bar = Saved.read("bar", BarLook(), d); windowSkin = Saved.read("windowSkin", Skin(.system), d)
         launch = Saved.read("launch", LaunchPrefs(), d); convert = Saved.read("convert", ConvertPrefs(), d); lock = Saved.read("lock", LockPrefs(), d)
         d.register(defaults: ["openOnHover": true, "replaceHUD": true, "showMedia": true, "showStats": true,
-                              "showDevices": true, "showPower": true, "showFocus": true, "showCalendar": true,
+                              "showDevices": true, "deviceBattery": true, "showPower": true, "showFocus": true, "showCalendar": true,
                               "heatAlerts": true, "lockScreen": true, "allDisplays": false, "hideFullscreen": true,
                               "hideWhenIdle": false, "showMessages": true, "messagePreviews": true, "clipboardOn": false, "unplugReminder": false, "autoCheck": true, "fahrenheit": false])
         openOnHover = d.bool(forKey: "openOnHover"); replaceHUD = d.bool(forKey: "replaceHUD")
@@ -63,7 +64,7 @@ final class Prefs: ObservableObject {
         idleRight = Readout(rawValue: d.string(forKey: "idleRight") ?? "") ?? (on ? .battery : .nothing)
         showMessages = d.bool(forKey: "showMessages"); messagePreviews = d.bool(forKey: "messagePreviews"); mutedApps = d.stringArray(forKey: "mutedApps") ?? []
         clipboardOn = d.bool(forKey: "clipboardOn"); autoCheck = d.bool(forKey: "autoCheck"); unplugReminder = d.bool(forKey: "unplugReminder")
-        showDevices = d.bool(forKey: "showDevices"); showPower = d.bool(forKey: "showPower")
+        showDevices = d.bool(forKey: "showDevices"); deviceBattery = d.bool(forKey: "deviceBattery"); showPower = d.bool(forKey: "showPower")
         showFocus = d.bool(forKey: "showFocus"); showCalendar = d.bool(forKey: "showCalendar")
         heatAlerts = d.bool(forKey: "heatAlerts"); lockScreen = d.bool(forKey: "lockScreen")
         allDisplays = d.bool(forKey: "allDisplays"); hideFullscreen = d.bool(forKey: "hideFullscreen")
