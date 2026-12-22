@@ -91,7 +91,7 @@ final class Power: ObservableObject {
     func setGPU(_ m: Int) { send(["gpu \(m)"]) {} }
     func setAwake(_ on: Bool) {
         if on, assertion == 0 {
-            awake = IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleDisplaySleep as CFString, IOPMAssertionLevel(kIOPMAssertionLevelOn), "Tide is keeping this Mac awake" as CFString, &assertion) == kIOReturnSuccess
+            awake = IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleDisplaySleep as CFString, IOPMAssertionLevel(kIOPMAssertionLevelOn), "Onset is keeping this Mac awake" as CFString, &assertion) == kIOReturnSuccess
         } else if !on, assertion != 0 { IOPMAssertionRelease(assertion); assertion = 0; awake = false }
     }
     func shutdown() { if fanPercent != nil { _ = Self.ask("fan auto") }; setAwake(false) }
@@ -117,10 +117,10 @@ final class Power: ObservableObject {
     /bin/rm -f /Library/LaunchDaemons/app.cove.helper.plist /Library/PrivilegedHelperTools/app.cove.helper /var/run/app.cove.helper.sock
     """
     func install() {
-        guard let h = Bundle.main.url(forAuxiliaryExecutable: "tide-helper") else { message = "The helper is missing from the app."; return }
-        admin(Self.installScript, [h.path, "\(getuid())"], "Tide needs to install its helper to control fans, Low Power Mode and graphics switching.")
+        guard let h = Bundle.main.url(forAuxiliaryExecutable: "onset-helper") else { message = "The helper is missing from the app."; return }
+        admin(Self.installScript, [h.path, "\(getuid())"], "Onset needs to install its helper to control fans, Low Power Mode and graphics switching.")
     }
-    func removeHelper() { fanPercent = nil; admin(Self.removeScript, [], "Tide will remove its performance helper.") }
+    func removeHelper() { fanPercent = nil; admin(Self.removeScript, [], "Onset will remove its performance helper.") }
     private func admin(_ s: String, _ a: [String], _ p: String) {
         busy = true; message = nil
         q.async {

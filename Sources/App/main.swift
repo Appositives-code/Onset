@@ -11,26 +11,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if mates() > 1 { exit(0) }
         Updater.noteVersion()
         let s = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        s.button?.image = NSImage(systemSymbolName: "water.waves", accessibilityDescription: "Tide")
+        s.button?.image = Self.menuIcon()
         let m = NSMenu()
         m.addItem(withTitle: "Open the Notch", action: #selector(notch), keyEquivalent: "").target = self
+        m.addItem(withTitle: "Open the Launcher", action: #selector(launcher), keyEquivalent: "").target = self
+        m.addItem(withTitle: "Convert Files…", action: #selector(convert), keyEquivalent: "").target = self
         m.addItem(.separator())
         for p in Page.allCases { let i = m.addItem(withTitle: p == .settings ? "Settings…" : p.title, action: #selector(page(_:)), keyEquivalent: p == .settings ? "," : ""); i.target = self; i.representedObject = p.rawValue }
-        m.addItem(.separator()); m.addItem(withTitle: "Quit Tide", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        m.addItem(.separator()); m.addItem(withTitle: "Quit Onset", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         s.menu = m; item = s
         let main = NSMenu(), a = NSMenuItem(); main.addItem(a); a.submenu = NSMenu()
-        a.submenu!.addItem(withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"); a.submenu!.addItem(withTitle: "Quit Tide", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        a.submenu!.addItem(withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"); a.submenu!.addItem(withTitle: "Quit Onset", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         let e = NSMenuItem(), em = NSMenu(title: "Edit"); main.addItem(e); e.submenu = em
         em.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x"); em.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c"); em.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
         NSApp.mainMenu = main
         Stats.shared.start(); Battery.shared.start(); Volume.shared.start(); Media.shared.start(); Power.shared.start(); CalendarStore.shared.start()
-        Inbox.shared.start(); Online.shared.start(); Clipboard.shared.refresh(); Switches.shared.refresh(); Bluetooth.shared.start(); KeyTap.shared.refresh(); NotchManager.shared.start()
+        Inbox.shared.start(); Online.shared.start(); Clipboard.shared.refresh(); Switches.shared.refresh(); Bluetooth.shared.start(); KeyTap.shared.refresh(); NotchManager.shared.start(); Backdrops.shared.start(); Launcher.shared.start()
         if !UserDefaults.standard.bool(forKey: "welcomed") { UserDefaults.standard.set(true, forKey: "welcomed"); MainWindow.shared.show(.settings) }
         else if Updater.justUpdated { MainWindow.shared.show(.settings) }
+    }
+    /// The horizon from the logo, drawn as a template so macOS colours it to suit the menu bar.
+    static func menuIcon() -> NSImage {
+        let i = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { _ in
+            NSColor.black.setStroke(); NSColor.black.setFill()
+            let tile = NSBezierPath(roundedRect: NSRect(x: 1.75, y: 1.75, width: 14.5, height: 14.5), xRadius: 4, yRadius: 4); tile.lineWidth = 1.4; tile.stroke()
+            tile.addClip(); let arc = NSBezierPath(); arc.appendArc(withCenter: NSPoint(x: 9, y: -2.6), radius: 10, startAngle: 20, endAngle: 160); arc.lineWidth = 2.2; arc.stroke(); return true }
+        i.isTemplate = true; i.accessibilityDescription = "Onset"; return i
     }
     func applicationShouldHandleReopen(_ s: NSApplication, hasVisibleWindows v: Bool) -> Bool { MainWindow.shared.show(); return true }
     func applicationWillTerminate(_ n: Notification) { Power.shared.shutdown(); Media.shared.stop() }
     @objc private func notch() { NotchManager.shared.toggle() }
+    @objc private func launcher() { Launcher.shared.show() }
+    @objc private func convert() { MainWindow.shared.show(.convert); ConvertDesk.shared.choose() }
     @objc private func page(_ i: NSMenuItem) { MainWindow.shared.show(Page(rawValue: i.representedObject as! String)) }
 }
 

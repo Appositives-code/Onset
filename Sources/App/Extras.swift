@@ -33,7 +33,7 @@ final class Shelf: ObservableObject {
 
 // MARK: Clipboard
 
-/// Remembers recent copied text while Tide is open. Off until switched on, never written to disk, and skips anything marked private.
+/// Remembers recent copied text while Onset is open. Off until switched on, never written to disk, and skips anything marked private.
 final class Clipboard: ObservableObject {
     static let shared = Clipboard()
     struct Clip: Identifiable, Equatable { let id = UUID(), text: String }
@@ -89,8 +89,8 @@ final class Switches: ObservableObject {
     @Published var dark = false
     @Published var micMuted = false
     private var savedMic: Float = 0.7
-    func refresh() { dark = tide_dark_get(); micMuted = Self.micIsMuted() }
-    func setDark(_ on: Bool) { tide_dark_set(on); DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self.refresh() } }
+    func refresh() { dark = onset_dark_get(); micMuted = Self.micIsMuted() }
+    func setDark(_ on: Bool) { onset_dark_set(on); DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self.refresh() } }
     func toggleMic() {
         let want = !Self.micIsMuted()
         if !want || setMic(want) { if !want { _ = setMic(false) }; refresh(); Activities.shared.present(.mic(muted: micMuted), for: 1.8) }

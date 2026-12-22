@@ -1,4 +1,4 @@
-// Tide's privileged helper. Runs as root from launchd and accepts a short, fixed list
+// Onset's privileged helper. Runs as root from launchd and accepts a short, fixed list
 // of commands from one user over a local socket. It never runs a shell.
 #include "../CSMC/smc.h"
 #include <stdio.h>
@@ -22,14 +22,14 @@ static int manual = 0; static time_t lastSeen = 0;
 static volatile sig_atomic_t quitting = 0;
 static void onsig(int s) { (void)s; quitting = 1; }
 
-static int fans(void) { double n = 0; return tide_smc_read("FNum", &n, 0) ? 0 : (int)n; }
+static int fans(void) { double n = 0; return onset_smc_read("FNum", &n, 0) ? 0 : (int)n; }
 static int set_manual(int i, int on) {
     char k[5]; snprintf(k, 5, "F%dMd", i);
     double v;
-    if (!tide_smc_read(k, &v, 0)) return tide_smc_write(k, on);
-    if (tide_smc_read("FS! ", &v, 0)) return -1;
+    if (!onset_smc_read(k, &v, 0)) return onset_smc_write(k, on);
+    if (onset_smc_read("FS! ", &v, 0)) return -1;
     int m = (int)v; m = on ? (m | (1 << i)) : (m & ~(1 << i));
-    return tide_smc_write("FS! ", m);
+    return onset_smc_write("FS! ", m);
 }
 static int fan_auto(void) {
     int bad = 0;
@@ -42,11 +42,11 @@ static int fan_pct(int p) {
     int bad = 0;
     for (int i = 0; i < fans(); i++) {
         char k[5]; double lo, hi;
-        snprintf(k, 5, "F%dMn", i); if (tide_smc_read(k, &lo, 0)) { bad = 1; continue; }
-        snprintf(k, 5, "F%dMx", i); if (tide_smc_read(k, &hi, 0) || hi <= lo) { bad = 1; continue; }
+        snprintf(k, 5, "F%dMn", i); if (onset_smc_read(k, &lo, 0)) { bad = 1; continue; }
+        snprintf(k, 5, "F%dMx", i); if (onset_smc_read(k, &hi, 0) || hi <= lo) { bad = 1; continue; }
         if (set_manual(i, 1)) { bad = 1; continue; }
         manual = 1;
-        snprintf(k, 5, "F%dTg", i); if (tide_smc_write(k, lo + (hi - lo) * p / 100.0)) bad = 1;
+        snprintf(k, 5, "F%dTg", i); if (onset_smc_write(k, lo + (hi - lo) * p / 100.0)) bad = 1;
     }
     if (bad) fan_auto();
     return bad;
@@ -54,7 +54,7 @@ static int fan_pct(int p) {
 static double hottest(void) {
     const char *ks[] = {"TCMX", "TCXC", "TC0E", "TC0F", "TC1C", "TC2C", "TC3C", "TC4C"};
     double m = -1, v;
-    for (int i = 0; i < 8; i++) if (!tide_smc_read(ks[i], &v, 0) && v > m && v < 130) m = v;
+    for (int i = 0; i < 8; i++) if (!onset_smc_read(ks[i], &v, 0) && v > m && v < 130) m = v;
     return m;
 }
 static int pmset(const char *key, const char *val) {

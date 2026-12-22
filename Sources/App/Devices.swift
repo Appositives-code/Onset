@@ -61,7 +61,7 @@ final class Battery: ObservableObject {
 
 extension Battery {
     var symbol: String { charging ? "battery.100percent.bolt" : percent > 87 ? "battery.100percent" : percent > 62 ? "battery.75percent" : percent > 37 ? "battery.50percent" : percent > 12 ? "battery.25percent" : "battery.0percent" }
-    var tint: Color { charging ? Theme.tide : percent <= 20 ? Theme.flare : .white }
+    var tint: Color { charging ? Theme.accent : percent <= 20 ? Theme.flare : .white }
     var timeLeft: String? { minutes.map { $0 >= 60 ? "\($0 / 60)h \($0 % 60)m" : "\($0)m" } }
     var status: String { charging ? (timeLeft.map { "Full in \($0)" } ?? "Charging") : plugged ? "Plugged in" : (timeLeft.map { "\($0) left" } ?? "On battery") }
     func loadDetails() {
@@ -132,7 +132,7 @@ final class Bluetooth: NSObject {
     }
 }
 
-/// Focus state lives in a file macOS protects, so this works only once Tide has Full Disk Access.
+/// Focus state lives in a file macOS protects, so this works only once Onset has Full Disk Access.
 final class FocusWatcher {
     static let shared = FocusWatcher()
     private let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/DoNotDisturb/DB")
@@ -168,9 +168,11 @@ final class FocusWatcher {
 
 final class CalendarStore: ObservableObject {
     static let shared = CalendarStore()
-    struct Item: Identifiable, Equatable { let id: String, title: String, start: Date, end: Date, color: Color }
+    struct Item: Identifiable, Equatable { let id: String, title: String, start: Date, end: Date, color: Color; var allDay = false, place = "", link: URL? = nil }
     @Published var items: [Item] = []
     @Published var authorized = false
+    @Published var agenda: [Item] = []
+    @Published var busy: Set<Date> = []
     private let store = EKEventStore()
     private var alerted = Set<String>()
     func start() {
@@ -189,8 +191,20 @@ final class CalendarStore: ObservableObject {
         let now = Date(), end = Calendar.current.date(byAdding: .day, value: 2, to: Calendar.current.startOfDay(for: now))!
         items = store.events(matching: store.predicateForEvents(withStart: now, end: end, calendars: nil))
             .filter { !$0.isAllDay && $0.endDate > now }.sorted { $0.startDate < $1.startDate }.prefix(4)
-            .map { Item(id: ($0.eventIdentifier ?? "") + "\($0.startDate.timeIntervalSince1970)", title: $0.title ?? "Untitled event",
-                        start: $0.startDate, end: $0.endDate, color: Color(cgColor: $0.calendar.cgColor ?? NSColor.systemTeal.cgColor)) }
+            .map(Self.item)
+    }
+    private static func item(_ e: EKEvent) -> Item {
+        let link = Meeting.link([e.url?.absoluteString, e.location, e.notes]), place = e.location ?? ""
+        return Item(id: (e.eventIdentifier ?? "") + "\(e.startDate.timeIntervalSince1970)", title: e.title ?? "Untitled event", start: e.startDate, end: e.endDate,
+                    color: Color(cgColor: e.calendar?.cgColor ?? NSColor.systemBlue.cgColor), allDay: e.isAllDay, place: place.contains("://") ? "" : place.replacingOccurrences(of: "\n", with: " "), link: link)
+    }
+    /// Loads one day's events, and which days of the month have any.
+    func load(day: Date, month: Date) {
+        guard authorized else { return }
+        let c = Calendar.current, d = c.startOfDay(for: day), days = Month.days(month, c)
+        guard let next = c.date(byAdding: .day, value: 1, to: d), let from = days.first, let to = days.last.flatMap({ c.date(byAdding: .day, value: 1, to: $0) }) else { return }
+        agenda = store.events(matching: store.predicateForEvents(withStart: d, end: next, calendars: nil)).sorted { ($0.isAllDay ? 0 : 1, $0.startDate) < ($1.isAllDay ? 0 : 1, $1.startDate) }.prefix(30).map(Self.item)
+        busy = Set(store.events(matching: store.predicateForEvents(withStart: from, end: to, calendars: nil)).map { c.startOfDay(for: $0.startDate) })
     }
     func tick() {
         guard authorized, Prefs.shared.showCalendar else { return }

@@ -2,7 +2,7 @@ import AppKit
 import ApplicationServices
 import SwiftUI
 
-/// A plain copy of the bits of an on-screen element Tide looks at, so the reading rules can be tested.
+/// A plain copy of the bits of an on-screen element Onset looks at, so the reading rules can be tested.
 struct ScreenNode { var subrole = "", describe = "", ident = "", value = "", stacking = "", children: [ScreenNode] = [] }
 
 struct Note: Identifiable, Equatable {

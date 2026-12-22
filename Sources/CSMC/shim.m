@@ -7,10 +7,10 @@ static void *ds(const char *s) { static void *h; if (!h) h = lib(PF "DisplayServ
 static void *mr(const char *s) { static void *h; if (!h) h = lib(PF "MediaRemote.framework/MediaRemote"); return h ? dlsym(h, s) : 0; }
 static void *sl(const char *s) { static void *h; if (!h) h = lib(PF "SkyLight.framework/SkyLight"); return h ? dlsym(h, s) : 0; }
 
-bool tide_display_get(CGDirectDisplayID d, float *v) {
+bool onset_display_get(CGDirectDisplayID d, float *v) {
     int (*f)(CGDirectDisplayID, float *) = ds("DisplayServicesGetBrightness"); return f && f(d, v) == 0;
 }
-bool tide_display_set(CGDirectDisplayID d, float v) {
+bool onset_display_set(CGDirectDisplayID d, float v) {
     int (*f)(CGDirectDisplayID, float) = ds("DisplayServicesSetBrightness"); return f && f(d, v) == 0;
 }
 static id kbd(unsigned long long *kid) {
@@ -26,21 +26,21 @@ static id kbd(unsigned long long *kid) {
     });
     *kid = k; return c;
 }
-bool tide_kbd_get(float *v) {
+bool onset_kbd_get(float *v) {
     unsigned long long k; id c = kbd(&k); if (!c) return false;
     *v = ((float (*)(id, SEL, unsigned long long))objc_msgSend)(c, NSSelectorFromString(@"brightnessForKeyboard:"), k); return true;
 }
-bool tide_kbd_set(float v) {
+bool onset_kbd_set(float v) {
     unsigned long long k; id c = kbd(&k); if (!c) return false;
     return ((BOOL (*)(id, SEL, float, unsigned long long))objc_msgSend)(c, NSSelectorFromString(@"setBrightness:forKeyboard:"), v, k);
 }
-bool tide_media_command(int cmd) { bool (*f)(int, CFDictionaryRef) = mr("MRMediaRemoteSendCommand"); return f && f(cmd, NULL); }
-void tide_media_seek(double s) { void (*f)(double) = mr("MRMediaRemoteSetElapsedTime"); if (f) f(s); }
+bool onset_media_command(int cmd) { bool (*f)(int, CFDictionaryRef) = mr("MRMediaRemoteSendCommand"); return f && f(cmd, NULL); }
+void onset_media_seek(double s) { void (*f)(double) = mr("MRMediaRemoteSetElapsedTime"); if (f) f(s); }
 
-bool tide_dark_get(void) { bool (*f)(void) = sl("SLSGetAppearanceThemeLegacy"); return f && f(); }
-void tide_dark_set(bool on) { void (*f)(bool) = sl("SLSSetAppearanceThemeLegacy"); if (f) f(on); }
+bool onset_dark_get(void) { bool (*f)(void) = sl("SLSGetAppearanceThemeLegacy"); return f && f(); }
+void onset_dark_set(bool on) { void (*f)(bool) = sl("SLSSetAppearanceThemeLegacy"); if (f) f(on); }
 
-bool tide_raise_above_lock(int win) {
+bool onset_raise_above_lock(int win) {
     int (*cid)(void) = sl("SLSMainConnectionID");
     int (*mk)(int, int, int) = sl("SLSSpaceCreate");
     int (*lvl)(int, int, int) = sl("SLSSpaceSetAbsoluteLevel");

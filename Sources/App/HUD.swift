@@ -62,7 +62,7 @@ final class Volume {
     }
 }
 
-/// Catches the volume, brightness and keyboard-light keys so Tide's indicator replaces the system one.
+/// Catches the volume, brightness and keyboard-light keys so Onset's indicator replaces the system one.
 final class KeyTap: ObservableObject {
     static let shared = KeyTap()
     @Published private(set) var active = false
@@ -102,7 +102,7 @@ final class KeyTap: ObservableObject {
         if f.contains(.option) && !fine { return false } // Option alone opens System Settings
         return Self.act(code, down: down, step: fine ? 1 / 64 : 1 / 16)
     }
-    /// Returns true when Tide dealt with the key, so macOS should not.
+    /// Returns true when Onset dealt with the key, so macOS should not.
     static func act(_ code: Int, down: Bool, step: Float) -> Bool {
         switch code {
         case 0, 1: // volume up, down
@@ -110,6 +110,7 @@ final class KeyTap: ObservableObject {
             guard down else { return true }
             if code == 0 && Volume.shared.muted { _ = Volume.shared.setMuted(false) }
             guard Volume.shared.set(v + (code == 0 ? step : -step)) else { return false }
+            if code == 0 ? v >= 0.999 : v <= 0.001 { Activities.shared.bump += 1 }
             Volume.shared.show(); return true
         case 7:
             guard down else { return true }
@@ -118,17 +119,18 @@ final class KeyTap: ObservableObject {
         case 2, 3: // brightness up, down
             guard let d = builtInDisplay else { return false }
             var v: Float = 0
-            guard tide_display_get(d, &v) else { return false }
+            guard onset_display_get(d, &v) else { return false }
             guard down else { return true }
             let x = min(1, max(0, v + (code == 2 ? step : -step)))
-            guard tide_display_set(d, x) else { return false }
+            guard onset_display_set(d, x) else { return false }
+            if x == v { Activities.shared.bump += 1 }
             Activities.shared.present(.level(.brightness, Double(x), muted: false), for: 1.5); return true
         case 21, 22: // keyboard light up, down
             var v: Float = 0
-            guard tide_kbd_get(&v) else { return false }
+            guard onset_kbd_get(&v) else { return false }
             guard down else { return true }
             let x = min(1, max(0, v + (code == 21 ? step : -step)))
-            guard tide_kbd_set(x) else { return false }
+            guard onset_kbd_set(x) else { return false }
             Activities.shared.present(.level(.keyboard, Double(x), muted: false), for: 1.5); return true
         default: return false
         }

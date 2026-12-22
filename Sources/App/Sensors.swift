@@ -31,12 +31,12 @@ final class SMC {
     ]
     private func scan() {
         scanned = true
-        guard tide_smc_open() == 0 else { return }
+        guard onset_smc_open() == 0 else { return }
         var k = [CChar](repeating: 0, count: 5), v = 0.0, t = [CChar](repeating: 0, count: 5)
-        for i in 0..<max(0, tide_smc_count()) {
-            guard tide_smc_key_at(i, &k) == 0, k[0] == 84 /* T */ else { continue }
+        for i in 0..<max(0, onset_smc_count()) {
+            guard onset_smc_key_at(i, &k) == 0, k[0] == 84 /* T */ else { continue }
             let key = String(cString: k)
-            guard tide_smc_read(key, &v, &t) == 0, t[0] == 115 && t[1] == 112 || t[0] == 102, v > 5, v < 125 else { continue }
+            guard onset_smc_read(key, &v, &t) == 0, t[0] == 115 && t[1] == 112 || t[0] == 102, v > 5, v < 125 else { continue }
             if let n = Self.names[key] { temps.append((key, n.0, n.1)); continue }
             #if arch(arm64)
             if key.hasPrefix("Tp") || key.hasPrefix("Te") { temps.append((key, "CPU sensor \(key)", .cpu)) }
@@ -52,21 +52,21 @@ final class SMC {
         lock.lock(); defer { lock.unlock() }
         if !scanned { scan() }
         var out: [Sensor] = [], v = 0.0
-        for t in temps where tide_smc_read(t.key, &v, nil) == 0 && v > 0 && v < 130 { out.append(Sensor(id: t.key, name: t.name, group: t.group, value: v)) }
+        for t in temps where onset_smc_read(t.key, &v, nil) == 0 && v > 0 && v < 130 { out.append(Sensor(id: t.key, name: t.name, group: t.group, value: v)) }
         func at(_ k: String) -> Double? { out.first { $0.id == k }?.value }
         let cores = out.filter { $0.group == .cpu && $0.name.hasPrefix("Core ") }.map(\.value)
         let armCPU = out.filter { $0.name.hasPrefix("CPU sensor") }.map(\.value), armGPU = out.filter { $0.group == .gpu }.map(\.value)
         let cpu = at("TCXC") ?? cores.max() ?? armCPU.max() ?? at("TC0P")
         let gpu = at("TG0P") ?? at("TCGC") ?? armGPU.max()
         var fans: [Fan] = []
-        if tide_smc_read("FNum", &v, nil) == 0 {
+        if onset_smc_read("FNum", &v, nil) == 0 {
             for i in 0..<Int(v) {
-                func f(_ s: String) -> Double? { var x = 0.0; return tide_smc_read("F\(i)\(s)", &x, nil) == 0 ? x : nil }
+                func f(_ s: String) -> Double? { var x = 0.0; return onset_smc_read("F\(i)\(s)", &x, nil) == 0 ? x : nil }
                 if let r = f("Ac"), let lo = f("Mn"), let hi = f("Mx") { fans.append(Fan(id: i, rpm: r, min: lo, max: hi, manual: f("Md") == 1)) }
             }
         }
         var w = 0.0
-        return (out, cpu, gpu, fans, tide_smc_read("PSTR", &w, nil) == 0 && w > 0 ? w : nil)
+        return (out, cpu, gpu, fans, onset_smc_read("PSTR", &w, nil) == 0 && w > 0 ? w : nil)
     }
 }
 extension Sensor.Group { var order: Int { Self.allCases.firstIndex(of: self)! } }

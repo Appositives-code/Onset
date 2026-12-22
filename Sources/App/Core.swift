@@ -2,13 +2,13 @@ import AppKit
 import SwiftUI
 
 enum Theme {
-    static let tide = Color(red: 0.31, green: 0.80, blue: 0.72)
+    static var accent: Color { Prefs.shared.look.accent.color }
     static let ember = Color(red: 0.96, green: 0.55, blue: 0.27)
     static let flare = Color(red: 0.94, green: 0.33, blue: 0.31)
     static let dim = Color.white.opacity(0.55)
     static let faint = Color.white.opacity(0.10)
-    static let spring = Animation.spring(response: 0.38, dampingFraction: 0.78)
-    static func heat(_ c: Double) -> Color { c >= 90 ? flare : c >= 75 ? ember : tide }
+    static var spring: Animation { let l = Prefs.shared.look; return .spring(response: l.speed, dampingFraction: 1 - l.bounce) }
+    static func heat(_ c: Double) -> Color { c >= 90 ? flare : c >= 75 ? ember : accent }
 }
 
 enum Readout: String, CaseIterable, Identifiable {
@@ -42,7 +42,16 @@ final class Prefs: ObservableObject {
     @Published var hideWhenIdle: Bool { didSet { d.set(hideWhenIdle, forKey: "hideWhenIdle") } }
     @Published var fahrenheit: Bool { didSet { d.set(fahrenheit, forKey: "fahrenheit") } }
 
+    @Published var look: NotchLook { didSet { Saved.write(look, "look", d); if look.frame != oldValue.frame { NotchManager.shared.rebuildSoon() } } }
+    @Published var bar: BarLook { didSet { Saved.write(bar, "bar", d); Backdrops.shared.refresh() } }
+    @Published var windowSkin: Skin { didSet { Saved.write(windowSkin, "windowSkin", d); MainWindow.shared.restyle() } }
+    @Published var launch: LaunchPrefs { didSet { Saved.write(launch, "launch", d); if launch != oldValue { Launcher.shared.settingsChanged(from: oldValue) } } }
+    @Published var lock: LockPrefs { didSet { Saved.write(lock, "lock", d) } }
+    @Published var convert: ConvertPrefs { didSet { Saved.write(convert, "convert", d) } }
+
     private init() {
+        look = Saved.read("look", NotchLook(), d); bar = Saved.read("bar", BarLook(), d); windowSkin = Saved.read("windowSkin", Skin(.system), d)
+        launch = Saved.read("launch", LaunchPrefs(), d); convert = Saved.read("convert", ConvertPrefs(), d); lock = Saved.read("lock", LockPrefs(), d)
         d.register(defaults: ["openOnHover": true, "replaceHUD": true, "showMedia": true, "showStats": true,
                               "showDevices": true, "showPower": true, "showFocus": true, "showCalendar": true,
                               "heatAlerts": true, "lockScreen": true, "allDisplays": false, "hideFullscreen": true,
@@ -87,7 +96,7 @@ func run(_ path: String, _ args: [String], input: Data? = nil) -> (code: Int32, 
 func runAsAdmin(_ script: String, args: [String], prompt: String) -> (ok: Bool, message: String) {
     let src = """
     on run argv
-      set cmd to "/bin/sh -c " & quoted form of (item 1 of argv) & " tide"
+      set cmd to "/bin/sh -c " & quoted form of (item 1 of argv) & " onset"
       repeat with i from 3 to count of argv
         set cmd to cmd & " " & quoted form of (item i of argv)
       end repeat
@@ -116,6 +125,7 @@ enum Transient: Equatable {
     case mic(muted: Bool)
     case charged(Int)
     case update(String)
+    case converted(String, failed: Int)
 
     var kind: String {
         switch self {
@@ -130,6 +140,7 @@ enum Transient: Equatable {
         case .timerDone: return "timer"
         case .mic: return "mic"
         case .update: return "update"
+        case .converted: return "converted"
         }
     }
 }
@@ -138,12 +149,14 @@ final class Activities: ObservableObject {
     static let shared = Activities()
     @Published private(set) var current: Transient?
     @Published var locked = false
+    /// Raised when a level is pushed past its end, so the notch can give a little.
+    @Published var bump = 0
     private var token = 0
     func dismiss() { token += 1; withAnimation(Theme.spring) { current = nil } }
     func present(_ t: Transient, for seconds: Double = 2.6) {
         DispatchQueue.main.async {
             // While locked, show nothing that reveals names or schedules.
-            if self.locked { switch t { case .device, .event, .focus, .message: return; default: break } }
+            if self.locked { switch t { case .device, .event, .focus, .message, .converted: return; default: break } }
             self.token += 1; let mine = self.token
             withAnimation(Theme.spring) { self.current = t }
             DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {

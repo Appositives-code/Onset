@@ -149,7 +149,7 @@ struct UninstallEngine {
         if !admin.isEmpty {
             let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd HH.mm.ss"
             let t = home.appendingPathComponent(".Trash/\(a.name) (removed \(f.string(from: Date())))").path
-            let r = runAsAdmin(Self.adminScript, args: [t, "\(getuid())"] + admin.map(\.url.path), prompt: "Tide needs permission to remove \(a.name)'s system-wide files.")
+            let r = runAsAdmin(Self.adminScript, args: [t, "\(getuid())"] + admin.map(\.url.path), prompt: "Onset needs permission to remove \(a.name)'s system-wide files.")
             if !r.ok { return (0, 0, [], r.message == "Cancelled." ? "Cancelled. Nothing was removed." : r.message) }
         }
         for i in pick where !i.needsAdmin {

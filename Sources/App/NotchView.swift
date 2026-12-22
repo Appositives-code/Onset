@@ -1,10 +1,11 @@
 import SwiftUI
 
-/// Flush with the top edge, flaring outward where it meets it.
+/// Flush with the top edge, flaring outward where it meets it. A pill floats just below the edge instead.
 struct NotchShape: Shape {
-    var flare: CGFloat, round: CGFloat
+    var flare: CGFloat, round: CGFloat, pill = false
     var animatableData: AnimatablePair<CGFloat, CGFloat> { get { .init(flare, round) } set { flare = newValue.first; round = newValue.second } }
     func path(in r: CGRect) -> Path {
+        if pill { let b = CGRect(x: r.minX + 4, y: r.minY + 3, width: max(0, r.width - 8), height: max(0, r.height - 4)); return Path(roundedRect: b, cornerRadius: min(round + 4, b.height / 2), style: .continuous) }
         let f = min(flare, r.height / 2), b = min(round, r.height - f, (r.width - 2 * f) / 2)
         var p = Path()
         p.move(to: CGPoint(x: r.minX, y: r.minY))
@@ -20,9 +21,10 @@ struct NotchShape: Shape {
 }
 
 /// Bars animated by Core Animation, so they cost the app almost nothing while music plays.
+/// The live style follows the sound itself.
 final class WaveView: NSView {
     private let bars = (0..<5).map { _ in CALayer() }
-    private var running = false
+    private var running = false, style = WaveStyle.bars, timer: Timer?, tapping = false
     override init(frame: NSRect) {
         super.init(frame: frame); wantsLayer = true
         for (i, b) in bars.enumerated() {
@@ -31,26 +33,42 @@ final class WaveView: NSView {
         }
     }
     required init?(coder: NSCoder) { nil }
+    deinit { timer?.invalidate(); if tapping { DispatchQueue.main.async { SoundTap.shared.want(false) } } }
     override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); animate(running) }
-    func set(on: Bool, color: NSColor) {
+    func set(on: Bool, color: NSColor, style s: WaveStyle) {
         CATransaction.begin(); CATransaction.setDisableActions(true); bars.forEach { $0.backgroundColor = color.cgColor }; CATransaction.commit()
-        if on != running { running = on; animate(on) }
+        if s != style { style = s; running = on; shape(); animate(on) } else if on != running { running = on; animate(on) }
+    }
+    private func shape() {
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        for (i, b) in bars.enumerated() { b.transform = CATransform3DIdentity; b.frame = style == .dots ? CGRect(x: CGFloat(i) * 4.5, y: 5.5, width: 3, height: 3) : CGRect(x: CGFloat(i) * 4.5, y: 0, width: 2.5, height: 14); b.cornerRadius = b.frame.width / 2; if style != .dots { b.transform = CATransform3DMakeScale(1, [0.45, 0.8, 1, 0.65, 0.5][i], 1) } }
+        CATransaction.commit()
     }
     private func animate(_ on: Bool) {
+        let go = on && window != nil && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion && style != .still, live = go && style == .live
+        if live != tapping { tapping = live; SoundTap.shared.want(live) }
+        timer?.invalidate(); timer = nil
+        // Without permission to hear the Mac's sound, the live style moves like the ordinary bars.
+        if live && SoundTap.shared.running { bars.forEach { $0.removeAllAnimations() }; let t = Timer(timeInterval: 1.0 / 24, repeats: true) { [weak self] _ in self?.follow() }; RunLoop.main.add(t, forMode: .common); timer = t; return }
         for (i, b) in bars.enumerated() {
             b.removeAllAnimations()
-            guard on, window != nil, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { continue }
-            let a = CAKeyframeAnimation(keyPath: "transform.scale.y"), v: [Double] = [0.3, 0.9, 0.5, 1, 0.35, 0.75]
+            guard go else { continue }
+            let dot = style == .dots, a = CAKeyframeAnimation(keyPath: dot ? "transform.translation.y" : "transform.scale.y"), v: [Double] = dot ? [0, 4, -2, 5, -4, 1] : [0.3, 0.9, 0.5, 1, 0.35, 0.75]
             a.values = (0...6).map { v[($0 + i * 2) % 6] }; a.duration = 1.7 + Double(i) * 0.23; a.repeatCount = .infinity
             a.calculationMode = .cubic; a.preferredFrameRateRange = CAFrameRateRange(minimum: 10, maximum: 30, preferred: 20)
             b.add(a, forKey: "wave")
         }
     }
+    private func follow() {
+        let l = SoundTap.shared.levels; CATransaction.begin(); CATransaction.setAnimationDuration(0.06)
+        for (i, b) in bars.enumerated() { b.transform = CATransform3DMakeScale(1, max(0.18, CGFloat(l[i])), 1) }
+        CATransaction.commit()
+    }
 }
 struct Wave: NSViewRepresentable {
-    let on: Bool, tint: Color
+    let on: Bool, tint: Color; var style = Prefs.shared.look.wave
     func makeNSView(context: Context) -> WaveView { WaveView(frame: NSRect(x: 0, y: 0, width: 21, height: 14)) }
-    func updateNSView(_ v: WaveView, context: Context) { v.set(on: on, color: NSColor(tint)) }
+    func updateNSView(_ v: WaveView, context: Context) { v.set(on: on, color: NSColor(tint), style: style) }
     func sizeThatFits(_ p: ProposedViewSize, nsView: WaveView, context: Context) -> CGSize? { CGSize(width: 21, height: 14) }
 }
 struct Artwork: View {
@@ -85,7 +103,13 @@ struct NotchView: View {
     @ObservedObject var bat = Battery.shared
     @ObservedObject var timer = Countdown.shared
     @ObservedObject var inbox = Inbox.shared
+    @ObservedObject var jobs = Jobs.shared
+    @State private var stretch: CGFloat = 1
     let close: () -> Void
+    private var look: NotchLook { prefs.look }
+    private var pill: Bool { look.pill && !model.real }
+    private var job: Jobs.Job? { act.locked ? nil : jobs.active }
+    private var level: Bool { if case .level = act.current { return true }; return false }
 
     private var showsMedia: Bool { prefs.showMedia && media.track != nil && media.playing && (!act.locked || prefs.lockScreen) }
     private var showsTimer: Bool { timer.active && !act.locked }
@@ -94,48 +118,78 @@ struct NotchView: View {
     private var message: Note? { if case .message(let n) = act.current, !act.locked { return n }; return nil }
     private var wing: CGFloat {
         if let c = act.current {
-            switch c { case .level: return 96; case .device, .event, .focus: return 128; case .lock: return 34; case .lowBattery, .timerDone, .charged, .update: return 116; case .mic: return 112; case .message: return 0; default: return 96 }
+            switch c { case .level: switch look.hud { case .sides: return 96; case .icon: return 52; case .bar: return 24; case .slim: return 34 }
+            case .converted: return 128; case .device, .event, .focus: return 128; case .lock: return 34; case .lowBattery, .timerDone, .charged, .update: return 116; case .mic: return 112; case .message: return 0; default: return 96 }
         }
-        return showsTimer ? 60 : showsMedia ? 40 : showsStats ? 58 : 0
+        return job != nil || showsTimer ? 60 : showsMedia ? 40 : showsStats ? 58 : 0
     }
     private var size: CGSize {
         if model.open { return CGSize(width: NotchModel.openSize.width, height: NotchModel.openSize.height + model.notch.height) }
         if message != nil { return CGSize(width: model.notch.width + 210, height: model.notch.height + 50) }
+        if level, look.hud == .bar { return CGSize(width: model.notch.width + wing * 2 + 12, height: model.notch.height + 26) }
+        if level, look.hud == .slim { return CGSize(width: model.notch.width + wing * 2 + 12, height: model.notch.height + 8) }
         let hide = !model.real && prefs.hideWhenIdle && wing == 0
         return CGSize(width: model.notch.width + wing * 2 + 12, height: hide ? 0 : model.notch.height)
     }
+    private var shape: NotchShape { NotchShape(flare: model.open ? 12 : 6, round: model.open ? CGFloat(look.corner) : message != nil ? 20 : CGFloat(look.closedCorner), pill: pill) }
+    private var edge: Color? {
+        switch look.outline { case .off: return nil; case .soft: return .white.opacity(0.28); case .accent: return Theme.accent; case .artwork: return media.track != nil ? media.tint : .white.opacity(0.28) }
+    }
     var body: some View {
-        let s = size
+        let s = size, shape = shape
         VStack(spacing: 0) {
             ZStack(alignment: .top) {
-                NotchShape(flare: model.open ? 12 : 6, round: model.open ? 26 : message != nil ? 20 : 11).fill(.black)
+                SkinFill(skin: look.skin)
+                if model.open, look.artGlow, model.tab == .now, let a = media.art { Image(nsImage: a).resizable().aspectRatio(contentMode: .fill).frame(width: 260, height: 200).blur(radius: 60).opacity(0.38).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading).mask(LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)).allowsHitTesting(false).accessibilityHidden(true) }
                 if model.open { OpenPanel(model: model, close: close).padding(.horizontal, 30).transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .top))) }
                 else if let n = message { MessageCard(n: n, preview: prefs.messagePreviews).padding(.top, model.notch.height).padding(.horizontal, 22).transition(.opacity) }
-                else { closed.frame(height: model.notch.height).padding(.horizontal, 14).transition(.opacity) }
+                else { closed.frame(height: model.notch.height).offset(y: pill ? 1 : 0).padding(.horizontal, 14).transition(.opacity)
+                    if level, case .level(_, let v, let m) = act.current { under(m ? 0 : v) } }
             }
             .frame(width: s.width, height: s.height)
-            .clipShape(NotchShape(flare: model.open ? 12 : 6, round: model.open ? 26 : message != nil ? 20 : 11))
-            .shadow(color: .black.opacity(model.open ? 0.45 : 0), radius: 14, y: 6)
+            .clipShape(shape)
+            .overlay { if let e = edge, s.height > 0 { shape.stroke(e, lineWidth: CGFloat(look.outlineWidth)).mask(alignment: .bottom) { Rectangle().padding(.top, pill ? 0 : 1.5) } } }
+            .scaleEffect(x: stretch, y: 1, anchor: .top)
+            .shadow(color: .black.opacity(model.open && look.shadow ? 0.45 : 0), radius: 14, y: 6)
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .environment(\.colorScheme, .dark).foregroundStyle(.white)
-        .onDrop(of: [.fileURL], isTargeted: nil) { p in model.tab = .shelf; return !act.locked && Shelf.shared.take(p) }
+        .onDrop(of: [.fileURL], isTargeted: nil) { p in
+            guard !act.locked else { return false }
+            if model.open, model.tab == .convert { return ConvertDesk.shared.drop(p) }
+            model.tab = .shelf; return Shelf.shared.take(p) }
         .animation(Theme.spring, value: s)
         .onAppear { model.shape = s }.onChange(of: s) { _, n in model.shape = n }
+        .onChange(of: act.bump) { _, _ in
+            guard look.overshoot, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+            withAnimation(.easeOut(duration: 0.08)) { stretch = 1.05 }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { withAnimation(.spring(response: 0.3, dampingFraction: 0.45)) { stretch = 1 } } }
+    }
+    /// The level shown below the notch, for the styles that use it.
+    @ViewBuilder private func under(_ v: Double) -> some View {
+        if look.hud == .bar { HStack(spacing: 8) { Meter(value: v, tint: .white, height: 6); if look.hudNumber { Text("\(Int((v * 100).rounded()))").font(.system(size: 11, weight: .semibold)).monospacedDigit().frame(width: 24, alignment: .trailing) } }.padding(.horizontal, 24).padding(.top, model.notch.height + 3) }
+        else if look.hud == .slim { Meter(value: v, tint: Theme.accent, height: 3).padding(.horizontal, 20).padding(.top, model.notch.height + 1) }
     }
 
     @ViewBuilder private var closed: some View {
-        if let c = act.current { TransientRow(t: c, gap: model.notch.width - 14, wing: wing).id(c.kind).transition(.blurReplace) }
+        if let c = act.current { TransientRow(t: c, gap: model.notch.width - 14, wing: wing, look: look).id(c.kind).transition(.blurReplace) }
+        else if let j = job {
+            HStack {
+                if showsMedia, look.duo { Artwork(size: min(20, model.notch.height - 6)) } else { Image(systemName: "arrow.triangle.2.circlepath").foregroundStyle(Theme.accent) }
+                Spacer()
+                ZStack { Circle().stroke(Theme.accent.opacity(0.25), lineWidth: 2.5); Circle().trim(from: 0, to: max(0.06, j.progress)).stroke(Theme.accent, style: StrokeStyle(lineWidth: 2.5, lineCap: .round)).rotationEffect(.degrees(-90)) }.frame(width: 14, height: 14)
+            }.font(.system(size: 12, weight: .medium)).padding(.horizontal, 6).accessibilityLabel("Converting, \(j.finished) of \(j.total) done")
+        }
         else if showsTimer {
             HStack {
-                if showsMedia { Artwork(size: min(20, model.notch.height - 6)) } else { Image(systemName: timer.paused == nil ? "timer" : "pause.fill").foregroundStyle(Theme.ember) }
+                if showsMedia, look.duo { Artwork(size: min(20, model.notch.height - 6)) } else { Image(systemName: timer.paused == nil ? "timer" : "pause.fill").foregroundStyle(Theme.ember) }
                 Spacer()
                 TimelineView(.periodic(from: .now, by: 1)) { _ in Text(Countdown.clock(timer.left)).foregroundStyle(Theme.ember) }
             }.font(.system(size: 12, weight: .medium)).monospacedDigit().padding(.horizontal, 6).accessibilityLabel("Timer running")
         }
         else if showsMedia {
-            HStack { Artwork(size: min(20, model.notch.height - 6)); Spacer(); Wave(on: true, tint: media.tint) }.padding(.horizontal, 6)
+            HStack { Artwork(size: min(20, model.notch.height - 6)); Spacer(); Wave(on: true, tint: media.tint, style: look.wave) }.padding(.horizontal, 6)
                 .accessibilityLabel("Playing \(media.track?.title ?? "")")
         } else if showsStats {
             HStack { readout(idle.0); Spacer(); readout(idle.1) }.font(.system(size: 11, weight: .medium)).monospacedDigit().padding(.horizontal, 2)
@@ -174,51 +228,60 @@ struct AppIcon: View {
     }
 }
 struct TransientRow: View {
-    let t: Transient, gap: CGFloat, wing: CGFloat
+    let t: Transient, gap: CGFloat, wing: CGFloat, look: NotchLook
     var body: some View {
         HStack(spacing: 0) {
             left.frame(width: wing - 8, alignment: .leading); Spacer(minLength: gap); right.frame(width: wing - 8, alignment: .trailing)
         }.font(.system(size: 12, weight: .medium)).lineLimit(1).monospacedDigit().padding(.horizontal, 2)
     }
     private func tag(_ s: String, _ text: String, _ c: Color = .white) -> some View {
-        HStack(spacing: 6) { Image(systemName: s).foregroundStyle(c).frame(width: 18); Text(text).truncationMode(.tail) }
+        HStack(spacing: 6) { Image(systemName: s).foregroundStyle(c).frame(width: 18); if !text.isEmpty { Text(text).truncationMode(.tail) } }
     }
     @ViewBuilder private var left: some View {
         switch t {
         case .level(let l, let v, let m):
+            let words = look.hud == .sides
             switch l {
-            case .volume: tag(m ? "speaker.slash.fill" : v < 0.34 ? "speaker.wave.1.fill" : v < 0.67 ? "speaker.wave.2.fill" : "speaker.wave.3.fill", m ? "Muted" : "Volume")
-            case .brightness: tag(v < 0.5 ? "sun.min.fill" : "sun.max.fill", "Display")
-            case .keyboard: tag("light.max", "Keys")
+            case .volume: tag(m ? "speaker.slash.fill" : v < 0.34 ? "speaker.wave.1.fill" : v < 0.67 ? "speaker.wave.2.fill" : "speaker.wave.3.fill", !words ? "" : m ? "Muted" : "Volume")
+            case .brightness: tag(v < 0.5 ? "sun.min.fill" : "sun.max.fill", words ? "Display" : "")
+            case .keyboard: tag("light.max", words ? "Keys" : "")
             }
-        case .power(let c, _): tag(c ? "bolt.fill" : "powerplug", c ? "Charging" : "Unplugged", c ? Theme.tide : .white)
+        case .power(let c, _): tag(c ? "bolt.fill" : "powerplug", c ? "Charging" : "Unplugged", c ? Theme.accent : .white)
         case .lowBattery: tag("battery.25percent", "Low battery", Theme.flare)
         case .device(let n, let s, _, _): tag(s, n)
-        case .focus(let n, let s, _): tag(s, n, Theme.tide)
+        case .focus(let n, let s, _): tag(s, n, Theme.accent)
         case .lock(let l): Image(systemName: l ? "lock.fill" : "lock.open.fill").contentTransition(.symbolEffect(.replace))
-        case .event(let title, _): tag("calendar", title, Theme.tide)
+        case .event(let title, _): tag("calendar", title, Theme.accent)
         case .heat: tag("thermometer.high", "Hot CPU", Theme.flare)
         case .timerDone: tag("timer", "Time's up", Theme.ember)
         case .mic(let m): tag(m ? "mic.slash.fill" : "mic.fill", "Microphone", m ? Theme.flare : .white)
-        case .charged: tag("bolt.fill", "Unplug now", Theme.tide)
+        case .charged: tag("bolt.fill", "Unplug now", Theme.accent)
         case .message: EmptyView()
-        case .update: tag("arrow.down.circle.fill", "Tide update", Theme.tide)
+        case .converted(let n, let f): tag(f > 0 ? "exclamationmark.circle.fill" : "checkmark.circle.fill", n, f > 0 ? Theme.ember : Theme.accent)
+        case .update: tag("arrow.down.circle.fill", "Onset update", Theme.accent)
         }
     }
     @ViewBuilder private var right: some View {
         switch t {
-        case .level(_, let v, let m): HStack(spacing: 6) { Meter(value: m ? 0 : v, tint: .white); Text("\(Int((v * 100).rounded()))").frame(width: 24, alignment: .trailing) }
-        case .power(let c, let p): HStack(spacing: 5) { Text("\(p)%"); Image(systemName: c ? "battery.100percent.bolt" : "battery.75percent") }.foregroundStyle(c ? Theme.tide : .white)
+        case .level(_, let v, let m):
+            let n = Text("\(Int((v * 100).rounded()))")
+            switch look.hud {
+            case .sides: HStack(spacing: 6) { Meter(value: m ? 0 : v, tint: .white); if look.hudNumber { n.frame(width: 24, alignment: .trailing) } }
+            case .icon: n
+            case .bar, .slim: EmptyView()
+            }
+        case .power(let c, let p): HStack(spacing: 5) { Text("\(p)%"); Image(systemName: c ? "battery.100percent.bolt" : "battery.75percent") }.foregroundStyle(c ? Theme.accent : .white)
         case .lowBattery(let p): Text("\(p)% left").foregroundStyle(Theme.flare)
         case .device(_, _, let b, let on):
-            if let b { HStack(spacing: 6) { Meter(value: Double(b) / 100, tint: b <= 20 ? Theme.flare : Theme.tide).frame(width: 36); Text("\(b)%") } }
+            if let b { HStack(spacing: 6) { Meter(value: Double(b) / 100, tint: b <= 20 ? Theme.flare : Theme.accent).frame(width: 36); Text("\(b)%") } }
             else { Text(on ? "Connected" : "Disconnected").foregroundStyle(Theme.dim) }
         case .focus(_, _, let on): Text(on ? "On" : "Off").foregroundStyle(Theme.dim)
         case .lock, .message: EmptyView()
+        case .converted(_, let f): Text(f > 0 ? "\(f) failed" : "Done").foregroundStyle(Theme.dim)
         case .update(let v): Text("\(v) is ready").foregroundStyle(Theme.dim)
         case .timerDone(let m): Text(m > 0 ? "\(m) min" : "Done").foregroundStyle(Theme.dim)
         case .mic(let m): Text(m ? "Muted" : "On").foregroundStyle(Theme.dim)
-        case .charged(let p): Text("\(p)% charged").foregroundStyle(Theme.tide)
+        case .charged(let p): Text("\(p)% charged").foregroundStyle(Theme.accent)
         case .event(_, let m): Text("in \(m) min").foregroundStyle(Theme.dim)
         case .heat(let c): Text(Prefs.shared.temp(c)).foregroundStyle(Theme.flare)
         }
@@ -227,26 +290,30 @@ struct TransientRow: View {
 
 struct OpenPanel: View {
     @ObservedObject var model: NotchModel
+    @ObservedObject var prefs = Prefs.shared
     let close: () -> Void
     var body: some View {
+        let tabs = NotchModel.Tab.shown(prefs.look), half = tabs.count / 2
         VStack(spacing: 10) {
             HStack(spacing: 2) {
-                ForEach([NotchModel.Tab.now, .inbox, .shelf], id: \.self) { TabButton(tab: $0, model: model) }
+                ForEach(tabs.prefix(half), id: \.self) { TabButton(tab: $0, model: model) }
                 Spacer(minLength: model.real ? model.notch.width : 20)
-                ForEach([NotchModel.Tab.timer, .activity, .power, .tools], id: \.self) { TabButton(tab: $0, model: model) }
+                ForEach(tabs.dropFirst(half), id: \.self) { TabButton(tab: $0, model: model) }
             }.frame(height: max(28, model.notch.height)).padding(.top, 2)
             Group {
                 switch model.tab {
                 case .now: NowTab()
                 case .inbox: InboxTab()
                 case .shelf: ShelfTab()
+                case .calendar: CalendarTab()
+                case .convert: ConvertTab()
                 case .timer: TimerTab()
                 case .activity: ActivityTab()
                 case .power: PowerTab()
                 case .tools: ToolsTab(close: close)
                 }
             }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).padding(.bottom, 16)
-        }
+        }.onAppear { if !tabs.contains(model.tab) { model.tab = tabs[0] } }
     }
 }
 struct TabButton: View {
@@ -256,7 +323,7 @@ struct TabButton: View {
         let on = model.tab == tab
         Button { withAnimation(.easeOut(duration: 0.16)) { model.tab = tab } } label: {
             HStack(spacing: 5) { Image(systemName: tab == .inbox && inbox.unseen > 0 ? "bell.badge.fill" : tab.symbol).frame(width: 16); if on { Text(tab.title) } }.lineLimit(1).fixedSize().font(.system(size: 11.5, weight: on ? .semibold : .regular)).foregroundStyle(on ? .white : Theme.dim)
-                .padding(.horizontal, 9).padding(.vertical, 4).background(on ? Theme.faint : .clear, in: Capsule()).contentShape(Capsule())
+                .padding(.horizontal, 7).padding(.vertical, 4).background(on ? Theme.faint : .clear, in: Capsule()).contentShape(Capsule())
         }.buttonStyle(.plain).help(tab.title).accessibilityLabel(tab.title).accessibilityAddTraits(on ? .isSelected : [])
     }
 }
@@ -269,22 +336,25 @@ struct NowTab: View {
         HStack(alignment: .top, spacing: 22) {
             if let t = m.track {
                 HStack(alignment: .top, spacing: 14) {
-                    Artwork(size: 104)
+                    Button { m.openPlayer() } label: { Artwork(size: 104) }.buttonStyle(.plain).help("Open the player").accessibilityLabel("Open the player")
                     VStack(alignment: .leading, spacing: 2) {
                         Text(t.title).font(.system(size: 14, weight: .semibold)).lineLimit(1)
                         Text(t.artist.isEmpty ? t.album : t.artist).font(.system(size: 12)).foregroundStyle(Theme.dim).lineLimit(1)
                         Spacer(minLength: 6)
                         Scrubber()
-                        HStack(spacing: 22) {
+                        HStack(spacing: 10) {
+                            MediaButton(s: "shuffle", z: 11, t: "Shuffle", tint: Theme.dim) { m.send(.shuffle) }
                             ctl("backward.fill", 14, "Previous track") { m.send(.previous) }
                             ctl(m.playing ? "pause.fill" : "play.fill", 20, m.playing ? "Pause" : "Play") { m.send(.toggle) }
                             ctl("forward.fill", 14, "Next track") { m.send(.next) }
+                            MediaButton(s: "repeat", z: 11, t: "Repeat", tint: Theme.dim) { m.send(.repeats) }
+                            OutputMenu()
                         }.frame(maxWidth: .infinity).frame(height: 28)
                     }.frame(height: 108)
                 }
             } else {
                 VStack(alignment: .leading, spacing: 6) {
-                    Image(systemName: "music.note").font(.system(size: 20)).foregroundStyle(Theme.tide)
+                    Image(systemName: "music.note").font(.system(size: 20)).foregroundStyle(Theme.accent)
                     Text("Nothing playing").font(.system(size: 14, weight: .semibold))
                     Text("Start something in any app and it shows up here.").font(.system(size: 12)).foregroundStyle(Theme.dim)
                 }.frame(maxWidth: .infinity, alignment: .leading)
@@ -307,6 +377,7 @@ struct NowTab: View {
                             Text(i.title).font(.system(size: 11.5, weight: .medium)).lineLimit(1)
                             Text((Calendar.current.isDateInToday(i.start) ? "" : "Tomorrow ") + i.start.formatted(date: .omitted, time: .shortened)).font(.system(size: 10.5)).foregroundStyle(Theme.dim)
                         }
+                        if let u = i.link { Spacer(minLength: 2); Button("Join") { NSWorkspace.shared.open(u) }.buttonStyle(Pill()) }
                     }
                 } }
             }.frame(width: 180, alignment: .leading)
@@ -337,7 +408,7 @@ struct Scrubber: View {
     }
 }
 struct Pill: ButtonStyle {
-    var tint: Color = Theme.tide
+    var tint: Color = Theme.accent
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.font(.system(size: 11.5, weight: .semibold)).foregroundStyle(.black).padding(.horizontal, 11).padding(.vertical, 5)
             .background(tint.opacity(configuration.isPressed ? 0.7 : 1), in: Capsule())
@@ -384,7 +455,7 @@ struct ActivityTab: View {
         }
     }
     private func row(_ n: String, _ v: Double, _ t: String) -> some View {
-        HStack(spacing: 10) { Text(n).foregroundStyle(Theme.dim).frame(width: 54, alignment: .leading); Meter(value: v, tint: Theme.tide); Text(t).monospacedDigit().frame(width: 38, alignment: .trailing) }.font(.system(size: 12))
+        HStack(spacing: 10) { Text(n).foregroundStyle(Theme.dim).frame(width: 54, alignment: .leading); Meter(value: v, tint: Theme.accent); Text(t).monospacedDigit().frame(width: 38, alignment: .trailing) }.font(.system(size: 12))
     }
 }
 struct PowerTab: View {
@@ -396,16 +467,16 @@ struct PowerTab: View {
                     let on = p.installed && p.profile == x
                     Button { p.apply(x) } label: {
                         VStack(alignment: .leading, spacing: 4) {
-                            HStack { Image(systemName: x.symbol).foregroundStyle(on ? .black : Theme.tide); Text(x.title).font(.system(size: 13, weight: .semibold)); Spacer(minLength: 0); if on { Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)) } }
+                            HStack { Image(systemName: x.symbol).foregroundStyle(on ? .black : Theme.accent); Text(x.title).font(.system(size: 13, weight: .semibold)); Spacer(minLength: 0); if on { Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)) } }
                             Text(x.blurb).font(.system(size: 10.5)).opacity(0.72).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                             Spacer(minLength: 0)
                         }.padding(10).frame(maxWidth: .infinity, alignment: .leading).frame(height: 82).foregroundStyle(on ? .black : .white)
-                            .background(on ? Theme.tide : Theme.faint, in: RoundedRectangle(cornerRadius: 12, style: .continuous)).contentShape(Rectangle())
+                            .background(on ? Theme.accent : Theme.faint, in: RoundedRectangle(cornerRadius: 12, style: .continuous)).contentShape(Rectangle())
                     }.buttonStyle(.plain).disabled(!p.installed || p.busy)
                 }
             }
             HStack {
-                Toggle("Keep awake", isOn: Binding(get: { p.awake }, set: { p.setAwake($0) })).toggleStyle(.switch).controlSize(.mini).font(.system(size: 12)).tint(Theme.tide)
+                Toggle("Keep awake", isOn: Binding(get: { p.awake }, set: { p.setAwake($0) })).toggleStyle(.switch).controlSize(.mini).font(.system(size: 12)).tint(Theme.accent)
                 Spacer()
                 if p.busy { ProgressView().controlSize(.small) }
                 else if !p.installed { Text("Needs a one-time setup").font(.system(size: 11)).foregroundStyle(Theme.dim); Button("Set up") { p.install() }.buttonStyle(Pill()) }
@@ -421,20 +492,20 @@ struct InboxTab: View {
         HStack(alignment: .top, spacing: 20) {
             Group {
                 if !KeyTap.trusted {
-                    VStack(alignment: .leading, spacing: 7) { Text("See notifications from every app").font(.system(size: 14, weight: .semibold)); Text("Mail, Messages, WhatsApp and others. Tide needs Accessibility access to read banners as they appear.").font(.system(size: 12)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true); Button("Allow access") { KeyTap.ask() }.buttonStyle(Pill()) }
+                    VStack(alignment: .leading, spacing: 7) { Text("See notifications from every app").font(.system(size: 14, weight: .semibold)); Text("Mail, Messages, WhatsApp and others. Onset needs Accessibility access to read banners as they appear.").font(.system(size: 12)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true); Button("Allow access") { KeyTap.ask() }.buttonStyle(Pill()) }
                 } else if i.notes.isEmpty { VStack(alignment: .leading, spacing: 4) { Text("Nothing new").font(.system(size: 14, weight: .semibold)); Text("New notifications appear here as they arrive.").font(.system(size: 12)).foregroundStyle(Theme.dim) } }
                 else { ScrollView(showsIndicators: false) { LazyVStack(spacing: 4) { ForEach(i.notes) { n in
                     Button { i.open(n) } label: { HStack(spacing: 9) {
                         AppIcon(bundle: n.bundle, size: 24)
                         VStack(alignment: .leading, spacing: 0) { Text(p.messagePreviews ? n.title : n.app).font(.system(size: 12, weight: .medium)); Text(p.messagePreviews ? n.body : "New notification").font(.system(size: 11)).foregroundStyle(Theme.dim) }.lineLimit(1)
                         Spacer(); Text(n.date, style: .time).font(.system(size: 10.5)).foregroundStyle(Theme.dim)
-                    }.frame(height: 30).contentShape(Rectangle()) }.buttonStyle(.plain).contextMenu { Button("Mute \(n.app) in Tide") { p.mutedApps.append(n.app); i.notes.removeAll { $0.app == n.app } } }
+                    }.frame(height: 30).contentShape(Rectangle()) }.buttonStyle(.plain).contextMenu { Button("Mute \(n.app) in Onset") { p.mutedApps.append(n.app); i.notes.removeAll { $0.app == n.app } } }
                 } } } }
             }.frame(maxWidth: .infinity, alignment: .leading)
             VStack(alignment: .leading, spacing: 6) {
-                HStack { Text("Unread").font(.system(size: 12, weight: .semibold)); Spacer(); if !i.notes.isEmpty { Button("Clear") { i.notes = [] }.buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(Theme.tide) } }
+                HStack { Text("Unread").font(.system(size: 12, weight: .semibold)); Spacer(); if !i.notes.isEmpty { Button("Clear") { i.notes = [] }.buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(Theme.accent) } }
                 if i.badges.isEmpty { Text("No unread badges in the Dock.").font(.system(size: 11.5)).foregroundStyle(Theme.dim) }
-                ForEach(i.badges.prefix(4)) { b in Button { if let x = b.path { NSWorkspace.shared.open(URL(fileURLWithPath: x)) } } label: { HStack(spacing: 7) { AppIcon(bundle: nil, path: b.path, size: 18); Text(b.name).lineLimit(1); Spacer(); Text(b.label).monospacedDigit().foregroundStyle(Theme.tide) }.font(.system(size: 12)).contentShape(Rectangle()) }.buttonStyle(.plain) }
+                ForEach(i.badges.prefix(4)) { b in Button { if let x = b.path { NSWorkspace.shared.open(URL(fileURLWithPath: x)) } } label: { HStack(spacing: 7) { AppIcon(bundle: nil, path: b.path, size: 18); Text(b.name).lineLimit(1); Spacer(); Text(b.label).monospacedDigit().foregroundStyle(Theme.accent) }.font(.system(size: 12)).contentShape(Rectangle()) }.buttonStyle(.plain) }
             }.frame(width: 170)
         }.onAppear { i.unseen = 0 }.onDisappear { i.unseen = 0 }
     }
@@ -443,13 +514,13 @@ struct ShelfTab: View {
     @ObservedObject var s = Shelf.shared
     @ObservedObject var c = Clipboard.shared
     @ObservedObject var p = Prefs.shared
-    private func link(_ t: String, _ a: @escaping () -> Void) -> some View { Button(t, action: a).buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(Theme.tide) }
+    private func link(_ t: String, _ a: @escaping () -> Void) -> some View { Button(t, action: a).buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(Theme.accent) }
     var body: some View {
         HStack(alignment: .top, spacing: 20) {
             VStack(alignment: .leading, spacing: 7) {
                 HStack(spacing: 12) { Text("Files").font(.system(size: 12, weight: .semibold)); Spacer(); link("Add") { s.choose() }; if !s.files.isEmpty { link("AirDrop") { s.airDrop() }; link("Clear") { s.clear() } } }
                 if s.files.isEmpty {
-                    VStack(spacing: 4) { Image(systemName: "tray.and.arrow.down").font(.system(size: 18)).foregroundStyle(Theme.tide); Text("Drop files here to keep them handy").font(.system(size: 11.5)).foregroundStyle(Theme.dim) }
+                    VStack(spacing: 4) { Image(systemName: "tray.and.arrow.down").font(.system(size: 18)).foregroundStyle(Theme.accent); Text("Drop files here to keep them handy").font(.system(size: 11.5)).foregroundStyle(Theme.dim) }
                         .frame(maxWidth: .infinity, maxHeight: .infinity).background(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.white.opacity(0.18), style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
                 } else { ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 8) { ForEach(s.files, id: \.self) { f in
                     VStack(spacing: 4) { Image(nsImage: NSWorkspace.shared.icon(forFile: f.path)).resizable().frame(width: 46, height: 46); Text(f.lastPathComponent).font(.system(size: 10.5)).lineLimit(1).truncationMode(.middle) }
@@ -507,13 +578,14 @@ struct ToolsTab: View {
             }
             HStack(spacing: 8) {
                 tool("Clean this Mac", "sparkles", .cleaner); tool("Uninstall apps", "xmark.bin", .uninstaller); tool("Settings", "slider.horizontal.3", .settings)
+                Button { close(); Launcher.shared.show() } label: { HStack(spacing: 8) { Image(systemName: "square.grid.3x3").foregroundStyle(Theme.accent); Text("Launcher").font(.system(size: 12.5, weight: .medium)); Spacer(minLength: 0) }.padding(.horizontal, 12).frame(maxWidth: .infinity).frame(height: 42).background(Theme.faint, in: RoundedRectangle(cornerRadius: 12, style: .continuous)).contentShape(Rectangle()) }.buttonStyle(.plain)
             }
         }.onAppear { s.refresh() }
     }
     private func quick(_ t: String, _ i: String, _ on: Bool, _ a: @escaping () -> Void) -> some View {
-        Button(action: a) { VStack(spacing: 5) { Image(systemName: i).font(.system(size: 16)).frame(height: 20); Text(t).font(.system(size: 11)) }.foregroundStyle(on ? .black : .white).frame(maxWidth: .infinity).frame(height: 62).background(on ? Theme.tide : Theme.faint, in: RoundedRectangle(cornerRadius: 12, style: .continuous)).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+        Button(action: a) { VStack(spacing: 5) { Image(systemName: i).font(.system(size: 16)).frame(height: 20); Text(t).font(.system(size: 11)) }.foregroundStyle(on ? .black : .white).frame(maxWidth: .infinity).frame(height: 62).background(on ? Theme.accent : Theme.faint, in: RoundedRectangle(cornerRadius: 12, style: .continuous)).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
     }
     private func tool(_ t: String, _ i: String, _ g: Page) -> some View {
-        Button { close(); MainWindow.shared.show(g) } label: { HStack(spacing: 8) { Image(systemName: i).foregroundStyle(Theme.tide); Text(t).font(.system(size: 12.5, weight: .medium)); Spacer(minLength: 0) }.padding(.horizontal, 12).frame(maxWidth: .infinity).frame(height: 42).background(Theme.faint, in: RoundedRectangle(cornerRadius: 12, style: .continuous)).contentShape(Rectangle()) }.buttonStyle(.plain)
+        Button { close(); MainWindow.shared.show(g) } label: { HStack(spacing: 8) { Image(systemName: i).foregroundStyle(Theme.accent); Text(t).font(.system(size: 12.5, weight: .medium)).lineLimit(1).minimumScaleFactor(0.8); Spacer(minLength: 0) }.padding(.horizontal, 12).frame(maxWidth: .infinity).frame(height: 42).background(Theme.faint, in: RoundedRectangle(cornerRadius: 12, style: .continuous)).contentShape(Rectangle()) }.buttonStyle(.plain)
     }
 }

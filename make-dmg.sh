@@ -1,7 +1,10 @@
 #!/bin/bash
-# Packs build/Tide.app into Tide.dmg with a shortcut to Applications.
+# Packs build/Onset.app into Onset.dmg with a shortcut to Applications.
+# Also makes Tide.dmg. Tide 1.1 looks for that exact name, with Tide.app inside, so attach both to a release.
 set -euo pipefail
-cd "$(dirname "$0")"; S=build/dmg; rm -rf "$S"; mkdir -p "$S"
-ditto build/Tide.app "$S/Tide.app"; ln -s /Applications "$S/Applications"; rm -f ../Tide.dmg
-hdiutil create -quiet -volname Tide -srcfolder "$S" -fs HFS+ -format UDZO ../Tide.dmg
-hdiutil verify -quiet ../Tide.dmg && ls -lh ../Tide.dmg
+cd "$(dirname "$0")"
+pack() { local S=build/dmg-$1; rm -rf "$S"; mkdir -p "$S"
+  ditto build/Onset.app "$S/$1.app"; ln -s /Applications "$S/Applications"; rm -f "../$1.dmg"
+  hdiutil create -quiet -volname "$1" -srcfolder "$S" -fs HFS+ -format UDZO "../$1.dmg"
+  hdiutil verify -quiet "../$1.dmg"; ls -lh "../$1.dmg"; }
+pack Onset & A=$!; pack Tide & B=$!; wait $A; wait $B

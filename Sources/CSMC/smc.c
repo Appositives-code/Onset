@@ -18,7 +18,7 @@ static uint32_t fcc(const char *s) {
 }
 static void unfcc(uint32_t v, char o[5]) { o[0]=v>>24; o[1]=v>>16; o[2]=v>>8; o[3]=v; o[4]=0; }
 
-int tide_smc_open(void) {
+int onset_smc_open(void) {
     if (conn) return 0;
     io_service_t s = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSMC"));
     if (!s) return -1;
@@ -26,12 +26,12 @@ int tide_smc_open(void) {
     IOObjectRelease(s);
     return r == KERN_SUCCESS ? 0 : -2;
 }
-void tide_smc_close(void) { if (conn) IOServiceClose(conn); conn = 0; }
+void onset_smc_close(void) { if (conn) IOServiceClose(conn); conn = 0; }
 
 static int call(SMCParam *in, SMCParam *out) {
     size_t n = sizeof(SMCParam);
     memset(out, 0, n);
-    if (!conn && tide_smc_open()) return -1;
+    if (!conn && onset_smc_open()) return -1;
     if (IOConnectCallStructMethod(conn, 2, in, sizeof *in, out, &n) != KERN_SUCCESS) return -2;
     return out->result ? out->result : 0;
 }
@@ -43,7 +43,7 @@ static int rawread(uint32_t k, SMCInfo i, uint8_t b[32]) {
     SMCParam in = {0}, out; in.key = k; in.info.size = i.size; in.data8 = 5;
     int r = call(&in, &out); if (!r) memcpy(b, out.bytes, 32); return r;
 }
-int tide_smc_read(const char *key, double *v, char t[5]) {
+int onset_smc_read(const char *key, double *v, char t[5]) {
     SMCInfo i; uint8_t b[32]; uint32_t k = fcc(key);
     int r = keyinfo(k, &i); if (r) return r;
     r = rawread(k, i, b); if (r) return r;
@@ -62,12 +62,12 @@ int tide_smc_read(const char *key, double *v, char t[5]) {
     else return -10;
     return 0;
 }
-int tide_smc_count(void) { double v = 0; return tide_smc_read("#KEY", &v, 0) ? 0 : (int)v; }
-int tide_smc_key_at(int idx, char o[5]) {
+int onset_smc_count(void) { double v = 0; return onset_smc_read("#KEY", &v, 0) ? 0 : (int)v; }
+int onset_smc_key_at(int idx, char o[5]) {
     SMCParam in = {0}, out; in.data8 = 8; in.data32 = (uint32_t)idx;
     int r = call(&in, &out); if (!r) unfcc(out.key, o); return r;
 }
-int tide_smc_write(const char *key, double v) {
+int onset_smc_write(const char *key, double v) {
     SMCInfo i; uint32_t k = fcc(key); int r = keyinfo(k, &i); if (r) return r;
     char ty[5]; unfcc(i.type, ty);
     SMCParam in = {0}, out; in.key = k; in.data8 = 6; in.info.size = i.size;

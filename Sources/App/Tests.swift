@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// `Tide --self-test` checks sensors, cleaning and uninstalling against a throwaway home folder.
+/// `Onset --self-test` checks sensors, cleaning and uninstalling against a throwaway home folder.
 enum SelfTest {
     static var failed = 0
     static func check(_ n: String, _ ok: Bool, _ d: String = "") { print(ok ? "PASS" : "FAIL", n, d); if !ok { failed += 1 } }
@@ -10,7 +10,7 @@ enum SelfTest {
         check("sensors read", r.sensors.count > 3, "\(r.sensors.count) sensors, cpu \(r.cpu ?? -1), gpu \(r.gpu ?? -1), fans \(r.fans.map { Int($0.rpm) }), watts \(r.watts ?? -1)")
         check("sensor names unique", Set(r.sensors.map(\.name)).count == r.sensors.count)
 
-        let base = fm.temporaryDirectory.appendingPathComponent("tide-test-\(UUID().uuidString)"), home = base.appendingPathComponent("home"), root = base.appendingPathComponent("root"), bin = base.appendingPathComponent("bin")
+        let base = fm.temporaryDirectory.appendingPathComponent("onset-test-\(UUID().uuidString)"), home = base.appendingPathComponent("home"), root = base.appendingPathComponent("root"), bin = base.appendingPathComponent("bin")
         defer { try? fm.removeItem(at: base) }
         func put(_ b: URL, _ p: String, _ size: Int = 20000) { let u = b.appendingPathComponent(p); try! fm.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true); fm.createFile(atPath: u.path, contents: Data(count: size)) }
         func has(_ b: URL, _ p: String) -> Bool { fm.fileExists(atPath: b.appendingPathComponent(p).path) }
@@ -76,7 +76,7 @@ extension SelfTest {
         check("ignores unrelated screen content", Inbox.parse(ScreenNode(children: [text("title", "x")])).isEmpty)
 
         // Clipboard, on a private pasteboard
-        let pb = NSPasteboard(name: .init("tide-test-\(getpid())")), cb = Clipboard(board: pb); defer { pb.releaseGlobally() }
+        let pb = NSPasteboard(name: .init("onset-test-\(getpid())")), cb = Clipboard(board: pb); defer { pb.releaseGlobally() }
         func copy(_ s: String, secret: Bool = false) { pb.clearContents(); pb.setString(s, forType: .string); if secret { pb.setString("", forType: .init("org.nspasteboard.ConcealedType")) }; cb.check() }
         copy("one"); copy("two"); copy("hunter2", secret: true); copy("one")
         check("clipboard keeps copies, newest first, without duplicates or passwords", cb.clips.map(\.text) == ["one", "two"])
@@ -90,37 +90,42 @@ extension SelfTest {
         t.cancel(); check("timer formats", Countdown.clock(65) == "1:05" && Countdown.clock(3661) == "1:01:01")
 
         // Updating in place
-        let apps = base.appendingPathComponent("apps"), old = apps.appendingPathComponent("Tide.app"), me = Bundle.main.bundleURL
+        let apps = base.appendingPathComponent("apps"), old = apps.appendingPathComponent("Onset.app"), me = Bundle.main.bundleURL
         func install(_ v: String, _ b: String) { try? FileManager.default.removeItem(at: old); try! FileManager.default.createDirectory(at: old.appendingPathComponent("Contents"), withIntermediateDirectories: true)
             NSDictionary(dictionary: ["CFBundleIdentifier": "app.cove.Cove", "CFBundleShortVersionString": v, "CFBundleVersion": b]).write(to: old.appendingPathComponent("Contents/Info.plist"), atomically: true); FileManager.default.createFile(atPath: old.appendingPathComponent("Contents/old").path, contents: Data()) }
         try! FileManager.default.createDirectory(at: apps, withIntermediateDirectories: true)
-        let was = apps.appendingPathComponent("Cove.app"); var u = Updater(target: old, legacy: was); u.trash = { try FileManager.default.removeItem(at: $0) }; check("offers a first install", u.plan(for: me) == .install)
+        let was = apps.appendingPathComponent("Cove.app"); var u = Updater(target: old, legacy: [apps.appendingPathComponent("Tide.app"), was]); u.trash = { try FileManager.default.removeItem(at: $0) }; check("offers a first install", u.plan(for: me) == .install)
         install("99.0", "9999"); check("never downgrades", u.plan(for: me) == .openInstalled)
         install("1.0", "1"); check("offers an update", u.plan(for: me) == .update(from: "1.0"))
-        do { try u.apply(from: me); check("update replaces the old app", Updater.info(old)?.build == Updater.info(me)?.build && !FileManager.default.fileExists(atPath: old.appendingPathComponent("Contents/old").path) && Tide.run("/usr/bin/codesign", ["--verify", "--strict", old.path]).code == 0)
+        do { try u.apply(from: me); check("update replaces the old app", Updater.info(old)?.build == Updater.info(me)?.build && !FileManager.default.fileExists(atPath: old.appendingPathComponent("Contents/old").path) && Onset.run("/usr/bin/codesign", ["--verify", "--strict", old.path]).code == 0)
         } catch { check("update replaces the old app", false, "\(error)") }
-        check("no leftovers after updating", (try? FileManager.default.contentsOfDirectory(atPath: apps.path)) == ["Tide.app"])
+        check("no leftovers after updating", (try? FileManager.default.contentsOfDirectory(atPath: apps.path)) == ["Onset.app"])
         check("an installed copy does not update itself", u.plan(for: old) == .none)
         install("1.0", "1"); try! FileManager.default.moveItem(at: old, to: was)
         check("offers to update from Cove", u.plan(for: me) == .update(from: "1.0"))
-        try? u.apply(from: me); check("Tide replaces Cove", (try? FileManager.default.contentsOfDirectory(atPath: apps.path)) == ["Tide.app"] && Updater.info(old)?.build == Updater.info(me)?.build)
+        try? u.apply(from: me); check("Onset replaces Cove", (try? FileManager.default.contentsOfDirectory(atPath: apps.path)) == ["Onset.app"] && Updater.info(old)?.build == Updater.info(me)?.build)
+
+        install("1.1", "2"); let tide = apps.appendingPathComponent("Tide.app"); try! FileManager.default.moveItem(at: old, to: tide)
+        check("offers to update from Tide", u.plan(for: me) == .update(from: "1.1"))
+        check("a Tide updated in place takes the new name", u.renameLegacy(tide) && Updater.info(old)?.build == 2 && !FileManager.default.fileExists(atPath: tide.path))
+        try! FileManager.default.copyItem(at: old, to: tide); check("renaming never replaces an installed Onset", !u.renameLegacy(tide)); try? FileManager.default.removeItem(at: tide)
 
         // Online updates, without the network
         let sha = String(repeating: "a", count: 64)
-        func feed(_ url: String, _ digest: String, pre: Bool = false) -> Online.Release? { Online.parse(try! JSONSerialization.data(withJSONObject: ["tag_name": "v1.2", "prerelease": pre, "assets": [["name": "Tide.dmg", "browser_download_url": url, "digest": digest]]])) }
-        check("reads a release", feed("https://github.com/x/tide/Tide.dmg", "sha256:" + sha)?.version == "1.2")
+        func feed(_ url: String, _ digest: String, pre: Bool = false) -> Online.Release? { Online.parse(try! JSONSerialization.data(withJSONObject: ["tag_name": "v1.2", "prerelease": pre, "assets": [["name": "Onset.dmg", "browser_download_url": url, "digest": digest]]])) }
+        check("reads a release", feed("https://github.com/x/onset/Onset.dmg", "sha256:" + sha)?.version == "1.2")
         check("refuses releases without a checksum, HTTPS, or final status", feed("https://a.b/T", "") == nil && feed("http://a.b/T", "sha256:" + sha) == nil && feed("https://a.b/T", "sha256:" + sha, pre: true) == nil)
         check("compares versions", Online.newer("1.10", than: "1.9") && !Online.newer("1.1", than: "1.1") && !Online.newer("1.0", than: "1.1"))
-        let src = base.appendingPathComponent("src"), dmg = base.appendingPathComponent("t.dmg"); try! FileManager.default.createDirectory(at: src, withIntermediateDirectories: true); try! FileManager.default.copyItem(at: me, to: src.appendingPathComponent("Tide.app"))
-        _ = Tide.run("/usr/bin/hdiutil", ["create", "-quiet", "-volname", "TideTest", "-srcfolder", src.path, "-format", "UDZO", dmg.path])
-        install("1.0", "1"); let good = Tide.run("/usr/bin/shasum", ["-a", "256", dmg.path]); let sum = String(decoding: good.out, as: UTF8.self).prefix(64)
+        let src = base.appendingPathComponent("src"), dmg = base.appendingPathComponent("t.dmg"); try! FileManager.default.createDirectory(at: src, withIntermediateDirectories: true); try! FileManager.default.copyItem(at: me, to: src.appendingPathComponent("Onset.app"))
+        _ = Onset.run("/usr/bin/hdiutil", ["create", "-quiet", "-volname", "OnsetTest", "-srcfolder", src.path, "-format", "UDZO", dmg.path])
+        install("1.0", "1"); let good = Onset.run("/usr/bin/shasum", ["-a", "256", dmg.path]); let sum = String(decoding: good.out, as: UTF8.self).prefix(64)
         do { try Online.install(dmg: dmg, sha256: sha, updater: u); check("refuses a changed download", false) } catch { check("refuses a changed download", Updater.info(old)?.build == 1) }
         do { try Online.install(dmg: dmg, sha256: String(sum), updater: u); check("installs a downloaded update", Updater.info(old)?.build == Updater.info(me)?.build) } catch { check("installs a downloaded update", false, "\(error)") }
         do { try Online.install(dmg: dmg, sha256: String(sum), updater: u); check("refuses the same version again", false) } catch { check("refuses the same version again", true) }
     }
 }
 
-/// `Tide --snapshots <folder>` draws each view with sample media and live stats, for checking layout.
+/// `Onset --snapshots <folder>` draws each view with sample media and live stats, for checking layout.
 enum Snapshots {
     static func run(to dir: URL) {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -132,7 +137,7 @@ enum Snapshots {
             NSGradient(colors: [NSColor(red: 0.95, green: 0.5, blue: 0.35, alpha: 1), NSColor(red: 0.25, green: 0.2, blue: 0.5, alpha: 1)])!.draw(in: r, angle: 60)
             NSColor(white: 1, alpha: 0.8).setFill(); NSBezierPath(ovalIn: NSRect(x: 60, y: 80, width: 80, height: 80)).fill(); return true }
         let b64 = NSBitmapImageRep(data: art.tiffRepresentation!)!.representation(using: .png, properties: [:])!.base64EncodedString()
-        func song(_ on: Bool) { Media.shared.apply(["title": "Low Tide Morning", "artist": "Sample Artist", "album": "Sample", "track": "t", "duration": 214.0, "elapsedtime": 71.0, "playbackrate": 1.0, "playing": on, "art": b64]) }
+        func song(_ on: Bool) { Media.shared.apply(["title": "First Light", "artist": "Sample Artist", "album": "Sample", "track": "t", "duration": 214.0, "elapsedtime": 71.0, "playbackrate": 1.0, "playing": on, "art": b64]) }
         func notch(_ n: String, real: Bool = false, open: Bool = false, tab: NotchModel.Tab = .now) {
             let m = NotchModel(notch: CGSize(width: 190, height: real ? 32 : 24), real: real); m.open = open; m.tab = tab
             shot(NotchView(model: m, close: {}).background(LinearGradient(colors: [.blue.opacity(0.4), .teal.opacity(0.5)], startPoint: .top, endPoint: .bottom)), CGSize(width: 780, height: open ? 210 : n == "t-message" ? 100 : 60), dir.appendingPathComponent(n + ".png"), dark: true)
@@ -159,7 +164,7 @@ enum Snapshots {
     }
 }
 
-/// `Tide --live-check` runs the real app for a few seconds and reports what works on this Mac.
+/// `Onset --live-check` runs the real app for a few seconds and reports what works on this Mac.
 enum LiveCheck {
     /// Average CPU use of the closed notch with everything running, first quiet and then with music playing.
     static func idle() -> Never {
@@ -194,10 +199,10 @@ enum LiveCheck {
         ck("media bridge", Media.shared.track != nil, "track found \(Media.shared.track != nil), art \(Media.shared.art != nil)")
         if let v = Volume.shared.level { ck("volume read and set (unchanged)", Volume.shared.set(v), "\(v)") } else { print("SKIP volume: output has no volume control") }
         var x: Float = 0
-        ck("brightness read", KeyTap.builtInDisplay.map { tide_display_get($0, &x) } ?? false, "\(x)")
-        ck("keyboard light read", tide_kbd_get(&x), "\(x)")
+        ck("brightness read", KeyTap.builtInDisplay.map { onset_display_get($0, &x) } ?? false, "\(x)")
+        ck("keyboard light read", onset_kbd_get(&x), "\(x)")
         let was = Switches.micIsMuted(); Switches.shared.setMic(was); ck("microphone switch (unchanged)", Switches.micIsMuted() == was, "muted \(was)")
-        let d = tide_dark_get(); tide_dark_set(d); ck("dark mode switch (unchanged)", tide_dark_get() == d, "dark \(d)")
+        let d = onset_dark_get(); onset_dark_set(d); ck("dark mode switch (unchanged)", onset_dark_get() == d, "dark \(d)")
         Battery.shared.loadDetails(); pump(0.1); let b = Battery.shared; ck("battery details", b.present && b.percent > 0, "\(b.percent)%, \(b.status), \(b.watts ?? 0) W, health \(b.health ?? 0), cycles \(b.cycles ?? 0)")
         Activities.shared.present(.message(Note(app: "Test", bundle: nil, title: "Hi", body: "There"))); pump(0.6); ck("message card drops down", c.model.shape.height > c.model.notch.height + 30, "\(c.model.shape)")
         NotchManager.shared.locked(); pump(0.6)
@@ -212,7 +217,7 @@ enum LiveCheck {
 
         // Uninstall a throwaway app through the real folders and the real Trash.
         let fm = FileManager.default, home = fm.homeDirectoryForCurrentUser, id = "app.cove.dummy\(getpid())"
-        let app = home.appendingPathComponent("Applications/TideDummy\(getpid()).app"), hadApps = fm.fileExists(atPath: home.appendingPathComponent("Applications").path)
+        let app = home.appendingPathComponent("Applications/OnsetDummy\(getpid()).app"), hadApps = fm.fileExists(atPath: home.appendingPathComponent("Applications").path)
         let files = ["Library/Application Support/\(id)/a", "Library/Preferences/\(id).plist", "Library/Caches/\(id)/b"].map { home.appendingPathComponent($0) }
         for u in files + [app.appendingPathComponent("Contents/x")] { try? fm.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true); fm.createFile(atPath: u.path, contents: Data(count: 9000)) }
         NSDictionary(dictionary: ["CFBundleIdentifier": id]).write(to: app.appendingPathComponent("Contents/Info.plist"), atomically: true)

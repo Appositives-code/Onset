@@ -65,7 +65,7 @@ static void soon(void) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 120 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ queued = NO; poll(); });
 }
 
-__attribute__((visibility("default"))) void tide_media_run(void) {
+__attribute__((visibility("default"))) void onset_media_run(void) {
     @autoreleasepool {
         void *h = dlopen("/System/Library/PrivateFrameworks/MediaRemote.framework/MediaRemote", RTLD_NOW);
         if (!h) { puts("{\"error\":\"framework\"}"); return; }

@@ -3,10 +3,10 @@ import ServiceManagement
 import SwiftUI
 
 enum Page: String, CaseIterable, Identifiable {
-    case activity, temperature, performance, cleaner, uninstaller, settings
+    case activity, temperature, performance, convert, launcher, cleaner, uninstaller, appearance, settings
     var id: String { rawValue }
     var title: String { rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
-    var symbol: String { ["activity": "waveform.path.ecg", "temperature": "thermometer.medium", "performance": "gauge.with.dots.needle.50percent", "cleaner": "sparkles", "uninstaller": "xmark.bin", "settings": "slider.horizontal.3"][rawValue]! }
+    var symbol: String { ["convert": "arrow.triangle.2.circlepath", "launcher": "square.grid.3x3", "appearance": "paintbrush", "activity": "waveform.path.ecg", "temperature": "thermometer.medium", "performance": "gauge.with.dots.needle.50percent", "cleaner": "sparkles", "uninstaller": "xmark.bin", "settings": "slider.horizontal.3"][rawValue]! }
 }
 final class Nav: ObservableObject { @Published var page: Page = .activity }
 
@@ -17,24 +17,31 @@ final class MainWindow: NSObject, NSWindowDelegate {
         if let p { nav.page = p }
         if win == nil {
             let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 860, height: 580), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
-            w.title = "Tide"; w.titlebarAppearsTransparent = true; w.titleVisibility = .hidden; w.isReleasedWhenClosed = false
-            w.contentMinSize = NSSize(width: 760, height: 500); w.delegate = self; w.contentView = NSHostingView(rootView: Shell(nav: nav)); w.center(); win = w
+            w.title = "Onset"; w.titlebarAppearsTransparent = true; w.titleVisibility = .hidden; w.isReleasedWhenClosed = false
+            w.contentMinSize = NSSize(width: 760, height: 500); w.delegate = self; w.contentView = NSHostingView(rootView: Shell(nav: nav)); w.center(); win = w; restyle()
         }
         if win?.isVisible != true { Stats.shared.watchers += 1 }
         NSApp.setActivationPolicy(.regular); win?.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true)
+    }
+    /// Every skin but Standard is kept dark enough for light text.
+    func restyle() {
+        guard let w = win else { return }; let f = Prefs.shared.windowSkin.finish
+        w.isOpaque = !f.glass; w.backgroundColor = f.glass ? .clear : .windowBackgroundColor
+        w.appearance = f == .system ? nil : NSAppearance(named: .darkAqua)
     }
     func windowWillClose(_ n: Notification) { Stats.shared.watchers -= 1; NSApp.setActivationPolicy(.accessory) }
 }
 
 struct Shell: View {
     @ObservedObject var nav: Nav
+    @ObservedObject var prefs = Prefs.shared
     var body: some View {
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Tide").font(.system(size: 17, weight: .bold).width(.expanded)).padding(.leading, 10).padding(.bottom, 12)
+                Text("Onset").font(.system(size: 17, weight: .bold).width(.expanded)).padding(.leading, 10).padding(.bottom, 12)
                 ForEach(Page.allCases) { p in
                     let on = nav.page == p
-                    if p == .settings { Spacer() }
+                    if p == .appearance { Spacer() }
                     Button { nav.page = p } label: {
                         HStack(spacing: 9) { Image(systemName: p.symbol).frame(width: 18).foregroundStyle(on ? Color.accentColor : .secondary); Text(p.title); Spacer() }
                             .font(.system(size: 13, weight: on ? .semibold : .regular)).padding(.horizontal, 10).padding(.vertical, 7)
@@ -50,13 +57,19 @@ struct Shell: View {
                 case .performance: PerformancePage()
                 case .cleaner: CleanerPage()
                 case .uninstaller: UninstallerPage()
+                case .convert: ConvertPage()
+                case .launcher: LauncherPage()
+                case .appearance: AppearancePage()
                 case .settings: SettingsPage()
                 }
             }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        }.background(Color(nsColor: .windowBackgroundColor)).ignoresSafeArea().tint(Theme.tideDeep).accentColor(Theme.tideDeep)
+        }.background { SkinFill(skin: prefs.windowSkin) }.ignoresSafeArea().tint(Theme.accentDeep).accentColor(Theme.accentDeep)
     }
 }
-extension Theme { static let tideDeep = Color(nsColor: NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? NSColor(red: 0.31, green: 0.80, blue: 0.72, alpha: 1) : NSColor(red: 0.03, green: 0.48, blue: 0.43, alpha: 1) }) }
+extension Theme {
+    /// The accent, darkened in light mode so text and controls keep their contrast.
+    static var accentDeep: Color { let c = Prefs.shared.look.accent; return Color(nsColor: NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? c.ns : c.mixed(with: .black, 0.42).ns }) }
+}
 
 struct Head: View {
     let t: String, d: String
@@ -80,11 +93,11 @@ struct ActivityPage: View {
             Head(t: "Activity", d: "What your Mac is doing right now")
             Panel {
                 HStack(alignment: .firstTextBaseline) { Text("Processor").font(.headline); Spacer(); Text("\(Int((s.cpu * 100).rounded()))%").font(.system(size: 26, weight: .medium)).monospacedDigit() }
-                Spark(values: s.cpuHistory, range: 0...1, tint: Theme.tideDeep).frame(height: 64)
+                Spark(values: s.cpuHistory, range: 0...1, tint: Theme.accentDeep).frame(height: 64)
                 if s.speedLimit < 100 { Label("macOS is limiting the processor to \(s.speedLimit)% because of heat", systemImage: "exclamationmark.triangle").font(.system(size: 12)).foregroundStyle(Theme.ember) }
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 8), spacing: 8) {
                     ForEach(Array(s.cores.enumerated()), id: \.offset) { i, v in
-                        VStack(spacing: 3) { Meter(value: v, tint: Theme.tideDeep, height: 5); Text("\(Int((v * 100).rounded()))%").font(.system(size: 10)).foregroundStyle(.secondary).monospacedDigit() }.help("Thread \(i + 1)")
+                        VStack(spacing: 3) { Meter(value: v, tint: Theme.accentDeep, height: 5); Text("\(Int((v * 100).rounded()))%").font(.system(size: 10)).foregroundStyle(.secondary).monospacedDigit() }.help("Thread \(i + 1)")
                     }
                 }
             }
@@ -102,7 +115,7 @@ struct ActivityPage: View {
             }
             if b.present { Panel {
                 HStack(alignment: .firstTextBaseline) { Text("Battery").font(.headline); Text(b.status).font(.system(size: 12)).foregroundStyle(.secondary); Spacer(); Text("\(b.percent)%").font(.system(size: 26, weight: .medium)).monospacedDigit() }
-                Meter(value: Double(b.percent) / 100, tint: b.percent <= 20 && !b.charging ? Theme.flare : Theme.tideDeep, height: 8)
+                Meter(value: Double(b.percent) / 100, tint: b.percent <= 20 && !b.charging ? Theme.flare : Theme.accentDeep, height: 8)
                 HStack(alignment: .top, spacing: 28) {
                     VStack { kv("Health", b.health.map { "\($0)% of original" } ?? "n/a"); kv("Charge cycles", b.cycles.map(String.init) ?? "n/a") }
                     VStack { kv(b.watts ?? 0 < 0 ? "Using" : "Charging at", b.watts.map { String(format: "%.1f W", abs($0)) } ?? "n/a"); kv("Power adapter", b.plugged ? b.adapter.map { "\($0) W" } ?? "Connected" : "Not connected") }
@@ -122,7 +135,7 @@ struct ActivityPage: View {
         }
     }
     private func gb(_ n: Int64) -> String { ByteCountFormatter.string(fromByteCount: n, countStyle: .memory) }
-    private func line(_ n: String, _ v: Double, _ t: String) -> some View { VStack(alignment: .leading, spacing: 5) { HStack { Text(n); Spacer(); Text(t).foregroundStyle(.secondary).monospacedDigit() }.font(.system(size: 12.5)); Meter(value: v, tint: Theme.tideDeep) } }
+    private func line(_ n: String, _ v: Double, _ t: String) -> some View { VStack(alignment: .leading, spacing: 5) { HStack { Text(n); Spacer(); Text(t).foregroundStyle(.secondary).monospacedDigit() }.font(.system(size: 12.5)); Meter(value: v, tint: Theme.accentDeep) } }
     private func kv(_ n: String, _ t: String) -> some View { HStack { Text(n); Spacer(); Text(t).foregroundStyle(.secondary).monospacedDigit() }.font(.system(size: 12.5)).frame(height: 18) }
 }
 
@@ -167,7 +180,7 @@ struct PerformancePage: View {
             Head(t: "Performance", d: "Choose between quiet and fast")
             if !p.installed { Panel {
                 Text("One-time setup").font(.headline)
-                Text("macOS only lets an administrator change fans, Low Power Mode and graphics switching. Tide installs a small helper that can do those three things and nothing else.").font(.system(size: 12.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text("macOS only lets an administrator change fans, Low Power Mode and graphics switching. Onset installs a small helper that can do those three things and nothing else.").font(.system(size: 12.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Button("Install helper") { p.install() }.buttonStyle(.borderedProminent).disabled(p.busy)
             } }
             if let m = p.message { Label(m, systemImage: "exclamationmark.triangle").font(.system(size: 12.5)).foregroundStyle(Theme.ember) }
@@ -176,10 +189,10 @@ struct PerformancePage: View {
                     let on = p.installed && p.profile == x
                     Button { p.apply(x) } label: {
                         VStack(alignment: .leading, spacing: 5) {
-                            HStack { Image(systemName: x.symbol).foregroundStyle(Theme.tideDeep); Text(x.title).font(.system(size: 14, weight: .semibold)); Spacer(); if on { Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.tideDeep) } }
+                            HStack { Image(systemName: x.symbol).foregroundStyle(Theme.accentDeep); Text(x.title).font(.system(size: 14, weight: .semibold)); Spacer(); if on { Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.accentDeep) } }
                             Text(x.blurb).font(.system(size: 11.5)).foregroundStyle(.secondary).multilineTextAlignment(.leading); Spacer(minLength: 0)
                         }.padding(14).frame(maxWidth: .infinity, alignment: .leading).frame(height: 100).background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(on ? Theme.tideDeep : .clear, lineWidth: 2)).contentShape(Rectangle())
+                            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(on ? Theme.accentDeep : .clear, lineWidth: 2)).contentShape(Rectangle())
                     }.buttonStyle(.plain)
                 } }
                 #if arch(x86_64)
@@ -187,7 +200,7 @@ struct PerformancePage: View {
                     HStack { Text("Fans").font(.headline); Spacer(); Text(s.fans.map { "\(Int($0.rpm))" }.joined(separator: " and ") + " rpm").foregroundStyle(.secondary).monospacedDigit() }.font(.system(size: 12.5))
                     Picker("Control", selection: Binding(get: { p.fanPercent != nil }, set: { p.setFan($0 ? pct : nil) })) { Text("Automatic").tag(false); Text("Manual").tag(true) }.pickerStyle(.segmented).labelsHidden().fixedSize().frame(maxWidth: .infinity, alignment: .leading)
                     if p.fanPercent != nil { HStack { Slider(value: $pct, in: 0...100, step: 5) { editing in if !editing { p.setFan(pct) } }; Text("\(Int(pct))%").monospacedDigit().frame(width: 40, alignment: .trailing) } }
-                    Text("Tide gives control back to macOS if the CPU reaches \(Prefs.shared.temp(92, digits: 0)) or if Tide quits.").font(.system(size: 11.5)).foregroundStyle(.secondary)
+                    Text("Onset gives control back to macOS if the CPU reaches \(Prefs.shared.temp(92, digits: 0)) or if Onset quits.").font(.system(size: 11.5)).foregroundStyle(.secondary)
                 } }
                 #endif
                 Panel {
@@ -238,10 +251,10 @@ struct CleanerPage: View {
         Panel {
             HStack(spacing: 11) {
                 Toggle("Select \(k.title)", isOn: Binding(get: { all }, set: { v in for j in c.categories[i].items.indices { c.categories[i].items[j].on = v } })).labelsHidden().toggleStyle(.checkbox).disabled(k.items.isEmpty)
-                Image(systemName: k.symbol).foregroundStyle(Theme.tideDeep).frame(width: 20)
+                Image(systemName: k.symbol).foregroundStyle(Theme.accentDeep).frame(width: 20)
                 VStack(alignment: .leading, spacing: 1) { Text(k.title).font(.system(size: 13, weight: .semibold)); Text(k.blurb).font(.system(size: 11.5)).foregroundStyle(.secondary) }
                 Spacer()
-                if k.blocked { Button("Allow access") { openPrivacy("Privacy_AllFiles") }.controlSize(.small).help("Turn on Tide under Full Disk Access") }
+                if k.blocked { Button("Allow access") { openPrivacy("Privacy_AllFiles") }.controlSize(.small).help("Turn on Onset under Full Disk Access") }
                 else { Text(k.items.isEmpty ? "Nothing here" : k.chosen == k.total || k.chosen == 0 ? bytes(k.total) : "\(bytes(k.chosen)) of \(bytes(k.total))").monospacedDigit().foregroundStyle(.secondary) }
                 if !k.items.isEmpty { Button { if isOpen { open.remove(k.id) } else { open.insert(k.id) } } label: { Image(systemName: "chevron.right").rotationEffect(.degrees(isOpen ? 90 : 0)).frame(width: 20, height: 20).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityLabel(isOpen ? "Hide files" : "Show files") }
             }.font(.system(size: 12.5))
@@ -313,7 +326,7 @@ struct SettingsPage: View {
         Scroll {
             Head(t: "Settings", d: "Choose what the notch shows and how it behaves")
             if Updater.justUpdated { Panel {
-                Label("Tide is now version \(Updater.info(Bundle.main.bundleURL)?.version ?? "")", systemImage: "checkmark.circle.fill").font(.system(size: 13, weight: .semibold))
+                Label("Onset is now version \(Updater.info(Bundle.main.bundleURL)?.version ?? "")", systemImage: "checkmark.circle.fill").font(.system(size: 13, weight: .semibold))
                 if !KeyTap.trusted { Text("Your settings are unchanged. macOS asks for Accessibility access again after an update, so allow it below.").font(.system(size: 12.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
             } }
             Panel {
@@ -334,8 +347,8 @@ struct SettingsPage: View {
                 Toggle(isOn: $p.clipboardOn) { label("Clipboard history", "Last 20 text copies, kept in memory only") }
                 Toggle("Open when the pointer rests on it", isOn: $p.openOnHover); Toggle("Show on every display", isOn: $p.allDisplays); Toggle("Hide in full screen", isOn: $p.hideFullscreen)
                 Toggle("Hide when there is nothing to show", isOn: $p.hideWhenIdle); Toggle("Show temperatures in Fahrenheit", isOn: $p.fahrenheit)
-                Toggle("Open Tide at login", isOn: Binding(get: { login }, set: { on in
-                    do { if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }; loginError = nil } catch { loginError = "macOS refused that change. Move Tide to Applications and try again." }
+                Toggle("Open Onset at login", isOn: Binding(get: { login }, set: { on in
+                    do { if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }; loginError = nil } catch { loginError = "macOS refused that change. Move Onset to Applications and try again." }
                     login = SMAppService.mainApp.status == .enabled }))
                 if let e = loginError { Text(e).font(.system(size: 12)).foregroundStyle(Theme.ember) }
             }.toggleStyle(Trailing())
@@ -346,7 +359,7 @@ struct SettingsPage: View {
                 perm("Full Disk Access", "Focus changes, Trash, and complete uninstalls", Self.fullDisk) { openPrivacy("Privacy_AllFiles") }
             }
             Panel {
-                HStack { label("Tide \(Updater.info(Bundle.main.bundleURL)?.version ?? "")", net.status ?? (Online.available ? "Updates replace the app and keep your settings" : "To update, open a newer Tide disk image and double-click Tide")); Spacer()
+                HStack { label("Onset \(Updater.info(Bundle.main.bundleURL)?.version ?? "")", net.status ?? (Online.available ? "Updates replace the app and keep your settings" : "To update, open a newer Onset disk image and double-click Onset")); Spacer()
                     if net.busy { ProgressView().controlSize(.small) }
                     else if let f = net.found { if let p = f.page { Button("What's new") { NSWorkspace.shared.open(p) }.controlSize(.small) }; Button("Update to \(f.version)") { net.install() }.buttonStyle(.borderedProminent).controlSize(.small) }
                     else if Online.available { Button("Check for updates") { net.check() }.controlSize(.small) } }
@@ -357,5 +370,5 @@ struct SettingsPage: View {
     }
     private func side(_ t: String, _ b: Binding<Readout>) -> some View { HStack { Text(t).font(.system(size: 13)); Spacer(); Picker(t, selection: b) { ForEach(Readout.allCases) { Text($0.title).tag($0) } }.labelsHidden().frame(width: 170) } }
     static var fullDisk: Bool { FileManager.default.isReadableFile(atPath: "/Library/Application Support/com.apple.TCC/TCC.db") }
-    private func perm(_ t: String, _ d: String, _ ok: Bool, _ a: @escaping () -> Void) -> some View { HStack { label(t, d); Spacer(); if ok { Label("Allowed", systemImage: "checkmark.circle.fill").font(.system(size: 12)).foregroundStyle(Theme.tideDeep) } else { Button("Allow", action: a).controlSize(.small) } } }
+    private func perm(_ t: String, _ d: String, _ ok: Bool, _ a: @escaping () -> Void) -> some View { HStack { label(t, d); Spacer(); if ok { Label("Allowed", systemImage: "checkmark.circle.fill").font(.system(size: 12)).foregroundStyle(Theme.accentDeep) } else { Button("Allow", action: a).controlSize(.small) } } }
 }
