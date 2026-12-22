@@ -30,7 +30,7 @@ sealed class App : Application {
         keys = new(new HwndSourceParameters("Onset keys") { ParentWindow = -3 }); keys.AddHook((IntPtr h, int m, IntPtr w, IntPtr l, ref bool done) => { if (m == 0x312) { done = true; OpenLauncher(); } return 0; }); Keys();
     }
     void Write() { try { Directory.CreateDirectory(Folder); File.WriteAllText(Store + ".new", Options.Write()); File.Move(Store + ".new", Store, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
-    void Tint() => Resources["Accent"] = Look.B(Options.Accent);
+    void Tint() => Resources["Accent"] = Look.Accent(Options);
     public void Save() { Options.Clean(); Tint(); Island?.Apply(); if (!test) { later.Stop(); later.Start(); } }
     public void Keys() {
         if (keys == null) return; Native.UnregisterHotKey(keys.Handle, 1);

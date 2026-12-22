@@ -31,11 +31,33 @@ static class Native {
     [ComImport, Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     interface IShellItemImageFactory { [PreserveSig] int GetImage(Size size, int flags, out IntPtr bitmap); }
 
+    [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int a, in int v, int size);
+    /// A dark title bar in the window's own color, where Windows supports it.
+    public static void DarkTitle(IntPtr h, int bgr) { DwmSetWindowAttribute(h, 20, 1, 4); DwmSetWindowAttribute(h, 35, bgr, 4); }
+
     /// Keeps a window out of Alt+Tab, and stops it from taking the keyboard away from the app in use.
     public static void Float(IntPtr h) => SetWindowLong(h, -20, GetWindowLong(h, -20) | 0x80 | 0x08000000);
 
     /// A full screen app, game or presentation is showing.
-    public static bool FullScreen => SHQueryUserNotificationState(out var s) == 0 && s is 2 or 3 or 4;
+    public static bool FullScreen {
+        get {
+            if (SHQueryUserNotificationState(out var s) == 0 && s is 3 or 4) return true;
+            var h = GetForegroundWindow(); if (h == 0 || h == GetShellWindow() || !GetWindowRect(h, out var w)) return false;
+            var name = new System.Text.StringBuilder(64); GetClassName(h, name, 64); if (name.ToString() is "Progman" or "WorkerW" or "Shell_TrayWnd") return false;
+            var m = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() }; if (!GetMonitorInfo(MonitorFromWindow(h, 2), ref m) || (m.Flags & 1) == 0) return false;
+            return w.L <= m.All.L && w.T <= m.All.T && w.R >= m.All.R && w.B >= m.All.B && (GetWindowLong(h, -16) & 0x00C00000) != 0x00C00000; // covers the main screen and has no title bar
+        }
+    }
+    [StructLayout(LayoutKind.Sequential)] public struct Box { public int L, T, R, B; }
+    [StructLayout(LayoutKind.Sequential)] struct MonitorInfo { public int Size; public Box All, Work; public int Flags; }
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern IntPtr GetShellWindow();
+    [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out Box r);
+    [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr h, uint f);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool GetMonitorInfo(IntPtr m, ref MonitorInfo i);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
+    [DllImport("user32.dll")] public static extern bool GetCursorPos(out long p);
+    [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(long p);
 
     static bool awake;
     /// Must be called on the main thread: Windows ties the request to the thread that made it.

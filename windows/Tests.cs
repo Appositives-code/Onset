@@ -6,7 +6,14 @@ namespace Onset;
 
 /// Checks that run the real windows and Windows features: Onset.exe --self-test <folder for results>.
 static class Tests {
+    /// What is under the pointer, for a pointer check that failed.
+    static string Where(Window w) {
+        Native.GetCursorPos(out var p); var h = Native.WindowFromPoint(p); var n = new System.Text.StringBuilder(64); Native.GetClassName(h, n, 64); var me = new System.Windows.Interop.WindowInteropHelper(w).Handle; Native.GetWindowRect(me, out var r);
+        return $"pointer {(int)p},{(int)(p >> 32)} over {n} (island {h == me}); island at {r.L},{r.T} to {r.R},{r.B}; screen {SystemParameters.PrimaryScreenWidth}x{SystemParameters.PrimaryScreenHeight}, scale {Scale(w)}, visible {w.Visibility}, mouse present {System.Windows.Forms.SystemInformation.MousePresent}";
+    }
     static void Settle(double ms = 60) { var f = new DispatcherFrame(); var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(ms) }; t.Tick += (_, _) => { t.Stop(); f.Continue = false; }; t.Start(); Dispatcher.PushFrame(f); }
+    /// A colorful backdrop, so glass can be judged.
+    static readonly Brush Wallpaper = new LinearGradientBrush(new GradientStopCollection { new(Look.C("#2B4C8C"), 0), new(Look.C("#7A6FC0"), .45), new(Look.C("#E08A7A"), .8), new(Look.C("#F3C48B"), 1) }, new Point(0, 0), new Point(1, 1));
     static double Scale(Window w) => PresentationSource.FromVisual(w)?.CompositionTarget?.TransformToDevice.M11 ?? 1;
     /// A quiet tone as a WAV file.
     static byte[] Tone(int seconds) {
@@ -16,7 +23,7 @@ static class Tests {
     }
     static void Shot(Window w, string file) {
         w.UpdateLayout(); var e = (FrameworkElement)w.Content; var b = new RenderTargetBitmap((int)Math.Ceiling(w.ActualWidth * 2), (int)Math.Ceiling(w.ActualHeight * 2), 192, 192, PixelFormats.Pbgra32);
-        var v = new DrawingVisual(); using (var d = v.RenderOpen()) { d.DrawRectangle(w is Island ? Look.B("#3A5F92") : w.Background, null, new(0, 0, w.ActualWidth, w.ActualHeight)); d.DrawRectangle(new VisualBrush(e) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top, ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new(0, 0, w.ActualWidth, w.ActualHeight) }, null, new(0, 0, w.ActualWidth, w.ActualHeight)); }
+        var v = new DrawingVisual(); using (var d = v.RenderOpen()) { d.DrawRectangle(w is Island ? Wallpaper : w.Background, null, new(0, 0, w.ActualWidth, w.ActualHeight)); d.DrawRectangle(new VisualBrush(e) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top, ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new(0, 0, w.ActualWidth, w.ActualHeight) }, null, new(0, 0, w.ActualWidth, w.ActualHeight)); }
         b.Render(v); var p = new PngBitmapEncoder(); p.Frames.Add(BitmapFrame.Create(b)); using var o = File.Create(file); p.Save(o);
     }
     public static int Run(App a, string dir) {
@@ -50,7 +57,7 @@ static class Tests {
             w.AddFiles([Path.Combine(dir, "sample.png"), Path.Combine(dir, "sample.jpg")]); Ok("shelf keeps files", w.Shelf.Count == 2);
             foreach (var t in Options.AllTabs) { w.Tab = t; w.Show(true); w.Draw(); Settle(450); Ok("tab opens: " + t, w.Open && w.Tab == t); Shot(w, Path.Combine(dir, "tab-" + t + ".png")); }
             w.Clock.StartFocus(TimeSpan.FromMinutes(25), TimeSpan.FromMinutes(5), DateTime.Now); w.Tab = "timer"; w.Draw(); Settle(200); Shot(w, Path.Combine(dir, "tab-timer-running.png")); w.Clock.Stop();
-            foreach (var s in new[] { "gradient", "glass", "frosted" }) { a.Options.Skin = s; w.Tab = "now"; w.Fit(); Settle(200); Shot(w, Path.Combine(dir, "look-" + s + ".png")); }
+            foreach (var s in new[] { "gradient", "moonlight", "glass", "frosted" }) { a.Options.Skin = s; if (s == "gradient") { w.Clock.Start(TimeSpan.FromMinutes(9), DateTime.Now); } w.Tab = "now"; w.Fit(); Settle(200); Shot(w, Path.Combine(dir, "look-" + s + ".png")); w.Clock.Stop(); if (s is "moonlight" or "glass") { w.Show(false); Settle(450); Shot(w, Path.Combine(dir, "look-" + s + "-closed.png")); w.Show(true); Settle(450); w.Tab = "tools"; w.Draw(); Settle(100); Shot(w, Path.Combine(dir, "look-" + s + "-tools.png")); } }
             a.Options.Skin = "black"; a.Options.Pill = true; a.Save(); Settle(200); Shot(w, Path.Combine(dir, "look-pill.png")); a.Options.Pill = false;
             a.Options.HiddenTabs = ["now"]; a.Save(); Ok("hiding the open tab moves on", w.Tab != "now"); a.Options.HiddenTabs = []; w.Show(false); Settle(450); Ok("island closes", !w.Open);
         });
@@ -69,7 +76,7 @@ static class Tests {
         });
         Part("real use", () => {
             var w = a.Island!; int mid = (int)(SystemParameters.PrimaryScreenWidth / 2 * Scale(w)), low = (int)(SystemParameters.PrimaryScreenHeight * .8 * Scale(w));
-            Native.SetCursorPos(mid, low); Until(() => !w.Open, 2); Native.SetCursorPos(mid, 8); Native.mouse_event(1, 1, 1, 0, 0); Ok("pointer opens the island", Until(() => w.Open)); Settle(500); Native.SetCursorPos(mid, low); Ok("moving away closes it", Until(() => !w.Open));
+            Native.SetCursorPos(mid, low); Until(() => !w.Open, 2); Native.SetCursorPos(mid, 8); Native.mouse_event(1, 1, 1, 0, 0); var over = Until(() => w.Open); if (!over) log.Add("INFO " + Where(w)); Ok("pointer opens the island", over); Settle(500); Native.SetCursorPos(mid, low); Ok("moving away closes it", Until(() => !w.Open));
             w.Power(false, .8); w.Power(true, .8); Ok("charging alert shows", w.Saying == "Charging"); Settle(400); Shot(w, Path.Combine(dir, "alert-charging.png")); w.Power(false, .15); Ok("low battery alert shows", w.Saying == "Low battery"); Settle(400); Shot(w, Path.Combine(dir, "alert-low.png")); Ok("alerts go away", Until(() => w.Saying == null, 8));
             using (var v = new Volume(() => { })) if (v.Ready) {
                 var l = v.Level; var m = v.Muted; v.Muted = false; v.Level = .6; Settle(500); v.Level = .3; Ok("volume changes", Math.Abs(v.Level - .3) < .02); Ok("volume alert shows", Until(() => w.Saying == "Volume")); v.Muted = true; Ok("mute works", v.Muted); v.Muted = m; v.Level = l;
@@ -88,6 +95,7 @@ static class Tests {
             int Count() => System.Diagnostics.Process.GetProcessesByName("charmap").Length; var before = Count(); if (Launcher.Launch("Character Map")) { Ok("the launcher opens an app", Until(() => Count() > before, 15)); foreach (var p in System.Diagnostics.Process.GetProcessesByName("charmap")) p.Kill(); } else Skip("opening an app", "Character Map isn't installed");
         });
         Part("music", () => {
+            using (var v = new Volume(() => { })) if (!v.Ready) { Skip("music", "this PC has no sound output, so nothing can play"); return; }
             var w = a.Island!; var wav = Path.Combine(dir, "song.wav"); File.WriteAllBytes(wav, Tone(60)); string? bad2 = null; using var p = new global::Windows.Media.Playback.MediaPlayer { Volume = .1 }; p.MediaFailed += (_, e) => bad2 = e.Error + " " + e.ErrorMessage;
             var item = new global::Windows.Media.Playback.MediaPlaybackItem(global::Windows.Media.Core.MediaSource.CreateFromUri(new Uri(wav))); var d = item.GetDisplayProperties(); d.Type = global::Windows.Media.MediaPlaybackType.Music; d.MusicProperties.Title = "Check Song"; d.MusicProperties.Artist = "Onset"; item.ApplyDisplayProperties(d); p.Source = item; p.Play();
             if (!Until(() => w.Media.Title == "Check Song" || bad2 != null, 12) || bad2 != null) { if (bad2 != null) Skip("music", "Windows couldn't play sound here: " + bad2.Trim()); else Ok("a playing song is noticed", false); return; }

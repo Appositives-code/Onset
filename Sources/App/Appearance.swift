@@ -34,10 +34,11 @@ struct NotchPreview: View {
         ZStack(alignment: .top) {
             LinearGradient(colors: [Color(red: 0.10, green: 0.16, blue: 0.30), Color(red: 0.30, green: 0.48, blue: 0.80)], startPoint: .top, endPoint: .bottom)
             ZStack {
-                if look.skin.finish.glass { Rectangle().fill(.ultraThinMaterial); look.skin.gradient.opacity(look.skin.tint); Color.black.opacity(look.skin.scrim) } else { SkinFill(skin: look.skin) }
+                if look.skin.finish.glass { Rectangle().fill(.ultraThinMaterial); look.skin.gradient.opacity(look.skin.tint); Color.black.opacity(look.skin.scrim); if look.skin.finish == .clear { Sheen() } } else { SkinFill(skin: look.skin) }
                 HStack(spacing: 10) { RoundedRectangle(cornerRadius: 9).fill(LinearGradient(colors: [look.accent.color, look.accent.mixed(with: .black, 0.6).color], startPoint: .top, endPoint: .bottom)).frame(width: 46, height: 46)
                     VStack(alignment: .leading, spacing: 5) { Capsule().fill(.white.opacity(0.9)).frame(width: 90, height: 6); Capsule().fill(.white.opacity(0.4)).frame(width: 60, height: 5); Meter(value: 0.4, tint: look.accent.color, height: 4) } }.padding(.horizontal, 26)
             }.frame(width: 260 * look.safeWidth / 740, height: 84 * (0.6 + 0.4 * look.safeHeight / 152)).clipShape(shape)
+                .overlay { if look.outline == .off, let r = look.skin.rim { shape.stroke(r, lineWidth: 1.2).padding(.top, -1) } }
                 .overlay { if look.outline != .off { shape.stroke(look.outline == .soft ? .white.opacity(0.3) : look.accent.color, lineWidth: look.outlineWidth).padding(.top, -1) } }.shadow(color: .black.opacity(look.shadow ? 0.45 : 0), radius: 8, y: 4)
         }.frame(height: 150).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous)).environment(\.colorScheme, .dark).accessibilityHidden(true)
     }
@@ -57,7 +58,7 @@ struct AppearancePage: View {
     }
     @ViewBuilder private var notch: some View {
         NotchPreview(look: p.look)
-        Panel { Text("Material").font(.headline); SkinEditor(skin: $p.look.skin, finishes: [.solid, .gradient, .clear, .frosted]) }
+        Panel { Text("Material").font(.headline); SkinEditor(skin: $p.look.skin, finishes: [.solid, .gradient, .moonlight, .clear, .frosted]) }
         Panel {
             Text("Accent").font(.headline)
             HStack(spacing: 10) { ForEach(Self.accents, id: \.self) { c in Button { p.look.accent = c } label: { Circle().fill(c.color).frame(width: 22, height: 22).overlay(Circle().strokeBorder(.primary.opacity(p.look.accent == c ? 0.9 : 0.15), lineWidth: p.look.accent == c ? 2 : 1)) }.buttonStyle(.plain).accessibilityLabel("Accent color").accessibilityAddTraits(p.look.accent == c ? .isSelected : []) }; Spacer(); ColorPicker("Custom accent", selection: Binding(get: { p.look.accent.color }, set: { p.look.accent = RGB($0) }), supportsOpacity: false).labelsHidden() }
@@ -105,7 +106,7 @@ struct AppearancePage: View {
                 Toggle("Thin border", isOn: $p.bar.border); Toggle("Shadow", isOn: $p.bar.shadow)
             }
         }.toggleStyle(Trailing())
-        if p.bar.on { Panel { Text("Material").font(.headline); SkinEditor(skin: $p.bar.skin, finishes: [.solid, .gradient, .clear, .frosted]) }
+        if p.bar.on { Panel { Text("Material").font(.headline); SkinEditor(skin: $p.bar.skin, finishes: [.solid, .gradient, .moonlight, .clear, .frosted]) }
             Text("macOS picks black or white menu text from your wallpaper. If it gets hard to read, choose a layer closer to the wallpaper.").font(.system(size: 12)).foregroundStyle(.secondary) }
         Panel {
             Text("macOS menu bar").font(.headline)
@@ -126,7 +127,7 @@ struct AppearancePage: View {
             Toggle(isOn: $p.bar.dockOn) { label("Add a layer behind the Dock", KeyTap.trusted ? "Follows the Dock's size and place" : "Needs Accessibility access to find the Dock") }
             if p.bar.dockOn { if !KeyTap.trusted { Button("Allow access") { KeyTap.ask() }.controlSize(.small) }; slide("Reach", $p.bar.dockPad, 0...24, "\(Int(p.bar.dockPad))"); slide("Corners", $p.bar.dockCorner, 0...44, "\(Int(p.bar.dockCorner))"); slide("Opacity", $p.bar.dockOpacity, 0.2...1, "\(Int(p.bar.dockOpacity * 100))%") }
         }.toggleStyle(Trailing())
-        if p.bar.dockOn { Panel { Text("Material").font(.headline); SkinEditor(skin: $p.bar.dockSkin, finishes: [.solid, .gradient, .clear, .frosted]) } }
+        if p.bar.dockOn { Panel { Text("Material").font(.headline); SkinEditor(skin: $p.bar.dockSkin, finishes: [.solid, .gradient, .moonlight, .clear, .frosted]) } }
     }
     @ViewBuilder private var window: some View {
         Panel { Text("Onset's window").font(.headline); SkinEditor(skin: $p.windowSkin) }
@@ -137,7 +138,7 @@ struct AppearancePage: View {
             Toggle(isOn: $p.lock.on) { label("Cards on the Lock Screen", p.lockScreen ? "Shown while your Mac is locked" : "Turn on Lock Screen in Settings first") }.disabled(!p.lockScreen)
             if p.lock.on { Toggle("Music and controls", isOn: $p.lock.media); Toggle("Battery", isOn: $p.lock.battery); Toggle("Time", isOn: $p.lock.clock); Toggle(isOn: $p.lock.calendar) { label("Next event", "Anyone near your Mac can read its name") }; slide("Height on screen", $p.lock.height, 0.05...0.6, "\(Int(p.lock.height * 100))%") }
         }.toggleStyle(Trailing())
-        if p.lock.on { Panel { Text("Material").font(.headline); SkinEditor(skin: $p.lock.skin, finishes: [.solid, .gradient, .clear, .frosted]) } }
+        if p.lock.on { Panel { Text("Material").font(.headline); SkinEditor(skin: $p.lock.skin, finishes: [.solid, .gradient, .moonlight, .clear, .frosted]) } }
     }
 }
 struct TabArranger: View {

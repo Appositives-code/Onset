@@ -498,7 +498,7 @@ struct LauncherPage: View {
                 Toggle(isOn: $p.launch.autoFill) { label("Fill gaps", "Keeps every page full. Turn this off to arrange pages yourself.") }
                 Toggle("Include apps in your home folder", isOn: $p.launch.scanHome)
             }.toggleStyle(Trailing())
-            Panel { Text("Background").font(.headline); SkinEditor(skin: $p.launch.skin, finishes: [.solid, .gradient, .clear, .frosted]) }
+            Panel { Text("Background").font(.headline); SkinEditor(skin: $p.launch.skin, finishes: [.solid, .gradient, .moonlight, .clear, .frosted]) }
             if !p.launch.hidden.isEmpty { Panel { Text("Hidden apps").font(.headline); ForEach(p.launch.hidden, id: \.self) { h in HStack { if let a = l.byID[h] { Image(nsImage: l.icon(a)).resizable().frame(width: 20, height: 20) }; Text(l.title(h)).font(.system(size: 12.5)); Spacer(); Button("Show") { p.launch.hidden.removeAll { $0 == h } }.controlSize(.small) } } } }
             Panel {
                 Text("Arrangement").font(.headline)

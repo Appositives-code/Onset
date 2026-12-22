@@ -157,6 +157,7 @@ struct NotchView: View {
             }
             .frame(width: s.width, height: s.height)
             .clipShape(shape)
+            .overlay { if edge == nil, let r = look.skin.rim, s.height > 0 { shape.stroke(r, lineWidth: 1.2).mask(alignment: .bottom) { Rectangle().padding(.top, pill ? 0 : 1.5) }.allowsHitTesting(false) } }
             .overlay { if let e = edge, s.height > 0 { shape.stroke(e, lineWidth: CGFloat(look.outlineWidth)).mask(alignment: .bottom) { Rectangle().padding(.top, pill ? 0 : 1.5) } } }
             .scaleEffect(x: stretch, y: 1, anchor: .top)
             .shadow(color: .black.opacity(model.open && look.shadow ? 0.45 : 0), radius: 14, y: 6)
