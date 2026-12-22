@@ -1,0 +1,59 @@
+name: Windows
+on:
+  push:
+    branches-ignore: [main]
+    paths: ['windows/**', '.github/workflows/windows.yml']
+permissions:
+  contents: read
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, arch: x64 }
+          - { os: windows-11-arm, arch: arm64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Build
+        run: |
+          set -o pipefail
+          dotnet publish windows -c Release -r win-${{ matrix.arch }} --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o out 2>&1 | tee build.log
+          mv out/Onset.exe Onset-Windows-${{ matrix.arch }}.exe; ls -l *.exe; sha256sum *.exe
+      - name: Check
+        run: |
+          bad=0
+          for r in 1 2 3 4 5; do
+            timeout 180 ./Onset-Windows-${{ matrix.arch }}.exe --self-test "results/$r"; code=$?
+            echo "round $r of 5: exit $code, $(grep -c ^PASS results/$r/result.txt) passed, $(grep -c ^FAIL results/$r/result.txt) failed" | tee -a check.log
+            grep -E "FAIL|INFO" -A4 results/$r/result.txt | tee -a check.log
+            [ $code = 0 ] || bad=1
+          done
+          exit $bad
+      - name: Report problems
+        if: always()
+        run: |
+          note() { python -c 'import sys;t=sys.stdin.buffer.read().decode("utf-8","replace")[-3500:];print("::notice title=%s::%s"%(sys.argv[1],t.replace("%","%25").replace("\r","").replace("\n","%0A")))' "$1"; }
+          [ -f build.log ] && tail -n 12 build.log | note "Build log end"
+          [ -f check.log ] && note "Checks" < check.log
+          true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-${{ matrix.arch }}
+          path: |
+            *.exe
+            results
+            *.log
+          retention-days: 14
