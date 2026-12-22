@@ -7,14 +7,23 @@ namespace Onset;
 /// Checks that run the real windows and Windows features: Onset.exe --self-test <folder for results>.
 static class Tests {
     static void Settle(double ms = 60) { var f = new DispatcherFrame(); var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(ms) }; t.Tick += (_, _) => { t.Stop(); f.Continue = false; }; t.Start(); Dispatcher.PushFrame(f); }
+    static double Scale(Window w) => PresentationSource.FromVisual(w)?.CompositionTarget?.TransformToDevice.M11 ?? 1;
+    /// A quiet tone as a WAV file.
+    static byte[] Tone(int seconds) {
+        int rate = 22050, n = rate * seconds * 2; using var m = new MemoryStream(); using var b = new BinaryWriter(m);
+        b.Write("RIFF"u8); b.Write(36 + n); b.Write("WAVEfmt "u8); b.Write(16); b.Write((short)1); b.Write((short)1); b.Write(rate); b.Write(rate * 2); b.Write((short)2); b.Write((short)16); b.Write("data"u8); b.Write(n);
+        for (var i = 0; i < n / 2; i++) b.Write((short)(Math.Sin(i * 440 * Math.Tau / rate) * 3000)); b.Flush(); return m.ToArray();
+    }
     static void Shot(Window w, string file) {
         w.UpdateLayout(); var e = (FrameworkElement)w.Content; var b = new RenderTargetBitmap((int)Math.Ceiling(w.ActualWidth * 2), (int)Math.Ceiling(w.ActualHeight * 2), 192, 192, PixelFormats.Pbgra32);
         var v = new DrawingVisual(); using (var d = v.RenderOpen()) { d.DrawRectangle(w is Island ? Look.B("#3A5F92") : w.Background, null, new(0, 0, w.ActualWidth, w.ActualHeight)); d.DrawRectangle(new VisualBrush(e) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top, ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new(0, 0, w.ActualWidth, w.ActualHeight) }, null, new(0, 0, w.ActualWidth, w.ActualHeight)); }
         b.Render(v); var p = new PngBitmapEncoder(); p.Frames.Add(BitmapFrame.Create(b)); using var o = File.Create(file); p.Save(o);
     }
     public static int Run(App a, string dir) {
-        Directory.CreateDirectory(dir); var log = new List<string>(); var bad = 0;
+        dir = Path.GetFullPath(dir); Directory.CreateDirectory(dir); var log = new List<string>(); var bad = 0;
         void Ok(string n, bool v) { if (!v) bad++; log.Add((v ? "PASS " : "FAIL ") + n); }
+        void Skip(string n, string why) => log.Add($"SKIP {n}: {why}");
+        bool Until(Func<bool> f, double s = 6) { for (var i = 0; i < s * 10 && !f(); i++) Settle(100); return f(); }
         void Part(string n, Action f) { try { f(); } catch (Exception e) { bad++; log.Add($"FAIL {n}: {e}"); } }
         a.DispatcherUnhandledException += (_, e) => { bad++; log.Add("FAIL unhandled: " + e.Exception); e.Handled = true; };
         Part("logic", () => LogicTests.Run(Ok));
@@ -25,7 +34,7 @@ static class Tests {
             var was = Native.AtLogin; Native.AtLogin = true; Ok("opens at sign in", Native.AtLogin); Native.AtLogin = was; Ok("sign in setting is put back", Native.AtLogin == was);
             var dark = Native.Dark; Native.Dark = !dark; Ok("dark mode switches", Native.Dark != dark); Native.Dark = dark; Ok("dark mode is put back", Native.Dark == dark);
             using var v = new Volume(() => { }); log.Add("INFO sound output present: " + v.Ready);
-            if (v.Ready) { var l = v.Level; v.Level = .3; Ok("volume changes", Math.Abs(v.Level - .3) < .02); v.Level = l; }
+            if (!v.Ready) Skip("volume", "this PC has no sound output");
         });
         Part("convert", () => {
             var src = Path.Combine(dir, "sample.png"); var e = new PngBitmapEncoder(); e.Frames.Add(BitmapFrame.Create(BitmapSource.Create(2, 1, 96, 96, PixelFormats.Bgra32, null, new byte[] { 0, 0, 0, 0, 0, 0, 255, 255 }, 8))); using (var o = File.Create(src)) e.Save(o);
@@ -50,6 +59,42 @@ static class Tests {
             var t = Launcher.Load(); for (var i = 0; i < 100 && !t.IsCompleted; i++) Settle(100); log.Add("INFO apps found: " + Launcher.Count); Ok("apps are found", t.IsCompleted && Launcher.Count > 0);
             a.OpenLauncher(); var w = a.Windows.OfType<Launcher>().FirstOrDefault(); Ok("launcher opens", w != null); Settle(1500);
             if (w is { IsLoaded: true }) { w.Fill(""); Shot(w, Path.Combine(dir, "launcher.png")); w.Fill("zzzz"); Ok("search can find nothing", w.Shown == 0); w.Close(); }
+        });
+        Part("sound and video", () => {
+            if (Convert.FFmpeg is not { } ff) { Skip("sound and video", "FFmpeg isn't installed"); return; }
+            string wav = Path.Combine(dir, "tone.wav"), mp4 = Path.Combine(dir, "clip.mp4"); File.WriteAllBytes(wav, Tone(4));
+            var i = new System.Diagnostics.ProcessStartInfo(ff) { CreateNoWindow = true }; foreach (var x in new[] { "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=321x241:rate=10:duration=1", "-i", wav, "-shortest", "-pix_fmt", "yuv444p", mp4 }) i.ArgumentList.Add(x); System.Diagnostics.Process.Start(i)!.WaitForExit();
+            foreach (var s in new[] { wav, mp4 }) foreach (var f in Convert.Formats(s)) { var d = Task.Run(() => Convert.Run(s, f)).Result; Ok($"{Path.GetExtension(s)[1..]} converts to {f}", new FileInfo(d).Length > 100); }
+            var stop = new CancellationTokenSource(); var big = Path.Combine(dir, "long.wav"); File.WriteAllBytes(big, Tone(1200)); var t = Convert.Run(big, "flac", stop.Token); Thread.Sleep(80); stop.Cancel(); var gone = false; try { t.Wait(); } catch (AggregateException e) { gone = e.InnerException is OperationCanceledException; } Ok("a conversion can be cancelled", gone && !File.Exists(Path.Combine(dir, "long.flac"))); File.Delete(big);
+        });
+        Part("real use", () => {
+            var w = a.Island!; int mid = (int)(SystemParameters.PrimaryScreenWidth / 2 * Scale(w)), low = (int)(SystemParameters.PrimaryScreenHeight * .8 * Scale(w));
+            Native.SetCursorPos(mid, low); Until(() => !w.Open, 2); Native.SetCursorPos(mid, 8); Native.mouse_event(1, 1, 1, 0, 0); Ok("pointer opens the island", Until(() => w.Open)); Settle(500); Native.SetCursorPos(mid, low); Ok("moving away closes it", Until(() => !w.Open));
+            w.Power(false, .8); w.Power(true, .8); Ok("charging alert shows", w.Saying == "Charging"); Settle(400); Shot(w, Path.Combine(dir, "alert-charging.png")); w.Power(false, .15); Ok("low battery alert shows", w.Saying == "Low battery"); Settle(400); Shot(w, Path.Combine(dir, "alert-low.png")); Ok("alerts go away", Until(() => w.Saying == null, 8));
+            using (var v = new Volume(() => { })) if (v.Ready) {
+                var l = v.Level; var m = v.Muted; v.Muted = false; v.Level = .6; Settle(500); v.Level = .3; Ok("volume changes", Math.Abs(v.Level - .3) < .02); Ok("volume alert shows", Until(() => w.Saying == "Volume")); v.Muted = true; Ok("mute works", v.Muted); v.Muted = m; v.Level = l;
+            }
+            // A real file, dragged with the pointer from another window
+            w.Shelf.Clear(); var src = Path.Combine(dir, "sample.png"); var from = new Window { Left = 100, Top = 380, Width = 160, Height = 120, Topmost = true, WindowStyle = WindowStyle.None, Background = Brushes.Gray, ShowActivated = true };
+            from.MouseLeftButtonDown += (_, _) => DragDrop.DoDragDrop(from, new DataObject(DataFormats.FileDrop, new[] { src }), DragDropEffects.Copy | DragDropEffects.Link); from.Show(); Settle(400);
+            int fx = (int)(180 * Scale(w)), fy = (int)(440 * Scale(w)); var hand = new Thread(() => { Native.SetCursorPos(fx, fy); Thread.Sleep(200); Native.mouse_event(2, 0, 0, 0, 0); Thread.Sleep(300); for (var i = 1; i <= 20; i++) { Native.SetCursorPos(fx + (mid - fx) * i / 20, fy + (10 - fy) * i / 20); Native.mouse_event(1, 0, 0, 0, 0); Thread.Sleep(25); } for (var i = 0; i < 12; i++) { Native.SetCursorPos(mid + i % 2, 12); Thread.Sleep(50); } Native.mouse_event(4, 0, 0, 0, 0); }) { IsBackground = true }; hand.Start();
+            Ok("a dragged file lands on the shelf", Until(() => w.Shelf.Contains(src), 8)); from.Close(); Native.SetCursorPos(mid, low); Until(() => !w.Open);
+            // Full screen apps hide the island
+            var full = new Window { WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, WindowState = WindowState.Maximized, Background = Brushes.Black }; full.Show(); full.Activate(); Native.SetForegroundWindow(new System.Windows.Interop.WindowInteropHelper(full).Handle); Ok("a full screen app hides the island", Until(() => w.Visibility == Visibility.Hidden, 8)); full.Close(); Ok("the island comes back", Until(() => w.Visibility == Visibility.Visible, 8));
+            // The real shortcut
+            a.StartKeys(); void Key(byte k, bool up) => Native.keybd_event(k, 0, up ? 2u : 0, 0); void Press() { Key(0x11, false); Key(0x10, false); Key(0x20, false); Key(0x20, true); Key(0x10, true); Key(0x11, true); }
+            Press(); Ok("the shortcut opens the launcher", Until(() => a.Windows.OfType<Launcher>().Any())); Settle(500); Press(); Ok("the shortcut closes the launcher", Until(() => !a.Windows.OfType<Launcher>().Any()));
+            // Opening an app
+            int Count() => System.Diagnostics.Process.GetProcessesByName("charmap").Length; var before = Count(); if (Launcher.Launch("Character Map")) { Ok("the launcher opens an app", Until(() => Count() > before, 15)); foreach (var p in System.Diagnostics.Process.GetProcessesByName("charmap")) p.Kill(); } else Skip("opening an app", "Character Map isn't installed");
+        });
+        Part("music", () => {
+            var w = a.Island!; var wav = Path.Combine(dir, "song.wav"); File.WriteAllBytes(wav, Tone(60)); string? bad2 = null; using var p = new global::Windows.Media.Playback.MediaPlayer { Volume = .1 }; p.MediaFailed += (_, e) => bad2 = e.Error + " " + e.ErrorMessage;
+            var item = new global::Windows.Media.Playback.MediaPlaybackItem(global::Windows.Media.Core.MediaSource.CreateFromUri(new Uri(wav))); var d = item.GetDisplayProperties(); d.Type = global::Windows.Media.MediaPlaybackType.Music; d.MusicProperties.Title = "Check Song"; d.MusicProperties.Artist = "Onset"; item.ApplyDisplayProperties(d); p.Source = item; p.Play();
+            if (!Until(() => w.Media.Title == "Check Song" || bad2 != null, 12) || bad2 != null) { if (bad2 != null) Skip("music", "Windows couldn't play sound here: " + bad2.Trim()); else Ok("a playing song is noticed", false); return; }
+            Ok("a playing song is noticed", w.Media.Artist == "Onset"); Ok("it shows as playing", Until(() => w.Media.Playing)); Ok("its length is read", Until(() => Math.Abs(w.Media.Length.TotalSeconds - 60) < 2));
+            w.Media.PlayPause(); Ok("pause works", Until(() => !w.Media.Playing && p.PlaybackSession.PlaybackState == global::Windows.Media.Playback.MediaPlaybackState.Paused)); w.Media.PlayPause(); Ok("play works", Until(() => w.Media.Playing));
+            if (w.Media.CanSeek) { w.Media.Seek(.5); Ok("moving through a song works", Until(() => p.PlaybackSession.Position.TotalSeconds is > 28 and < 42)); } else Skip("moving through a song", "the player doesn't allow it");
+            w.Tab = "now"; w.Show(true); Settle(500); Shot(w, Path.Combine(dir, "real-music.png")); w.Show(false); p.Pause(); File.Delete(wav);
         });
         a.Island?.Close(); log.Add(bad == 0 ? "ALL PASS" : bad + " FAILED"); File.WriteAllLines(Path.Combine(dir, "result.txt"), log); return bad == 0 ? 0 : 1;
     }

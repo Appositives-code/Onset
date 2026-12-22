@@ -51,14 +51,17 @@ sealed class Launcher : Window {
         var cols = app.Options.LauncherColumns; double cell = Math.Min(150, (Width - 160) / cols); grid.Width = cell * cols;
         shown = [.. all.Select(e => (e, s: Text.Score(e.Name, find.Text))).Where(x => x.s > 0).OrderByDescending(x => x.s).Select(x => x.e)]; grid.Children.Clear();
         for (var i = 0; i < shown.Count; i++) {
-            var e = shown[i]; var pic = new Image { Width = 56, Height = 56, Source = e.Icon }; var name = T(e.Name, 13); name.HorizontalAlignment = HorizontalAlignment.Center; name.MaxWidth = cell - 20;
-            var b = Btn(Col(8, pic, name), () => Run(e), e.Name, new(8, 14, 8, 12), 18, i == pick && find.Text != "" ? Hover : null); b.Width = cell; b.Focusable = false; grid.Children.Add(b);
-            if (e.Icon == null) _ = Paint(e, pic);
+            var e = shown[i]; var pic = new Image { Width = 56, Height = 56, Source = e.Icon }; var art = new Grid { Children = { I("\uECAA", 34, Soft), pic } }; if (e.Icon != null) art.Children.RemoveAt(0); var name = T(e.Name, 13); name.HorizontalAlignment = HorizontalAlignment.Center; name.MaxWidth = cell - 20;
+            var b = Btn(Col(8, art, name), () => Run(e), e.Name, new(8, 14, 8, 12), 18, i == pick && find.Text != "" ? Hover : null); b.Width = cell; b.Focusable = false; grid.Children.Add(b);
+            if (e.Icon == null) _ = Paint(e, pic, art);
         }
         none.Text = shown.Count > 0 ? "" : all.Count == 0 ? "Loading apps…" : "No apps match.";
     }
-    static async Task Paint(Entry e, Image to) { if (!e.Asked) { e.Asked = true; e.Icon = await Task.Run(() => Native.Icon("shell:AppsFolder\\" + e.Id, 96)); } to.Source = e.Icon; }
-    void Run(Entry e) { try { Process.Start(new ProcessStartInfo("explorer.exe") { ArgumentList = { "shell:AppsFolder\\" + e.Id }, UseShellExecute = false }); } catch (System.ComponentModel.Win32Exception x) { Trace.WriteLine(x); } Leave(); }
+    static async Task Paint(Entry e, Image to, Grid art) { if (!e.Asked) { e.Asked = true; e.Icon = await Task.Run(() => Native.Icon("shell:AppsFolder\\" + e.Id, 96)); } if (e.Icon != null) { to.Source = e.Icon; if (art.Children.Count > 1) art.Children.RemoveAt(0); } }
+    /// Opens an app by its Start menu name. Returns false if there is no such app.
+    public static bool Launch(string name) { var e = all.Find(x => x.Name == name); if (e != null) Start(e); return e != null; }
+    void Run(Entry e) { Start(e); Leave(); }
+    static void Start(Entry e) { try { Process.Start(new ProcessStartInfo("explorer.exe") { ArgumentList = { "shell:AppsFolder\\" + e.Id }, UseShellExecute = false }); } catch (System.ComponentModel.Win32Exception x) { Trace.WriteLine(x); } }
     void Keys(object s, KeyEventArgs e) {
         var cols = app.Options.LauncherColumns; int go = e.Key switch { Key.Down => cols, Key.Up => -cols, Key.Right when find.CaretIndex == find.Text.Length => 1, Key.Left when find.Text == "" || pick > 0 => -1, _ => 0 };
         if (e.Key == Key.Escape) { e.Handled = true; if (find.Text != "") find.Text = ""; else Leave(); }

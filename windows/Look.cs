@@ -40,9 +40,24 @@ static class Look {
     public static StackPanel Row(double gap, params UIElement[] c) => Stack(Orientation.Horizontal, gap, c);
     public static StackPanel Col(double gap, params UIElement[] c) => Stack(Orientation.Vertical, gap, c);
     static StackPanel Stack(Orientation o, double gap, UIElement[] c) {
-        var p = new StackPanel { Orientation = o };
-        foreach (var e in c) { if (p.Children.Count > 0 && e is FrameworkElement f) f.Margin = o == Orientation.Horizontal ? new(gap + f.Margin.Left, f.Margin.Top, f.Margin.Right, f.Margin.Bottom) : new(f.Margin.Left, gap + f.Margin.Top, f.Margin.Right, f.Margin.Bottom); p.Children.Add(e); }
-        return p;
+        var p = new StackPanel { Orientation = o, Tag = gap }; foreach (var e in c) p.Put(e); return p;
+    }
+    /// Adds a child with the gap its row or column was made with.
+    public static void Put(this StackPanel p, UIElement e) {
+        if (p.Children.Count > 0 && e is FrameworkElement f && p.Tag is double gap) f.Margin = p.Orientation == Orientation.Horizontal ? new(gap + f.Margin.Left, f.Margin.Top, f.Margin.Right, f.Margin.Bottom) : new(f.Margin.Left, gap + f.Margin.Top, f.Margin.Right, f.Margin.Bottom);
+        p.Children.Add(e);
+    }
+    /// Five dots that fill up with the level.
+    public static StackPanel Dots(double v, Brush c) { var r = Row(5); var on = (int)Math.Round(Math.Clamp(v, 0, 1) * 5); for (var i = 0; i < 5; i++) r.Put(new Ellipse { Width = 8, Height = 8, Fill = i < on ? c : Hover, VerticalAlignment = VerticalAlignment.Center }); return r; }
+    /// Four small bars that move while music plays. They run at a low frame rate, and stay still if animation is off in Windows.
+    public static StackPanel Wave(Brush c) {
+        var r = Row(3); double[] h = [8, 14, 10, 5]; r.Height = 16;
+        for (var i = 0; i < 4; i++) {
+            var b = new Border { Width = 3, Height = h[i], Background = c, CornerRadius = new(1.5), VerticalAlignment = VerticalAlignment.Center }; r.Put(b); if (!Motion) continue;
+            var a = new DoubleAnimation(4, 15, TimeSpan.FromMilliseconds(420 + i * 90)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, BeginTime = TimeSpan.FromMilliseconds(-i * 170) }; Timeline.SetDesiredFrameRate(a, 12);
+            b.Loaded += (_, _) => b.BeginAnimation(FrameworkElement.HeightProperty, a); b.Unloaded += (_, _) => b.BeginAnimation(FrameworkElement.HeightProperty, null);
+        }
+        return r;
     }
     public static Border Card(UIElement c, double pad = 12) => new() { Child = c, Background = Tile, CornerRadius = new(14), Padding = new(pad) };
     /// A bar from 0 to 1. Clicking it reports where, when asked to.
