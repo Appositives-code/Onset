@@ -31,15 +31,33 @@ jobs:
           set -o pipefail
           dotnet publish windows -c Release -r win-${{ matrix.arch }} --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o out 2>&1 | tee build.log
           mv out/Onset.exe Onset-Windows-${{ matrix.arch }}.exe; ls -l *.exe; sha256sum *.exe
+      - name: Add a sound output and FFmpeg, so sound and video can be checked too
+        run: choco install ffmpeg -y --no-progress | tail -n 3
+      - uses: LABSN/sound-ci-helpers@v1
+        if: matrix.arch == 'x64'
+        continue-on-error: true
       - name: Check
         run: |
           bad=0
           for r in 1 2 3 4 5; do
-            timeout 180 ./Onset-Windows-${{ matrix.arch }}.exe --self-test "results/$r"; code=$?
+            timeout 300 ./Onset-Windows-${{ matrix.arch }}.exe --self-test "results/$r"; code=$?
             echo "round $r of 5: exit $code, $(grep -c ^PASS results/$r/result.txt) passed, $(grep -c ^FAIL results/$r/result.txt) failed" | tee -a check.log
-            grep -E "FAIL|INFO" -A4 results/$r/result.txt | tee -a check.log
+            grep -E "^FAIL|^INFO|^SKIP" -A2 results/$r/result.txt | tee -a check.log
             [ $code = 0 ] || bad=1
           done
+          exit $bad
+      - name: Open it like a person would
+        shell: pwsh
+        run: |
+          # Five ordinary launches: one copy only, still running after 25 seconds, and little use while idle.
+          $bad = 0; $exe = (Resolve-Path "./Onset-Windows-${{ matrix.arch }}.exe").Path
+          1..5 | ForEach-Object {
+            $a = Start-Process $exe -PassThru; Start-Sleep 15; $b = Start-Process $exe -PassThru; $second = $b.WaitForExit(10000)
+            $a.Refresh(); $c = $a.TotalProcessorTime.TotalSeconds; Start-Sleep 10; $a.Refresh(); $use = ($a.TotalProcessorTime.TotalSeconds - $c) * 10
+            $line = "launch $_ of 5: running $(-not $a.HasExited), second copy closes $second, idle processor {0:0.0}% of one core, memory {1:0} MB" -f $use, ($a.PrivateMemorySize64 / 1MB)
+            $line | Tee-Object -Append check.log; if ($a.HasExited -or -not $second) { $bad = 1 }
+            if (-not $a.HasExited) { Stop-Process $a -Force; Start-Sleep 1 }
+          }
           exit $bad
       - name: Report problems
         if: always()

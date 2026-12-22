@@ -77,6 +77,18 @@ public class Countdown {
     }
 }
 
+/// Decides when a change in power is worth an alert. Low battery is said once, until the PC is charged again.
+public class PowerWatch(bool plugged) {
+    public enum News { None, Charging, Unplugged, Low }
+    bool was = plugged, said;
+    public News Next(bool plug, double? level) {
+        var turned = plug != was; was = plug; if (plug || level > .25) said = false;
+        if (level is not { } v) return News.None;
+        if (!plug && v <= .2 && !said) { said = true; return News.Low; }
+        return turned ? plug ? News.Charging : News.Unplugged : News.None;
+    }
+}
+
 /// Recent copies, newest first. Copying the same thing again moves it up, and pinned items are never pushed out.
 public class History<T>(int limit) where T : class {
     public record Item(string Key, T Value) { public bool Pinned; }
@@ -143,6 +155,8 @@ public static class LogicTests {
         h.Clear(); ok("clearing keeps pins", h.Items.Count == 1);
         var p = new History<string>(1); p.Add("x", "x"); p.Items[0].Pinned = true; p.Add("y", "y"); ok("a full pinned history still takes a copy", p.Items[0].Key == "y");
 
+        var w = new PowerWatch(true); ok("power alerts", w.Next(true, .5) == PowerWatch.News.None && w.Next(false, .5) == PowerWatch.News.Unplugged && w.Next(false, .2) == PowerWatch.News.Low && w.Next(false, .19) == PowerWatch.News.None && w.Next(true, .19) == PowerWatch.News.Charging && w.Next(false, .19) == PowerWatch.News.Low);
+        ok("a PC without a battery stays quiet", new PowerWatch(true).Next(false, null) == PowerWatch.News.None);
         ok("search ignores accents", Text.Score("Éditeur de texte", "edi") == 4); ok("search finds initials", Text.Score("Visual Studio Code", "vsc") == 2);
         ok("search ranks", Text.Score("Word", "word") > Text.Score("WordPad", "word") && Text.Score("Paint", "zz") == 0);
         ok("clock", Text.Clock(TimeSpan.FromSeconds(59.2)) == "1:00" && Text.Clock(TimeSpan.FromSeconds(3661)) == "1:01:01" && Text.Clock(TimeSpan.FromSeconds(-4)) == "0:00");

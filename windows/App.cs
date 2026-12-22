@@ -13,6 +13,7 @@ sealed class App : Application {
 
     [STAThread] static int Main(string[] args) {
         var a = new App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        a.Resources = Controls.Styles; a.Tint();
         if (args is ["--self-test", var dir]) { a.test = true; return Tests.Run(a, dir); }
         using var one = new Mutex(true, "Onset.OneCopy", out var first); if (!first) return 0;
         a.Begin(); return a.Run();
@@ -20,13 +21,17 @@ sealed class App : Application {
     void Begin() {
         try { if (File.Exists(Store)) Options = Options.Read(File.ReadAllText(Store)); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         later.Tick += (_, _) => { later.Stop(); Write(); }; Exit += (_, _) => { if (later.IsEnabled) Write(); if (tray != null) tray.Visible = false; tray?.Dispose(); };
-        Island = new(this); Island.Show(); _ = Launcher.Load();
-        keys = new(new HwndSourceParameters("Onset keys") { ParentWindow = -3 }); keys.AddHook((IntPtr h, int m, IntPtr w, IntPtr l, ref bool done) => { if (m == 0x312) { done = true; OpenLauncher(); } return 0; }); Keys();
+        Tint(); Island = new(this); Island.Show(); _ = Launcher.Load();
+        StartKeys();
         var menu = new Forms.ContextMenuStrip(); menu.Items.Add("All apps", null, (_, _) => OpenLauncher()); menu.Items.Add("Settings", null, (_, _) => OpenSettings()); menu.Items.Add("Quit Onset", null, (_, _) => Shutdown());
         tray = new() { Icon = TrayIcon(), Text = "Onset", ContextMenuStrip = menu, Visible = true }; tray.DoubleClick += (_, _) => OpenSettings();
     }
+    public void StartKeys() {
+        keys = new(new HwndSourceParameters("Onset keys") { ParentWindow = -3 }); keys.AddHook((IntPtr h, int m, IntPtr w, IntPtr l, ref bool done) => { if (m == 0x312) { done = true; OpenLauncher(); } return 0; }); Keys();
+    }
     void Write() { try { Directory.CreateDirectory(Folder); File.WriteAllText(Store + ".new", Options.Write()); File.Move(Store + ".new", Store, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
-    public void Save() { Options.Clean(); Island?.Apply(); if (!test) { later.Stop(); later.Start(); } }
+    void Tint() => Resources["Accent"] = Look.B(Options.Accent);
+    public void Save() { Options.Clean(); Tint(); Island?.Apply(); if (!test) { later.Stop(); later.Start(); } }
     public void Keys() {
         if (keys == null) return; Native.UnregisterHotKey(keys.Handle, 1);
         if (Options.Launcher && !Native.RegisterHotKey(keys.Handle, 1, 0x4000 | 2 | 4, 0x20)) Island?.Say("\uE783", "Another app uses Ctrl+Shift+Space", null, 4);

@@ -16,12 +16,12 @@ namespace Onset;
 /// The island at the top of the main screen: a small shape that opens into tabs and shows short alerts.
 sealed class Island : Window {
     public record Copy(string Kind, string Label, object Value);
-    static readonly Dictionary<string, (string glyph, string name)> Tabs = new() { ["now"] = ("\uEC4F", "Now playing"), ["calendar"] = ("\uE787", "Calendar"), ["shelf"] = ("\uE8B7", "Shelf"), ["clipboard"] = ("\uE8C8", "Clipboard"), ["timer"] = ("\uE916", "Timer"), ["system"] = ("\uE9D9", "System"), ["tools"] = ("\uE90F", "Tools") };
+    public static readonly Dictionary<string, (string glyph, string name)> Tabs = new() { ["now"] = ("\uEC4F", "Now playing"), ["calendar"] = ("\uE787", "Calendar"), ["shelf"] = ("\uE8B7", "Shelf"), ["clipboard"] = ("\uE8C8", "Clipboard"), ["timer"] = ("\uE916", "Timer"), ["system"] = ("\uE9D9", "System"), ["tools"] = ("\uE90F", "Tools") };
     const double OpenHeight = 268;
-    readonly App app; readonly Border shape = new() { ClipToBounds = true, SnapsToDevicePixels = true }; readonly Grid stage = new();
+    readonly App app; readonly Border shape = new() { SnapsToDevicePixels = true }; readonly Grid stage = new() { ClipToBounds = true };
     readonly DispatcherTimer beat = new() { Interval = TimeSpan.FromSeconds(1) }, close = new() { Interval = TimeSpan.FromMilliseconds(420) }, hush = new() { Interval = TimeSpan.FromSeconds(2) };
     public readonly Media Media; public readonly Countdown Clock = new(); public readonly History<Copy> Clips = new(40); public readonly List<string> Shelf = [];
-    readonly Volume volume; double lastLevel = -1; bool lastMuted, lastPlug, lowSaid, ready, listening; int slow;
+    readonly Volume volume; double lastLevel = -1; bool lastMuted, ready, listening; readonly PowerWatch power = new(Plugged); int slow;
     public bool Open { get; private set; }
     public string Tab = "now"; DateTime month = DateTime.Today; (string glyph, string text, double? level)? alert; Action? live; string note = ""; IntPtr handle;
     Options O => app.Options;
@@ -30,7 +30,7 @@ sealed class Island : Window {
         app = a; Title = "Onset"; WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Clear; Topmost = true; ShowInTaskbar = false; ShowActivated = false; ResizeMode = ResizeMode.NoResize; AllowDrop = true; UseLayoutRounding = true;
         TextOptions.SetTextFormattingMode(this, TextFormattingMode.Ideal);
         Media = new(Dispatcher, fresh => { if (fresh && O.ShowMusic && Media!.Playing && !Open) Say("\uEC4F", Media.Title); else if (!Open || Tab == "now") Draw(); });
-        volume = new(() => Dispatcher.BeginInvoke(Heard)); lastLevel = volume.Level; lastMuted = volume.Muted; lastPlug = Plugged;
+        volume = new(() => Dispatcher.BeginInvoke(Heard)); lastLevel = volume.Level; lastMuted = volume.Muted;
         shape.HorizontalAlignment = HorizontalAlignment.Center; shape.VerticalAlignment = VerticalAlignment.Top; shape.Child = stage; Content = new Grid { Children = { shape } };
         shape.MouseEnter += (_, _) => { close.Stop(); if (O.OpenOnHover) Show(true); }; shape.MouseLeave += (_, _) => close.Start(); shape.MouseLeftButtonUp += (_, _) => Show(true);
         close.Tick += (_, _) => { close.Stop(); if (!shape.IsMouseOver) Show(false); };
@@ -58,7 +58,7 @@ sealed class Island : Window {
         double w = O.ClosedWidth, h = O.ClosedHeight;
         if (Open) (w, h) = (O.OpenWidth, OpenHeight); else if (alert != null) w = Math.Max(w, O.Hud == "number" ? 240 : 340); else if (Music || Clock.State != Countdown.Phase.Idle) w += 90;
         double r = Open ? O.Corner : Math.Min(O.Corner, h / 2); shape.CornerRadius = O.Pill ? new(Open ? r : h / 2) : new(0, 0, r, r); shape.Margin = new(0, O.Pill ? 8 : 0, 0, 0);
-        shape.Background = Skin(O); shape.BorderBrush = B("#30FFFFFF"); shape.BorderThickness = O.Skin is "glass" or "frosted" ? new(1, O.Pill ? 1 : 0, 1, 1) : default; shape.Effect = Open ? Shadow : null;
+        shape.Background = Skin(O); shape.BorderBrush = B("#30FFFFFF"); shape.BorderThickness = O.Skin is "glass" or "frosted" ? new(1, O.Pill ? 1 : 0, 1, 1) : default; shape.Effect = Open && O.Skin is ("black" or "gradient") ? Shadow : null;
         if (double.IsNaN(shape.Width) || !move) { shape.BeginAnimation(WidthProperty, null); shape.BeginAnimation(HeightProperty, null); shape.Width = w; shape.Height = h; } else { To(shape, WidthProperty, w); To(shape, HeightProperty, h); }
         Draw();
     }
@@ -76,13 +76,14 @@ sealed class Island : Window {
         if (++slow % 3 == 0) {
             if (volume.Follow()) { lastLevel = volume.Level; lastMuted = volume.Muted; }
             Visibility = Native.FullScreen ? Visibility.Hidden : Visibility.Visible;
-            var plug = Plugged; var b = Battery;
-            if (b is { } v && plug != lastPlug) Say(plug ? "\uEA93" : "\uE83F", plug ? "Charging" : "On battery", v);
-            if (b is { } low && !plug && low <= .2) { if (!lowSaid) { lowSaid = true; Say("\uE83F", "Low battery", low, 5); } } else lowSaid = false;
-            lastPlug = plug;
+            Power(Plugged, Battery);
         }
         if (Open || Clock.State != Countdown.Phase.Idle) live?.Invoke();
     }
+    public void Power(bool plug, double? level) {
+        switch (power.Next(plug, level)) { case PowerWatch.News.Charging: Say("\uEA93", "Charging", level); break; case PowerWatch.News.Unplugged: Say("\uE83F", "On battery", level); break; case PowerWatch.News.Low: Say("\uE83F", "Low battery", level, 5); break; }
+    }
+    public string? Saying => alert?.text;
     void Heard() {
         double v = volume.Level; var m = volume.Muted; if (Math.Abs(v - lastLevel) < .002 && m == lastMuted) return;
         lastLevel = v; lastMuted = m; if (Open) { if (Tab == "tools") Draw(); } else Say(m ? "\uE74F" : "\uE767", "Volume", m ? 0 : v);
@@ -129,21 +130,21 @@ sealed class Island : Window {
         void Right(UIElement e) { ((FrameworkElement)e).HorizontalAlignment = HorizontalAlignment.Right; g.Children.Add(e); }
         if (alert is { } a) {
             var words = T(a.text, 12.5, null, true); words.MaxWidth = 250; Left(Row(9, I(a.glyph, 14, Tint), words));
-            if (a.level is { } v) Right(O.Hud switch { "icon" => T(new string('●', (int)Math.Round(v * 5)) + new string('○', 5 - (int)Math.Round(v * 5)), 10, Tint), "number" => T($"{v:0%}", 13, null, true), _ => Sized(Bar(v, O.Hud == "slim" ? 3 : 7, Tint), 130) });
+            if (a.level is { } v) Right(O.Hud switch { "icon" => Dots(v, Tint), "number" => T($"{v:0%}", 13, null, true), _ => Sized(Bar(v, O.Hud == "slim" ? 3 : 7, Tint), 130) });
             return g;
         }
         if (Music) Left(Picture(Media.Art, O.ClosedHeight - 10, 6, "\uEC4F"));
         if (Clock.State != Countdown.Phase.Idle) { var t = T(Text.Clock(Clock.Left(DateTime.Now)), 12.5, Tint, true); live = () => t.Text = Text.Clock(Clock.Left(DateTime.Now)); Right(t); }
-        else if (Music) Right(I("\uE767", 13, Tint));
+        else if (Music) Right(Wave(Tint));
         return g;
     }
     static FrameworkElement Sized(FrameworkElement e, double w) { e.Width = w; return e; }
     UIElement Opened() {
         var top = new DockPanel { Margin = new(16, 10, 16, 0), LastChildFill = false };
-        var strip = Row(2); foreach (var t in O.Shown) { var on = t == Tab; strip.Children.Add(Btn(I(Tabs[t].glyph, 15, on ? Tint : Soft), () => { Tab = t; note = ""; Draw(); }, Tabs[t].name, new(11, 7, 11, 7), 10, on ? Tile : null)); }
+        var strip = Row(2); foreach (var t in O.Shown) { var on = t == Tab; strip.Put(Btn(I(Tabs[t].glyph, 15, on ? Tint : Soft), () => { Tab = t; note = ""; Draw(); }, Tabs[t].name, new(11, 7, 11, 7), 10, on ? Tile : null)); }
         DockPanel.SetDock(strip, Dock.Left); top.Children.Add(strip);
-        var side = Row(4); if (Battery is { } b) side.Children.Add(T($"{b:0%}", 12, Soft)); var clock = T(DateTime.Now.ToShortTimeString(), 12, Soft); clock.Margin = new(6, 0, 4, 0); side.Children.Add(clock);
-        side.Children.Add(Btn(I("\uE713", 14, Soft), app.OpenSettings, "Settings")); DockPanel.SetDock(side, Dock.Right); top.Children.Add(side);
+        var side = Row(4); if (Battery is { } b) side.Put(T($"{b:0%}", 12, Soft)); var clock = T(DateTime.Now.ToShortTimeString(), 12, Soft); clock.Margin = new(6, 0, 4, 0); side.Put(clock);
+        side.Put(Btn(I("\uE713", 14, Soft), app.OpenSettings, "Settings")); DockPanel.SetDock(side, Dock.Right); top.Children.Add(side);
         var body = Tab switch { "calendar" => Calendar(), "shelf" => ShelfTab(), "clipboard" => ClipTab(), "timer" => TimerTab(), "system" => SystemTab(), "tools" => ToolsTab(), _ => Now() };
         ((FrameworkElement)body).Margin = new(20, 8, 20, 16);
         var then = live; live = () => { clock.Text = DateTime.Now.ToShortTimeString(); then?.Invoke(); };
@@ -175,7 +176,7 @@ sealed class Island : Window {
         if (Shelf.Count == 0) return Empty("\uE8B7", "Drop files here", "Keep them while you switch windows, or convert them.");
         var w = new WrapPanel();
         foreach (var f in Shelf.ToArray()) {
-            var name = T(Path.GetFileName(f.TrimEnd('\\')), 11); name.MaxWidth = 92; name.HorizontalAlignment = HorizontalAlignment.Center; var pic = new Image { Source = Native.Icon(f, 64), Width = 48, Height = 48 };
+            var name = T(Path.GetFileName(f.TrimEnd('\\')), 11); name.MaxWidth = 92; name.HorizontalAlignment = HorizontalAlignment.Center; var got = Native.Icon(f, 96, true); UIElement pic = got == null ? new Grid { Width = 48, Height = 48, Children = { I("\uE8A5", 30, Soft) } } : new Image { Source = got, Width = 48, Height = 48 };
             var b = Btn(Col(4, pic, name), () => Try(() => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(f) { UseShellExecute = true })), "Open " + Path.GetFileName(f), new(6)); b.Width = 106;
             Point? from = null; b.PreviewMouseLeftButtonDown += (_, e) => from = e.GetPosition(this); b.PreviewMouseLeftButtonUp += (_, _) => from = null;
             b.PreviewMouseMove += (_, e) => { if (from is { } p && e.LeftButton == MouseButtonState.Pressed && (e.GetPosition(this) - p).Length > 6) { from = null; b.ReleaseMouseCapture(); if (File.Exists(f) || Directory.Exists(f)) DragDrop.DoDragDrop(b, new DataObject(DataFormats.FileDrop, new[] { f }), DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link); Shelf.RemoveAll(x => !File.Exists(x) && !Directory.Exists(x)); Draw(); } };
@@ -194,7 +195,7 @@ sealed class Island : Window {
     void Try(Action a) { try { a(); } catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException or InvalidOperationException) { note = "Windows couldn't open it."; Draw(); } }
     static ScrollViewer Scroll(UIElement e) => new() { Content = e, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false };
     static UIElement Filled(UIElement main, UIElement bottom) { var d = new DockPanel(); DockPanel.SetDock(bottom, Dock.Bottom); d.Children.Add(bottom); d.Children.Add(main); return d; }
-    static UIElement Foot(string text, params (string, Action)[] acts) { var d = new DockPanel { Margin = new(0, 6, 0, 0) }; var r = Row(6); foreach (var (n, a) in acts) r.Children.Add(Btn(T(n, 12), a, n, new(12, 6, 12, 6), 9, Tile)); DockPanel.SetDock(r, Dock.Right); d.Children.Add(r); d.Children.Add(T(text, 12, Soft)); return d; }
+    static UIElement Foot(string text, params (string, Action)[] acts) { var d = new DockPanel { Margin = new(0, 6, 0, 0) }; var r = Row(6); foreach (var (n, a) in acts) r.Put(Btn(T(n, 12), a, n, new(12, 6, 12, 6), 9, Tile)); DockPanel.SetDock(r, Dock.Right); d.Children.Add(r); d.Children.Add(T(text, 12, Soft)); return d; }
     UIElement ClipTab() {
         if (!O.ClipHistory) return Empty("\uE8C8", "Clipboard history is off", "Turn it on in Settings.");
         if (Clips.Items.Count == 0) return Empty("\uE8C8", "Nothing copied yet", "What you copy appears here until you quit Onset.");
@@ -203,14 +204,14 @@ sealed class Island : Window {
             var c = i.Value; var d = new DockPanel(); var pin = Btn(I("\uE718", 12, i.Pinned ? Tint : Soft), () => { i.Pinned = !i.Pinned; Draw(); }, i.Pinned ? "Unpin" : "Pin"); DockPanel.SetDock(pin, Dock.Right); d.Children.Add(pin);
             UIElement lead = c.Value is BitmapSource s ? Picture(s, 26, 6, "") : I(c.Kind == "files" ? "\uE8B7" : "\uE8D2", 14, Soft); var words = T(c.Label, 13);
             var row = new DockPanel(); ((FrameworkElement)lead).Margin = new(0, 0, 10, 0); DockPanel.SetDock(lead, Dock.Left); row.Children.Add(lead); row.Children.Add(words);
-            var b = Btn(row, () => Use(c), "Copy again", new(10, 6, 10, 6), 9, Tile); b.HorizontalContentAlignment = HorizontalAlignment.Left; d.Children.Add(b); l.Children.Add(d);
+            var b = Btn(row, () => Use(c), "Copy again", new(10, 6, 10, 6), 9, Tile); b.HorizontalContentAlignment = HorizontalAlignment.Left; d.Children.Add(b); l.Put(d);
         }
         return Filled(Scroll(l), Foot(note != "" ? note : "Select an item to copy it again.", ("Clear", () => { Clips.Clear(); note = ""; Draw(); })));
     }
     UIElement TimerTab() {
         var now = DateTime.Now;
         if (Clock.State == Countdown.Phase.Idle) {
-            var r = Row(8); foreach (var m in new[] { 1, 5, 10, 15, 30, 60 }) r.Children.Add(Btn(Col(0, Mid(T(m.ToString(), 22, null, true)), Mid(T("min", 11, Soft))), () => { Clock.Start(TimeSpan.FromMinutes(m), DateTime.Now); Draw(); }, $"Start {m} minutes", new(17, 10, 17, 10), 14, Tile));
+            var r = Row(8); foreach (var m in new[] { 1, 5, 10, 15, 30, 60 }) r.Put(Btn(Col(0, Mid(T(m.ToString(), 22, null, true)), Mid(T("min", 11, Soft))), () => { Clock.Start(TimeSpan.FromMinutes(m), DateTime.Now); Draw(); }, $"Start {m} minutes", new(17, 10, 17, 10), 14, Tile));
             r.HorizontalAlignment = HorizontalAlignment.Center;
             var f = Btn(T($"Start focus rounds: {O.FocusMinutes} min focus, {O.BreakMinutes} min break", 13, null, true), () => { Clock.StartFocus(TimeSpan.FromMinutes(O.FocusMinutes), TimeSpan.FromMinutes(O.BreakMinutes), DateTime.Now); Draw(); }, "Start focus rounds", new(18, 11, 18, 11), 14, Tile); f.HorizontalAlignment = HorizontalAlignment.Center;
             var c = Col(14, r, f); c.VerticalAlignment = VerticalAlignment.Center; return c;

@@ -15,6 +15,9 @@ static class Native {
     [DllImport("user32.dll")] public static extern bool LockWorkStation();
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessageTimeout(IntPtr h, uint m, IntPtr w, string l, uint flags, uint ms, out IntPtr r);
+    [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] public static extern void mouse_event(uint f, int x, int y, uint d, nint e);
+    [DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, nint e);
     [DllImport("shell32.dll")] public static extern int SHQueryUserNotificationState(out int state);
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern int SHEmptyRecycleBin(IntPtr h, string? root, uint flags);
     [DllImport("kernel32.dll")] static extern uint SetThreadExecutionState(uint f);
@@ -65,11 +68,11 @@ static class Native {
         return GlobalMemoryStatusEx(ref m) ? (m.Total - m.Free, m.Total) : (0, 1);
     }
     /// The icon Windows shows for a file or a Start menu app.
-    public static BitmapSource? Icon(string path, int size) {
+    public static BitmapSource? Icon(string path, int size, bool preview = false) {
         IntPtr b = 0; IShellItemImageFactory? f = null;
         try {
             SHCreateItemFromParsingName(path, 0, typeof(IShellItemImageFactory).GUID, out f);
-            if (f.GetImage(new Size { W = size, H = size }, 4, out b) != 0 || b == 0) return null;
+            if (f.GetImage(new Size { W = size, H = size }, preview ? 0 : 4, out b) != 0 || b == 0) return null;
             var s = Imaging.CreateBitmapSourceFromHBitmap(b, 0, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions()); s.Freeze(); return s;
         } catch (Exception e) when (e is COMException or IOException or ArgumentException or UnauthorizedAccessException) { return null; }
         finally { if (b != 0) DeleteObject(b); if (f != null) Marshal.ReleaseComObject(f); }
