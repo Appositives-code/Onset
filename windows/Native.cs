@@ -43,7 +43,7 @@ static class Native {
         get {
             if (SHQueryUserNotificationState(out var s) == 0 && s is 3 or 4) return true;
             var h = GetForegroundWindow(); if (h == 0 || h == GetShellWindow() || !GetWindowRect(h, out var w)) return false;
-            var name = new System.Text.StringBuilder(64); GetClassName(h, name, 64); if (name.ToString() is "Progman" or "WorkerW" or "Shell_TrayWnd") return false;
+            var name = new System.Text.StringBuilder(64); GetClassName(h, name, 64); if (name.ToString() is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Windows.UI.Core.CoreWindow") return false; // the desktop, Start and Search
             var m = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() }; if (!GetMonitorInfo(MonitorFromWindow(h, 2), ref m) || (m.Flags & 1) == 0) return false;
             return w.L <= m.All.L && w.T <= m.All.T && w.R >= m.All.R && w.B >= m.All.B && (GetWindowLong(h, -16) & 0x00C00000) != 0x00C00000; // covers the main screen and has no title bar
         }
@@ -56,6 +56,7 @@ static class Native {
     [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr h, uint f);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool GetMonitorInfo(IntPtr m, ref MonitorInfo i);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n);
     [DllImport("user32.dll")] public static extern bool GetCursorPos(out long p);
     [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(long p);
 
