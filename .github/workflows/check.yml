@@ -53,3 +53,29 @@ jobs:
             build/*.log
             *.log
           retention-days: 5
+  bench:
+    # Compares Onset with other free apps on one Mac. A slow rival is not a failed check, so nothing here decides whether a build is good.
+    needs: build
+    if: always()
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: dmg-macos-26
+          path: dmg
+      - name: Measure
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          hdiutil attach -nobrowse -readonly -mountpoint /tmp/onset dmg/Onset.dmg
+          bash bench.sh /tmp/onset/Onset.app
+          python3 -c 'print("::notice title=Benchmark::"+open("bench.txt").read().replace("%","%25").replace("\n","%0A"))'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bench
+          path: |
+            bench.txt
+            bench-*.png
+          retention-days: 14
