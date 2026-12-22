@@ -32,6 +32,16 @@ Onset turns the top of your Mac's screen into a place for music, messages, files
 - Size, corners, outline, motion, volume style, waveform and tab order
 - Dock size, position and hiding, and menu bar spacing
 
+**Optional tools**, each off until you turn it on
+- Windows: layouts, edge snapping, drag from anywhere, a window switcher and Dock previews
+- Input: smooth or reversed scrolling, mouse buttons, a Super key, snippets, and filters for worn keys and buttons
+- Clipboard: a searchable window with pins, plain paste, clean links, cut and paste in Finder
+- Sound: volume, boost and output for each app, output switching, device priority, microphone mute
+- Displays and energy: brightness for external monitors, extra XDR brightness, keep awake rules
+- Capture: screenshots, scrolling pages, markup, backgrounds, recording to video or GIF, text and QR codes, colors
+- Everyday: a command bar, radial menu, scratchpad, cleaning mode, camera check, app updates, Homebrew, ports and processes
+- Notch and menu bar: live readings, alerts, lyrics, downloads, AI agent usage and a small companion
+
 **In the window**
 - CPU, GPU, memory, storage, network and power use, with the busiest apps
 - Every temperature sensor the Mac reports, to a tenth of a degree
@@ -56,9 +66,12 @@ Each one is optional and only affects the feature beside it.
 
 | Permission | Used for |
 | --- | --- |
-| Accessibility | Notifications, unread counts, the volume and brightness keys, and the layer behind the Dock |
+| Accessibility | Notifications, unread counts, the volume and brightness keys, the layer behind the Dock, and the window, mouse and keyboard tools |
+| Screen Recording | Screenshots, recording, window previews, text from the screen and watching an area |
+| Camera and microphone | The camera check, and recording your voice if you turn that on |
 | Calendar | Upcoming events |
-| System audio | The live waveform, if you choose it. The sound is measured and never kept |
+| Automation | New files in Finder and emptying the Trash |
+| System audio | The live waveform, the volume mixer, and the Mac's sound in screen recordings |
 | Full Disk Access | Focus changes, the Trash, and removing protected leftovers |
 | Administrator password | Installing the performance helper, and removing system-wide files |
 
@@ -66,7 +79,16 @@ macOS asks for Accessibility access again after each update, because builds are 
 
 ## Privacy
 
-Onset has no analytics and no account. Notifications and clipboard history stay in memory and are never saved. The only network request is the update check, which asks GitHub for the latest release once a day. You can turn it off in Settings.
+Onset has no analytics and no account. Notifications stay in memory. Clipboard history does too, unless you choose to keep it between launches, which stores it encrypted.
+
+By default the only network request is the update check, which asks GitHub for the latest release once a day. You can turn it off in Settings. These connect only when you use them:
+
+| Tool | Contacts | Sends |
+| --- | --- | --- |
+| Lyrics | lrclib.net | The song's title, artist, album and length |
+| App updates | Each app's own update address and the App Store | The app's identifier, for App Store apps |
+| Homebrew | Homebrew's servers | The packages you search or install |
+| Speed test | Apple | Test data |
 
 ## Build it yourself
 
@@ -74,7 +96,7 @@ You need Apple's command line tools (`xcode-select --install`). There are no oth
 
 ```bash
 bash build.sh                  # builds build/Onset.app for Intel and Apple silicon
-bash check.sh build/Onset.app   # runs the checks
+bash check.sh build/Onset.app   # runs the checks (ROUNDS=5 repeats them)
 bash make-dmg.sh               # packs Onset.dmg into the folder above
 ```
 

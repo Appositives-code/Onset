@@ -168,7 +168,7 @@ extension SelfTest {
         w.openWidth = 9999; w.openHeight = -4; check("sizes stay in range", w.safeWidth == 980 && w.safeHeight == 152)
         check("white text stays readable on pale colors", Skin(.solid, .white).scrim > 0.6 && Skin(.solid).scrim == 0 && Skin(.gradient, .black, .white).scrim > 0.6)
         w.hiddenTabs = NotchModel.Tab.allCases.map(\.rawValue); check("one tab always remains", NotchModel.Tab.shown(w) == [.now])
-        w.hiddenTabs = ["now"]; check("tabs follow the chosen order", NotchModel.Tab.shown(w).first == .convert && !NotchModel.Tab.shown(w).contains(.now) && NotchModel.Tab.shown(w).count == NotchModel.Tab.allCases.count - 1)
+        w.hiddenTabs = ["now"]; check("tabs follow the chosen order", NotchModel.Tab.shown(w).first == .convert && !NotchModel.Tab.shown(w).contains(.now) && NotchModel.Tab.shown(w).count == NotchModel.Tab.allCases.filter { $0.feat == nil }.count - 1)
         let pill = NotchShape(flare: 6, round: 11, pill: true).path(in: CGRect(x: 0, y: 0, width: 200, height: 30)).boundingRect
         check("a pill floats below the edge", pill.minY == 3 && pill.maxY <= 30)
         let f = NSRect(x: 0, y: 0, width: 1440, height: 900)
@@ -405,5 +405,21 @@ enum LiveCheck {
         ck("test files tidied up", bin.allSatisfy { !fm.fileExists(atPath: $0.path) })
         if !hadApps { rmdir(home.appendingPathComponent("Applications").path) }
         Media.shared.stop(); Power.shared.shutdown(); exit(SelfTest.failed == 0 ? 0 : 1)
+    }
+}
+
+/// `Onset --tools-check` switches every optional tool on and off and opens its windows. It puts this Mac's settings back when it ends.
+enum ToolsCheck {
+    static func run() -> Bool {
+        let t = Tools.shared, before = t.on, pump = Snapshots.pump; var bad = 0; NSApp.setActivationPolicy(.accessory); KeyTap.quiet = true
+        func check(_ n: String, _ ok: Bool) { print(ok ? "PASS" : "FAIL", n); fflush(stdout); if !ok { bad += 1 } }
+        Stats.shared.start(); Battery.shared.start(); NotchManager.shared.start(); t.begin(); pump(1)
+        for f in Feat.allCases { print("INFO", f.rawValue); fflush(stdout); t.set(f, false); pump(0.05); t.set(f, true); pump(0.25); let on = t.has(f); t.set(f, false); pump(0.1); check("\(f.rawValue) turns on and off", on && !t.has(f)) }
+        for f in Feat.allCases { t.set(f, true) }; pump(3); check("every tool runs together", t.on.count == Feat.allCases.count)
+        func window(_ n: String, _ open: () -> Void, _ close: () -> Void) { let c = NSApp.windows.filter(\.isVisible).count; open(); pump(0.6); let o = NSApp.windows.filter(\.isVisible).count; close(); pump(0.4); check("\(n) opens and closes", o > c && NSApp.windows.filter(\.isVisible).count <= c) }
+        window("command bar", { CommandBar.shared.toggle() }, { CommandBar.shared.toggle() }); window("radial menu", { RadialMenu.shared.toggle() }, { RadialMenu.shared.toggle() }); window("scratchpad", { Scratchpad.shared.toggle() }, { Scratchpad.shared.toggle() }); window("clipboard window", { ClipWindow.shared.toggle() }, { ClipWindow.shared.toggle() })
+        CommandBar.shared.show(); for (q, a) in [("2+3*4", "14"), ("10 km in mi", "6.2"), ("safari", "Safari"), ("dark", "Switch light and dark")] { CommandBar.shared.query = q; pump(0.8); check("command bar answers \(q)", CommandBar.shared.list.first?.title.hasPrefix(a) == true || CommandBar.shared.list.contains { $0.title == a }) }; CommandBar.shared.hide()
+        let snap = t.file(); check("settings survive a round trip", t.load(snap) && t.file() == snap)
+        for f in Feat.allCases { t.set(f, before.contains(f)) }; t.end(); pump(0.5); check("everything shuts down", !Input.shared.running); print(bad == 0 ? "ALL PASS" : "\(bad) FAILED"); return bad == 0
     }
 }

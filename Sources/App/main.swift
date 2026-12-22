@@ -52,6 +52,7 @@ let app = NSApplication.shared
 if args.count > 2, args[1] == "--snapshots" { Snapshots.run(to: URL(fileURLWithPath: args[2])); exit(0) }
 if args.count > 1, args[1] == "--live-check" { LiveCheck.run() }
 if args.count > 1, args[1] == "--idle-check" { LiveCheck.idle() }
+if args.count > 1, args[1] == "--tools-check" { exit(ToolsCheck.run() ? 0 : 1) }
 let delegate = AppDelegate()
 app.delegate = delegate
 app.run()
