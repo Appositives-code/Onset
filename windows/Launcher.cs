@@ -33,18 +33,20 @@ sealed class Launcher : Window {
     public int Shown => shown.Count;
 
     public Launcher(App a) {
-        app = a; Title = "Onset apps"; WindowStyle = WindowStyle.None; AllowsTransparency = true; ResizeMode = ResizeMode.NoResize; Topmost = true; ShowInTaskbar = false; Background = new LinearGradientBrush(C("#E60A101C"), C("#F2050709"), 90);
+        app = a; Title = "Onset apps"; WindowStyle = WindowStyle.None; AllowsTransparency = true; ResizeMode = ResizeMode.NoResize; Topmost = true; ShowInTaskbar = false; Background = Horizon();
         Left = Top = 0; Width = SystemParameters.PrimaryScreenWidth; Height = SystemParameters.PrimaryScreenHeight;
-        find.FontSize = 18; find.FontFamily = Look.Font; find.Foreground = Ink; find.CaretBrush = Ink; find.Background = Clear; find.BorderThickness = default; find.VerticalContentAlignment = VerticalAlignment.Center; System.Windows.Automation.AutomationProperties.SetName(find, "Search apps");
-        var hint = T("Search apps", 18, Soft); hint.IsHitTestVisible = false; hint.Margin = new(2, 0, 0, 0);
+        find.FontSize = 16; find.FontFamily = Look.Font; find.Foreground = Ink; find.CaretBrush = Ink; find.Background = Clear; find.BorderThickness = default; find.VerticalContentAlignment = VerticalAlignment.Center; System.Windows.Automation.AutomationProperties.SetName(find, "Search apps");
+        var hint = T("Search apps", 16, Soft); hint.IsHitTestVisible = false; hint.Margin = new(2, 0, 0, 0);
         find.TextChanged += (_, _) => { hint.Visibility = find.Text == "" ? Visibility.Visible : Visibility.Hidden; pick = 0; Fill(); };
         var box = new DockPanel(); var g = I("\uE721", 16, Soft); g.Margin = new(0, 0, 10, 0); DockPanel.SetDock(g, Dock.Left); box.Children.Add(g); box.Children.Add(new Grid { Children = { hint, find } });
-        var bar = new Border { Child = box, Background = Tile, CornerRadius = new(16), Padding = new(16, 10, 16, 10), Width = 420, Margin = new(0, 64, 0, 28) }; none.HorizontalAlignment = HorizontalAlignment.Center; none.Margin = new(0, 40, 0, 0);
+        var bar = new Border { Child = box, Background = Tile, CornerRadius = new(22), Padding = new(20, 11, 20, 11), Width = 400, Margin = new(0, 64, 0, 28) }; none.HorizontalAlignment = HorizontalAlignment.Center; none.Margin = new(0, 40, 0, 0);
         scroll = new() { Content = new Grid { Children = { grid, none } }, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, Focusable = false, Margin = new(0, 0, 0, 40) };
         var d = new DockPanel(); DockPanel.SetDock(bar, Dock.Top); d.Children.Add(bar); d.Children.Add(scroll); Content = d;
         MouseLeftButtonUp += (_, _) => Leave(); Deactivated += (_, _) => Leave(); PreviewKeyDown += Keys; Closing += (_, _) => closing = true;
         Loaded += async (_, _) => { Activate(); Native.SetForegroundWindow(new System.Windows.Interop.WindowInteropHelper(this).Handle); find.Focus(); Fill(); var n = all; await Load(); if (!closing && !n.Select(e => e.Id).SequenceEqual(all.Select(e => e.Id))) Fill(); };
     }
+    /// A dark sky with light coming over the horizon at the bottom.
+    static Brush Horizon() { var b = new RadialGradientBrush(new GradientStopCollection { new(C("#F0204F9C"), 0), new(C("#EE0D1E40"), .45), new(C("#EC05080F"), 1) }) { Center = new(.5, 1.12), GradientOrigin = new(.5, 1.12), RadiusX = .95, RadiusY = .8 }; b.Freeze(); return b; }
     void Leave() { if (!closing) Close(); }
     public void Fill(string? query = null) {
         if (query != null) find.Text = query;

@@ -34,9 +34,9 @@ enum Saved {
 /// What a surface is made of.
 struct Skin: Codable, Equatable {
     enum Finish: String, Codable, CaseIterable, Identifiable {
-        case system, solid, gradient, clear, frosted
+        case system, solid, gradient, moonlight, clear, frosted
         var id: String { rawValue }
-        var title: String { ["system": "Standard", "solid": "Solid", "gradient": "Gradient", "clear": "Clear glass", "frosted": "Frosted glass"][rawValue]! }
+        var title: String { ["system": "Standard", "solid": "Solid", "gradient": "Gradient", "moonlight": "Moonlight", "clear": "Clear glass", "frosted": "Frosted glass"][rawValue]! }
         var glass: Bool { self == .clear || self == .frosted }
     }
     var finish: Finish
@@ -56,13 +56,14 @@ struct Skin: Codable, Equatable {
         switch finish {
         case .system: return 0
         case .solid: return max(0, min(0.65, (top.luminance - 0.3) * 1.1))
-        case .gradient: return max(0, min(0.65, (max(top.luminance, bottom.luminance) - 0.3) * 1.1))
+        case .gradient, .moonlight: return max(0, min(0.65, (max(top.luminance, bottom.luminance) - 0.3) * 1.1))
         case .clear: return 0.28
         case .frosted: return 0.12
         }
     }
+    static let moonlight = Skin(.moonlight, RGB(hex: 0x141a2b), RGB(hex: 0x04060c))
     static let presets: [(String, Skin)] = [
-        ("Black", Skin(.solid)), ("Horizon", Skin(.gradient, RGB(hex: 0x05070b), RGB(hex: 0x16407f))), ("Midnight", Skin(.gradient, RGB(hex: 0x0a0a12), RGB(hex: 0x2b1d5c))),
+        ("Black", Skin(.solid)), ("Horizon", Skin(.gradient, RGB(hex: 0x05070b), RGB(hex: 0x16407f))), ("Moonlight", moonlight), ("Midnight", Skin(.gradient, RGB(hex: 0x0a0a12), RGB(hex: 0x2b1d5c))),
         ("Ember", Skin(.gradient, RGB(hex: 0x0c0706), RGB(hex: 0x6a2413))), ("Forest", Skin(.gradient, RGB(hex: 0x050a08), RGB(hex: 0x0f4a38))), ("Graphite", Skin(.gradient, RGB(hex: 0x0b0c0e), RGB(hex: 0x3a3f47))),
         ("Clear", Skin(.clear, tint: 0.1)), ("Frost", Skin(.frosted, tint: 0.3))]
 }
@@ -87,6 +88,38 @@ struct Glass: NSViewRepresentable {
     }
 }
 
+/// Moonlight: a soft glow from above, a faint halo and a few still stars.
+struct Moonlight: View {
+    /// Places across the width and height, and how bright each star is.
+    static let stars: [(Double, Double, Double)] = [(0.06, 0.62, 0.5), (0.13, 0.86, 0.3), (0.24, 0.74, 0.65), (0.35, 0.9, 0.35), (0.47, 0.58, 0.3), (0.55, 0.88, 0.6), (0.66, 0.7, 0.35), (0.93, 0.8, 0.55), (0.97, 0.52, 0.3)]
+    var body: some View {
+        Canvas { c, s in
+            let silver = Color(red: 0.80, green: 0.87, blue: 1), m = CGPoint(x: s.width * 0.8, y: -s.height * 0.12), r = max(s.width * 0.5, 60), all = Path(CGRect(origin: .zero, size: s))
+            c.fill(all, with: .radialGradient(Gradient(stops: [.init(color: silver.opacity(0.42), location: 0), .init(color: silver.opacity(0.15), location: 0.3), .init(color: silver.opacity(0), location: 1)]), center: m, startRadius: 0, endRadius: r))
+            guard s.height > 90 else { return }
+            for (x, y, a) in Self.stars { c.fill(Path(ellipseIn: CGRect(x: s.width * x, y: s.height * y, width: 1.6, height: 1.6)), with: .color(silver.opacity(a))) }
+        }.allowsHitTesting(false).accessibilityHidden(true)
+    }
+}
+/// The light that clear glass catches on its surface.
+struct Sheen: View {
+    var body: some View {
+        ZStack {
+            LinearGradient(stops: [.init(color: .white.opacity(0.20), location: 0), .init(color: .white.opacity(0.03), location: 0.38), .init(color: .white.opacity(0), location: 0.7), .init(color: .white.opacity(0.09), location: 1)], startPoint: .topLeading, endPoint: .bottomTrailing)
+        }.allowsHitTesting(false).accessibilityHidden(true)
+    }
+}
+extension Skin {
+    /// The bright edge that glass and moonlight have by themselves.
+    var rim: LinearGradient? {
+        switch finish {
+        case .clear: return LinearGradient(stops: [.init(color: .white.opacity(0.65), location: 0), .init(color: .white.opacity(0.12), location: 0.45), .init(color: .white.opacity(0.45), location: 1)], startPoint: .topLeading, endPoint: .bottomTrailing)
+        case .moonlight: let c = Color(red: 0.80, green: 0.87, blue: 1); return LinearGradient(stops: [.init(color: c.opacity(0.10), location: 0), .init(color: c.opacity(0.22), location: 0.5), .init(color: c.opacity(0.7), location: 1)], startPoint: .leading, endPoint: .trailing)
+        default: return nil
+        }
+    }
+}
+
 /// Paints a skin. The caller clips it to the shape it needs.
 struct SkinFill: View {
     let skin: Skin; var corner: CGFloat = 0
@@ -96,9 +129,11 @@ struct SkinFill: View {
             case .system: Color(nsColor: .windowBackgroundColor)
             case .solid: skin.top.color
             case .gradient: skin.gradient
+            case .moonlight: skin.gradient; Moonlight()
             case .clear, .frosted: Glass(clear: skin.finish == .clear, corner: corner); skin.gradient.opacity(skin.tint)
             }
             Color.black.opacity(skin.scrim)
+            if skin.finish == .clear { Sheen() }
         }
     }
 }

@@ -22,7 +22,7 @@ static class Controls {
       <Track.IncreaseRepeatButton><RepeatButton Command="Slider.IncreaseLarge" Template="{StaticResource Nothing}" Focusable="False"/></Track.IncreaseRepeatButton>
       <Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType="Thumb"><Ellipse Width="16" Height="16" Fill="White"/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
     </Track></Grid></ControlTemplate></Setter.Value></Setter></Style>
-  <Style TargetType="ContextMenu"><Setter Property="Foreground" Value="#F2F5FA"/><Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI"/><Setter Property="FontSize" Value="13"/><Setter Property="Template"><Setter.Value>
+  <Style TargetType="ContextMenu"><Setter Property="Foreground" Value="#F2F5FA"/><Setter Property="FontFamily" Value="/Onset;component/fonts/#Onset Inter, Segoe UI"/><Setter Property="FontSize" Value="13"/><Setter Property="Template"><Setter.Value>
     <ControlTemplate TargetType="ContextMenu"><Border Background="#1A202B" BorderBrush="#30FFFFFF" BorderThickness="1" CornerRadius="8" Padding="4"><StackPanel IsItemsHost="True"/></Border></ControlTemplate></Setter.Value></Setter></Style>
   <Style TargetType="MenuItem"><Setter Property="Foreground" Value="#F2F5FA"/><Setter Property="Template"><Setter.Value>
     <ControlTemplate TargetType="MenuItem"><Border x:Name="Back" Background="Transparent" CornerRadius="5" Padding="12,7,24,7"><ContentPresenter ContentSource="Header"/></Border>

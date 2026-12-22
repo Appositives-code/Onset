@@ -6,6 +6,7 @@
 - Added a file converter with drag rings for formats, tools and file actions.
 - Added an app launcher with search, pages, folders and layout backups.
 - Added appearance settings for the notch, menu bar, Dock, window and Lock Screen.
+- Added Moonlight and Clear glass looks with their own light and edges.
 - Added a calendar tab, meeting links, shuffle, repeat and a sound output picker.
 - Added volume styles, waveform styles, and music beside a timer or conversion.
 - Added a Features page with more than 60 optional tools. Each is off until you turn it on.

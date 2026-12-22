@@ -17,6 +17,7 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
+    <Resource Include="fonts/*.ttf" />
     <Using Include="System.IO" /><Using Remove="System.Windows.Forms" /><Using Remove="System.Drawing" />
   </ItemGroup>
 </Project>

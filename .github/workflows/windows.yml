@@ -17,7 +17,7 @@ jobs:
           - { os: windows-latest, arch: x64 }
           - { os: windows-11-arm, arch: arm64 }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 40
     defaults:
       run:
         shell: bash
@@ -27,6 +27,7 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - name: Build
+        id: build
         run: |
           set -o pipefail
           dotnet publish windows -c Release -r win-${{ matrix.arch }} --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o out 2>&1 | tee build.log
@@ -40,13 +41,14 @@ jobs:
         run: |
           bad=0
           for r in 1 2 3 4 5; do
-            timeout 300 ./Onset-Windows-${{ matrix.arch }}.exe --self-test "results/$r"; code=$?
+            timeout 300 ./Onset-Windows-${{ matrix.arch }}.exe --self-test "results/$r" && code=0 || code=$?
             echo "round $r of 5: exit $code, $(grep -c ^PASS results/$r/result.txt) passed, $(grep -c ^FAIL results/$r/result.txt) failed" | tee -a check.log
-            grep -E "^FAIL|^INFO|^SKIP" -A2 results/$r/result.txt | tee -a check.log
+            grep -E "^FAIL|^INFO|^SKIP" -A2 results/$r/result.txt | tee -a check.log || true
             [ $code = 0 ] || bad=1
           done
           exit $bad
       - name: Open it like a person would
+        if: always() && steps.build.outcome == 'success'
         shell: pwsh
         run: |
           # Five ordinary launches: one copy only, still running after 25 seconds, and little use while idle.

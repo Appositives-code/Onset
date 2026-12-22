@@ -5,15 +5,15 @@ namespace Onset;
 
 /// Settings, kept in %APPDATA%\Onset\options.json.
 public class Options {
-    public string Skin { get; set; } = "black";          // black, gradient, glass, frosted
-    public string Color1 { get; set; } = "#0E1B33";
-    public string Color2 { get; set; } = "#05070B";
+    public string Skin { get; set; } = "black";          // black, gradient, moonlight, glass, frosted
+    public string Color1 { get; set; } = "#04070E";
+    public string Color2 { get; set; } = "#17428C";
     public string Accent { get; set; } = "#5AA9FF";
     public string Hud { get; set; } = "bar";             // bar, slim, icon, number
     public double ClosedWidth { get; set; } = 200;
     public double ClosedHeight { get; set; } = 32;
-    public double OpenWidth { get; set; } = 620;
-    public double Corner { get; set; } = 26;
+    public double OpenWidth { get; set; } = 720;
+    public double Corner { get; set; } = 30;
     public bool OpenOnHover { get; set; } = true;
     public bool Pill { get; set; }                        // floats below the edge instead of touching it
     public bool ShowMusic { get; set; } = true;
@@ -26,7 +26,7 @@ public class Options {
     public List<string> HiddenTabs { get; set; } = [];
 
     public static readonly string[] AllTabs = ["now", "calendar", "shelf", "clipboard", "timer", "system", "tools"];
-    static readonly string[] Skins = ["black", "gradient", "glass", "frosted"], Huds = ["bar", "slim", "icon", "number"];
+    static readonly string[] Skins = ["black", "gradient", "moonlight", "glass", "frosted"], Huds = ["bar", "slim", "icon", "number"];
 
     /// Puts every value back in range, so a damaged or older file can never break the island.
     public Options Clean() {
@@ -34,9 +34,9 @@ public class Options {
         static string Hex(string? s, string d) => s is { Length: 7 } && s[0] == '#' && s[1..].All(Uri.IsHexDigit) ? s : d;
         if (!Skins.Contains(Skin)) Skin = "black";
         if (!Huds.Contains(Hud)) Hud = "bar";
-        Color1 = Hex(Color1, "#0E1B33"); Color2 = Hex(Color2, "#05070B"); Accent = Hex(Accent, "#5AA9FF");
+        Color1 = Hex(Color1, "#04070E"); Color2 = Hex(Color2, "#17428C"); Accent = Hex(Accent, "#5AA9FF");
         ClosedWidth = In(ClosedWidth, 120, 420, 200); ClosedHeight = In(ClosedHeight, 24, 48, 32);
-        OpenWidth = In(OpenWidth, 520, 900, 620); Corner = In(Corner, 8, 40, 26);
+        OpenWidth = In(OpenWidth, 640, 960, 720); Corner = In(Corner, 8, 44, 30);
         LauncherColumns = Math.Clamp(LauncherColumns, 4, 12);
         FocusMinutes = Math.Clamp(FocusMinutes, 1, 180); BreakMinutes = Math.Clamp(BreakMinutes, 1, 60);
         Tabs = [.. (Tabs ?? []).Where(AllTabs.Contains).Distinct(), .. AllTabs.Except(Tabs ?? [])];
@@ -67,6 +67,7 @@ public class Countdown {
     public void Start(TimeSpan t, DateTime now) { Rounds = 0; Go(Phase.Timer, t, now); }
     public void StartFocus(TimeSpan f, TimeSpan b, DateTime now) { Rounds = 0; focus = f; rest = b; Go(Phase.Focus, f, now); }
     public void Toggle(DateTime now) { if (State == Phase.Idle) return; if (paused is { } p) { end = now + p; paused = null; } else paused = Left(now); }
+    public void Extend(TimeSpan t) { if (State == Phase.Idle) return; Length += t; if (paused is { } p) paused = p + t; else end += t; }
     public void Stop() { State = Phase.Idle; paused = null; Rounds = 0; }
     /// Returns the phase that just ended, or null.
     public Phase? Tick(DateTime now) {
@@ -99,6 +100,17 @@ public class History<T>(int limit) where T : class {
         while (Items.Count > limit && Items.FindLast(i => !i.Pinned) is { } last && last != Items[0]) Items.Remove(last);
     }
     public void Clear() => Items.RemoveAll(i => !i.Pinned);
+}
+
+public static class Tone {
+    /// The strongest color in a picture (BGRA bytes), made light enough to read on black. Null if the picture is close to gray.
+    public static (byte r, byte g, byte b)? From(byte[] px) {
+        double r = 0, g = 0, b = 0, w = 0;
+        for (var i = 0; i + 3 < px.Length; i += 4) { double B = px[i], G = px[i + 1], R = px[i + 2], hi = Math.Max(R, Math.Max(G, B)), lo = Math.Min(R, Math.Min(G, B)); if (hi < 40) continue; var s = (hi - lo) / hi; var k = s * s * hi; r += R * k; g += G * k; b += B * k; w += k; }
+        if (w <= 0 || w < px.Length / 4 * 3) return null;
+        r /= w; g /= w; b /= w; var up = 235 / Math.Max(r, Math.Max(g, b)); r *= up; g *= up; b *= up; var pale = Math.Max(0, (130 - (.3 * r + .59 * g + .11 * b)) / 255);
+        byte F(double v) => (byte)Math.Clamp(v + (255 - v) * pale, 0, 255); return (F(r), F(g), F(b));
+    }
 }
 
 public static class Text {
@@ -148,6 +160,7 @@ public static class LogicTests {
         c.StartFocus(TimeSpan.FromMinutes(25), TimeSpan.FromMinutes(5), t);
         ok("focus turns into a break", c.Tick(t.AddMinutes(25)) == Countdown.Phase.Focus && c.State == Countdown.Phase.Break && c.Rounds == 1);
         ok("break turns into focus", c.Tick(t.AddMinutes(30)) == Countdown.Phase.Break && c.State == Countdown.Phase.Focus);
+        c.Extend(TimeSpan.FromMinutes(1)); ok("a minute can be added", c.Left(t.AddMinutes(30)) == TimeSpan.FromMinutes(26) && Math.Abs(c.Done(t.AddMinutes(30))) < 1e-9);
         c.Stop(); ok("timer stops", c.Tick(t.AddDays(1)) == null && c.Left(t) == TimeSpan.Zero && c.Done(t) == 1);
 
         var h = new History<string>(3); foreach (var k in new[] { "a", "b", "c" }) h.Add(k, k); h.Items[2].Pinned = true; h.Add("d", "d");
@@ -157,6 +170,7 @@ public static class LogicTests {
 
         var w = new PowerWatch(true); ok("power alerts", w.Next(true, .5) == PowerWatch.News.None && w.Next(false, .5) == PowerWatch.News.Unplugged && w.Next(false, .2) == PowerWatch.News.Low && w.Next(false, .19) == PowerWatch.News.None && w.Next(true, .19) == PowerWatch.News.Charging && w.Next(false, .19) == PowerWatch.News.Low);
         ok("a PC without a battery stays quiet", new PowerWatch(true).Next(false, null) == PowerWatch.News.None);
+        ok("music color", Tone.From([0, 0, 200, 255]) is { r: >= 235 } red && red.g == red.b && Tone.From([90, 90, 90, 255, 0, 0, 0, 255]) == null && Tone.From([]) == null);
         ok("search ignores accents", Text.Score("Éditeur de texte", "edi") == 4); ok("search finds initials", Text.Score("Visual Studio Code", "vsc") == 2);
         ok("search ranks", Text.Score("Word", "word") > Text.Score("WordPad", "word") && Text.Score("Paint", "zz") == 0);
         ok("clock", Text.Clock(TimeSpan.FromSeconds(59.2)) == "1:00" && Text.Clock(TimeSpan.FromSeconds(3661)) == "1:01:01" && Text.Clock(TimeSpan.FromSeconds(-4)) == "0:00");
@@ -167,6 +181,6 @@ public static class LogicTests {
         var o = Options.Read("{\"Skin\":\"x\",\"ClosedWidth\":9999,\"Accent\":\"red\",\"Tabs\":[\"timer\",\"bad\",\"timer\"],\"HiddenTabs\":[\"now\",\"calendar\",\"shelf\",\"clipboard\",\"timer\",\"system\",\"tools\"]}");
         ok("bad settings are repaired", o.Skin == "black" && o.ClosedWidth == 420 && o.Accent == "#5AA9FF" && o.Tabs[0] == "timer" && o.Tabs.Count == 7 && o.Shown.Any());
         ok("null lists are repaired", Options.Read("{\"Tabs\":null,\"HiddenTabs\":null}").Tabs.Count == 7);
-        ok("damaged settings are replaced", Options.Read("{oops").OpenWidth == 620); o.OpenWidth = 700; ok("settings survive saving", Options.Read(o.Write()).OpenWidth == 700);
+        ok("damaged settings are replaced", Options.Read("{oops").OpenWidth == 720); o.OpenWidth = 700; ok("settings survive saving", Options.Read(o.Write()).OpenWidth == 700);
     }
 }
