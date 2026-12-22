@@ -8,8 +8,8 @@ namespace Onset;
 static class Tests {
     /// What is under the pointer, for a pointer check that failed.
     static string Where(Window w) {
-        Native.GetCursorPos(out var p); var h = Native.WindowFromPoint(p); var n = new System.Text.StringBuilder(64); Native.GetClassName(h, n, 64); var me = new System.Windows.Interop.WindowInteropHelper(w).Handle; Native.GetWindowRect(me, out var r);
-        return $"pointer {(int)p},{(int)(p >> 32)} over {n} (island {h == me}); island at {r.L},{r.T} to {r.R},{r.B}; screen {SystemParameters.PrimaryScreenWidth}x{SystemParameters.PrimaryScreenHeight}, scale {Scale(w)}, visible {w.Visibility}, mouse present {System.Windows.Forms.SystemInformation.MousePresent}";
+        Native.GetCursorPos(out var p); var h = Native.WindowFromPoint(p); var n = new System.Text.StringBuilder(64); Native.GetClassName(h, n, 64); var me = new System.Windows.Interop.WindowInteropHelper(w).Handle; Native.GetWindowRect(me, out var r); var front = new System.Text.StringBuilder(128); Native.GetWindowText(h, front, 128);
+        return $"pointer {(int)p},{(int)(p >> 32)} over {n} "{front}" (island {h == me}); island at {r.L},{r.T} to {r.R},{r.B}; screen {SystemParameters.PrimaryScreenWidth}x{SystemParameters.PrimaryScreenHeight}, scale {Scale(w)}, visible {w.Visibility}, mouse present {System.Windows.Forms.SystemInformation.MousePresent}";
     }
     static void Settle(double ms = 60) { var f = new DispatcherFrame(); var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(ms) }; t.Tick += (_, _) => { t.Stop(); f.Continue = false; }; t.Start(); Dispatcher.PushFrame(f); }
     /// A colorful backdrop, so glass can be judged.
@@ -76,6 +76,8 @@ static class Tests {
         });
         Part("real use", () => {
             var w = a.Island!; int mid = (int)(SystemParameters.PrimaryScreenWidth / 2 * Scale(w)), low = (int)(SystemParameters.PrimaryScreenHeight * .8 * Scale(w));
+            // Closes Start or Search if Windows left it open over the screen, as a person would.
+            var cover = new System.Text.StringBuilder(64); Native.GetClassName(Native.GetForegroundWindow(), cover, 64); if (cover.ToString() == "Windows.UI.Core.CoreWindow") { log.Add("INFO a Windows panel covered the screen, closing it"); Native.keybd_event(0x1B, 0, 0, 0); Native.keybd_event(0x1B, 0, 2, 0); Settle(1200); }
             Native.SetCursorPos(mid, low); Until(() => !w.Open, 2); Native.SetCursorPos(mid, 8); Native.mouse_event(1, 1, 1, 0, 0); var over = Until(() => w.Open); if (!over) log.Add("INFO " + Where(w)); Ok("pointer opens the island", over); Settle(500); Native.SetCursorPos(mid, low); Ok("moving away closes it", Until(() => !w.Open));
             w.Power(false, .8); w.Power(true, .8); Ok("charging alert shows", w.Saying == "Charging"); Settle(400); Shot(w, Path.Combine(dir, "alert-charging.png")); w.Power(false, .15); Ok("low battery alert shows", w.Saying == "Low battery"); Settle(400); Shot(w, Path.Combine(dir, "alert-low.png")); Ok("alerts go away", Until(() => w.Saying == null, 8));
             using (var v = new Volume(() => { })) if (v.Ready) {
