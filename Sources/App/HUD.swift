@@ -69,7 +69,9 @@ final class KeyTap: ObservableObject {
     private var tap: CFMachPort?, source: CFRunLoopSource?
 
     static var trusted: Bool { AXIsProcessTrusted() }
-    static func ask() { _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary) }
+    /// The checks turn permission prompts off.
+    static var quiet = false
+    static func ask() { guard !quiet else { return }; _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary) }
 
     func refresh() {
         let want = Prefs.shared.replaceHUD && Self.trusted

@@ -206,7 +206,7 @@ final class Tools: ObservableObject {
         if v { on.insert(f); for a in Act.all where a.feat == f && shortcuts[a.id] == nil { if let s = a.usual, !shortcuts.values.contains(s) { shortcuts[a.id] = s } } } else { on.remove(f) }
         d.set(on.map(\.rawValue).sorted(), forKey: "t.on"); guard live else { return }
         if v, f.needs.contains(.accessibility), !AXIsProcessTrusted() { KeyTap.ask() }
-        if v, f.needs.contains(.screen), !CGPreflightScreenCaptureAccess() { CGRequestScreenCaptureAccess() }
+        if v, !KeyTap.quiet, f.needs.contains(.screen), !CGPreflightScreenCaptureAccess() { CGRequestScreenCaptureAccess() }
         bindKeys(); changed([.input, .sound, .energy, .monitor]); start(f, v)
     }
     func begin() { live = true; bindKeys(); changed([.input, .sound, .energy, .monitor]); for f in on { start(f, true) } }

@@ -15,7 +15,7 @@ jobs:
       matrix:
         os: [macos-15-intel, macos-15, macos-26]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - name: Build
@@ -26,7 +26,15 @@ jobs:
       - name: Check
         run: |
           set -o pipefail
-          for a in build/*.app; do bash check.sh "$a" shots 2>&1 | tee check.log; done
+          for a in build/*.app; do ROUNDS=5 TOOLS=1 bash check.sh "$a" shots 2>&1 | tee check.log; done
+      - name: Pack
+        run: |
+          bash make-dmg.sh; mkdir -p dmg; mv ../Onset.dmg ../Tide.dmg dmg/; shasum -a 256 dmg/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dmg-${{ matrix.os }}
+          path: dmg
+          retention-days: 14
       - name: Report problems
         if: always()
         run: |
@@ -34,7 +42,7 @@ jobs:
           note() { python3 -c 'import sys;t=sys.stdin.read()[-3500:];print("::%s title=%s::%s"%(sys.argv[1],sys.argv[2],t.replace("%","%25").replace("\r","").replace("\n","%0A")))' "$1" "$2"; }
           [ -f build.log ] && (grep -E 'error:' build.log | sort -u | head -40 || true) | note notice "Build errors"
           [ -f build.log ] && tail -n 15 build.log | note notice "Build log end"
-          [ -f check.log ] && (grep -E 'FAIL' check.log || echo none) | note notice "Failed checks"
+          [ -f check.log ] && (grep -E 'FAIL|exit [1-9]' check.log | sort | uniq -c || echo none) | note notice "Failed checks"
           [ -f check.log ] && tail -n 45 check.log | note notice "Check log end"
       - uses: actions/upload-artifact@v4
         if: always()
