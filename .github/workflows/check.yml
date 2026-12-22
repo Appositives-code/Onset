@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15-intel, macos-14, macos-26]
+        os: [macos-15-intel, macos-15, macos-26]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
@@ -26,7 +26,7 @@ jobs:
       - name: Check
         run: |
           set -o pipefail
-          for a in build/*.app; do bash check.sh "$a" 2>&1 | tee check.log; done
+          for a in build/*.app; do bash check.sh "$a" shots 2>&1 | tee check.log; done
       - name: Report problems
         if: always()
         run: |
@@ -36,3 +36,12 @@ jobs:
           [ -f build.log ] && tail -n 15 build.log | note notice "Build log end"
           [ -f check.log ] && (grep -E 'FAIL' check.log || echo none) | note notice "Failed checks"
           [ -f check.log ] && tail -n 45 check.log | note notice "Check log end"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: result-${{ matrix.os }}
+          path: |
+            build/shots
+            build/*.log
+            *.log
+          retention-days: 5

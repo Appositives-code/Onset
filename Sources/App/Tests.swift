@@ -1,4 +1,6 @@
 import AppKit
+import AVFoundation
+import PDFKit
 import SwiftUI
 
 /// `Onset --self-test` checks sensors, cleaning and uninstalling against a throwaway home folder.
@@ -56,7 +58,7 @@ enum SelfTest {
         check("keeps other apps' files", keep.allSatisfy { has(home, $0) } && has(root, "Applications/Sample Beta.app") && has(root, "Applications/Other.app"), "lost: \(keep.filter { !has(home, $0) })")
         check("admin step refuses unsafe paths", !UninstallEngine.adminPathOK("/System/Library/x") && !UninstallEngine.adminPathOK("/Library/Caches/../../etc/x") && !UninstallEngine.adminPathOK("/Applications/") && UninstallEngine.adminPathOK("/Library/LaunchDaemons/a.plist"))
         check("reads Focus file format", FocusWatcher.activeMode(Data(#"{"data":[{"storeAssertionRecords":[{"assertionDetails":{"assertionDetailsModeIdentifier":"m1"}}]}]}"#.utf8)) == "m1" && FocusWatcher.activeMode(Data(#"{"data":[{}]}"#.utf8)) == nil)
-        extras(base)
+        extras(base); looks(); layouts(base); converting(base)
         print(failed == 0 ? "ALL PASSED" : "\(failed) FAILED")
     }
 }
@@ -125,6 +127,131 @@ extension SelfTest {
     }
 }
 
+extension SelfTest {
+    static func looks() {
+        // Saved settings survive new versions and damaged values
+        let half = Data(#"{"pill":true,"corner":"broken","unknown":1}"#.utf8), l = Saved.merge(half, NotchLook())
+        check("old settings keep what they had and gain new defaults", l.pill && l.corner == NotchLook().corner && l.hud == .sides)
+        check("damaged settings fall back to the defaults", Saved.merge(Data("nope".utf8), NotchLook()) == NotchLook())
+        var w = NotchLook(); w.skin = Skin(.gradient, RGB(hex: 0x123456), RGB(hex: 0xffffff), angle: 40); w.tabOrder = ["convert"]
+        check("a look survives saving", (try? JSONDecoder().decode(NotchLook.self, from: JSONEncoder().encode(w))) == w)
+        w.openWidth = 9999; w.openHeight = -4; check("sizes stay in range", w.safeWidth == 980 && w.safeHeight == 152)
+        check("white text stays readable on pale colours", Skin(.solid, .white).scrim > 0.6 && Skin(.solid).scrim == 0 && Skin(.gradient, .black, .white).scrim > 0.6)
+        w.hiddenTabs = NotchModel.Tab.allCases.map(\.rawValue); check("one tab always remains", NotchModel.Tab.shown(w) == [.now])
+        w.hiddenTabs = ["now"]; check("tabs follow the chosen order", NotchModel.Tab.shown(w).first == .convert && !NotchModel.Tab.shown(w).contains(.now) && NotchModel.Tab.shown(w).count == NotchModel.Tab.allCases.count - 1)
+        let pill = NotchShape(flare: 6, round: 11, pill: true).path(in: CGRect(x: 0, y: 0, width: 200, height: 30)).boundingRect
+        check("a pill floats below the edge", pill.minY == 3 && pill.maxY <= 30)
+        let f = NSRect(x: 0, y: 0, width: 1440, height: 900)
+        check("finds the menu bar", Backdrops.barFrame(f, visible: NSRect(x: 0, y: 60, width: 1440, height: 816), safeTop: 0, extra: 4) == NSRect(x: 0, y: 872, width: 1440, height: 28) && Backdrops.barFrame(f, visible: f, safeTop: 0, extra: 0) == nil)
+
+        // Calendar
+        var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "UTC")!; c.firstWeekday = 2
+        let d = c.date(from: DateComponents(year: 2027, month: 2, day: 14))!, m = Month.days(d, c)
+        check("month grid starts on the right day", m.count == 42 && c.component(.day, from: m[0]) == 1 && c.component(.month, from: m[0]) == 2 && c.component(.month, from: m[28]) == 3)
+        check("finds meeting links", Meeting.link(["Room 4", "Join https://us02web.zoom.us/j/123?pwd=x now"])?.host == "us02web.zoom.us" && Meeting.link(["https://example.com", "https://notzoom.us/j/1", nil]) == nil && Meeting.link(["http://zoom.us/j/1"]) == nil)
+
+        // Waveform
+        var b = Bands(); let low = (0..<4800).map { Float(sin(Double($0) * 2 * .pi * 60 / 48000)) }; for _ in 0..<20 { b.feed(low, low.count, stride: 1) }
+        let bass = b.levels; b = Bands(); let hi = (0..<4800).map { Float(sin(Double($0) * 2 * .pi * 9000 / 48000)) }; for _ in 0..<20 { b.feed(hi, hi.count, stride: 1) }
+        check("waveform follows bass and treble", bass[0] > 0.8 && bass[4] < 0.3 && b.levels[4] > 0.8 && b.levels[0] < 0.2, "\(bass) \(b.levels)")
+
+        // Wheel
+        let s = { (x: Double, y: Double) in Wheel.slice(CGPoint(x: x, y: y), count: 4) }
+        check("wheel reads the pointer", s(0, 100) == 0 && s(100, 0) == 1 && s(0, -100) == 2 && s(-100, 0) == 3 && s(0, 10) == nil && s(0, 400) == nil && Wheel.slice(.zero, count: 0) == nil)
+        check("wheel keys", { if case .convert? = Wheel.Mode.from(.shift), case .tools? = Wheel.Mode.from(.command), case .actions? = Wheel.Mode.from(.control), Wheel.Mode.from([]) == nil { return true }; return false }())
+    }
+    static func layouts(_ base: URL) {
+        func ids(_ l: Layout) -> [[String]] { l.pages.map { $0.map { t in t.apps.map { "[" + $0.joined(separator: " ") + "]" } ?? t.id } } }
+        var l = Layout(); l.sync(["a", "b", "c", "d", "e"]); check("new apps join the launcher", ids(l) == [["a", "b", "c", "d", "e"]])
+        l.move("a", onto: "c"); check("dragging right lands on the target", ids(l) == [["b", "c", "a", "d", "e"]]); l.move("a", onto: "b"); check("dragging left lands on the target", ids(l) == [["a", "b", "c", "d", "e"]])
+        l.swap("a", "e"); check("swaps two apps", ids(l) == [["e", "b", "c", "d", "a"]]); l.swap("a", "e")
+        let f = l.group(["a"], into: "c")!; check("two apps make a folder", ids(l) == [["b", "[c a]", "d", "e"]]); l.group(["d"], into: f); check("a folder takes more", ids(l) == [["b", "[c a d]", "e"]])
+        l.rename(f, "  Work "); check("folders can be renamed", l.all.first { $0.isFolder }?.name == "Work"); l.leave("a", folder: f); check("apps can leave a folder", ids(l) == [["b", "[c d]", "a", "e"]])
+        let kept = l; l.group([f], into: f); check("a folder can't hold itself", l == kept)
+        l.sync(["a", "b", "c", "e", "z"]); check("removed apps go and new ones join", ids(l) == [["b", "[c]", "a", "e", "z"]]); l.dissolve(f); check("removing a folder keeps its apps", ids(l) == [["b", "c", "a", "e", "z"]])
+        l.send(["b", "c"], toPage: 9); check("apps can start a new page", ids(l) == [["a", "e", "z"], ["b", "c"]]); l.insertPage(["z"], at: 0); check("a page can go first", ids(l) == [["z"], ["a", "e"], ["b", "c"]])
+        check("filling gaps packs pages", l.shown(4, fill: true).map(\.count) == [4, 1] && l.shown(4, fill: false).map(\.count) == [1, 2, 2]); check("a small grid splits pages without losing apps", l.shown(1, fill: false).count == 5 && l.shown(9, fill: false).count == 3)
+        check("hidden apps are left out", l.shown(9, fill: true, hidden: ["z", "a"]).flatMap { $0 }.map(\.id) == ["e", "b", "c"]); check("no apps still gives a page", Layout().shown(9, fill: true) == [[]])
+        check("a layout survives saving", (try? JSONDecoder().decode(Layout.self, from: JSONEncoder().encode(l))) == l)
+        let apps = [AppEntry(id: "com.x.cal", path: "", name: "Kalender", file: "Calendar"), AppEntry(id: "com.x.cafe", path: "", name: "Café Timer", file: "Cafe Timer"), AppEntry(id: "com.x.vs", path: "", name: "Visual Studio Code", file: "Visual Studio Code"), AppEntry(id: "com.x.timer", path: "", name: "Timer", file: "Timer")]
+        func hit(_ q: String, _ n: [String: String] = [:]) -> [String] { AppEntry.search(q, apps, names: n).map(\.name) }
+        check("search forgives accents and case", hit("cafe") == ["Café Timer"] && hit("CAFÉ") == ["Café Timer"]); check("search knows both languages", hit("calen") == ["Kalender"] && hit("kalen") == ["Kalender"])
+        check("search puts the best match first", hit("timer") == ["Timer", "Café Timer"] && hit("vsc") == ["Visual Studio Code"] && hit("zzz").isEmpty); check("search knows custom names", hit("agenda", ["com.x.cal": "Agenda"]) == ["Kalender"])
+        check("shortcuts need a modifier", !Shortcut.ok(code: 0, mods: 0) && Shortcut.ok(code: 0, mods: Shortcut.carbon(.command)) && !Shortcut.ok(code: 0, mods: Shortcut.carbon(.shift)) && Shortcut.ok(code: 122, mods: 0))
+        check("reads screen corners", Launcher.distance(NSPoint(x: 0, y: 899), NSRect(x: 0, y: 0, width: 1440, height: 900), .topLeft) < 3 && Launcher.distance(NSPoint(x: 700, y: 899), NSRect(x: 0, y: 0, width: 1440, height: 900), .topLeft) > 40)
+        let dir = base.appendingPathComponent("backups"), t0 = Date(timeIntervalSince1970: 1_800_000_000); for k in 0..<20 { Launcher.keep(Data("v\(k)".utf8), in: dir, now: t0.addingTimeInterval(Double(k) * 3 * 86400)) }
+        Launcher.keep(Data("soon".utf8), in: dir, now: t0.addingTimeInterval(57 * 86400 + 60)); let have = ((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []).sorted()
+        check("keeps the last 14 launcher backups", have.count == 14 && (try? String(contentsOf: dir.appendingPathComponent(have.last ?? ""), encoding: .utf8)) == "v19", "\(have.count)")
+        check("finds this Mac's apps", AppEntry.scan(["/System/Applications"]).contains { $0.file == "Notes" })
+    }
+    /// Makes real files of every kind, converts them, and opens the results again.
+    static func converting(_ base: URL) {
+        let dir = base.appendingPathComponent("convert"), fm = FileManager.default; try! fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        let e = Engine(); func at(_ n: String) -> URL { dir.appendingPathComponent(n) }
+        func ok(_ n: String, _ f: () throws -> Bool) { do { check(n, try f()) } catch { check(n, false, error.localizedDescription) } }
+        func size(_ u: URL) -> [Int] { guard let (i, _) = try? e.load(u) else { return [] }; return [i.width, i.height] }
+        func pixel(_ i: CGImage, _ x: Int, _ y: Int) -> [Int] { let c = Engine.canvas(1, 1)!; c.draw(i, in: CGRect(x: -x, y: y - i.height + 1, width: i.width, height: i.height)); let p = c.data!.assumingMemoryBound(to: UInt8.self); return (0..<4).map { Int(p[$0]) } }
+        // Left half red, right half blue, 400 by 200, with text drawn on it.
+        let c = Engine.canvas(400, 200)!; c.setFillColor(CGColor(srgbRed: 1, green: 0, blue: 0, alpha: 1)); c.fill(CGRect(x: 0, y: 0, width: 200, height: 200)); c.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 1, alpha: 1)); c.fill(CGRect(x: 200, y: 0, width: 200, height: 200))
+        let img = c.makeImage()!, png = at("photo.png"); try! e.write(img, .of("png"), png)
+        for f in Engine.formats(for: png) where f.id != "txt" { ok("image to \(f.title)") { let o = try e.convert(png, to: f); return o.count == 1 && o[0].pathExtension == f.ext && (f.id == "pdf" ? PDFDocument(url: o[0])?.pageCount == 1 : size(o[0]) == [400, 200]) } }
+        ok("converting twice keeps both files") { let a = try e.convert(png, to: .of("jpg"))[0], b = try e.convert(png, to: .of("jpg"))[0]; return a != b && fm.fileExists(atPath: a.path) && fm.fileExists(atPath: b.path) && fm.fileExists(atPath: png.path) }
+        let turned = e.rotated(img, 90); check("rotating right turns the left side up", turned.width == 200 && turned.height == 400 && pixel(turned, 100, 20)[0] > 240 && pixel(turned, 100, 380)[2] > 240, "\(pixel(turned, 100, 20))")
+        let ed = e.edited(img, crop: CGRect(x: 0.5, y: 0, width: 0.5, height: 0.5), redact: [CGRect(x: 0.5, y: 0, width: 0.1, height: 0.1)])
+        check("crop keeps the chosen part and redaction covers it", ed.width == 200 && ed.height == 100 && pixel(ed, 10, 5) == [0, 0, 0, 255] && pixel(ed, 150, 80)[2] > 240, "\(ed.width)x\(ed.height) \(pixel(ed, 10, 5)) \(pixel(ed, 150, 80))")
+        for (t, want) in [("resize", [100, 50]), ("rotate", [200, 400]), ("strip", [400, 200]), ("frame", [472, 272])] { ok("tool: \(t)") { var o = ToolOptions(); o.pixels = 100; return size(try e.run(Tool.all.first { $0.id == t }!, [png], o)[0]) == want } }
+        func tool(_ id: String, _ f: [URL], _ o: ToolOptions = .init()) throws -> [URL] { try e.run(Tool.all.first { $0.id == id }!, f, o) }
+        ok("collage and combined PDF") { try size(tool("collage", [png, png, png])[0])[0] > 800 && PDFDocument(url: tool("topdf", [png, png])[0])?.pageCount == 2 }
+
+        // Text and PDF
+        let txt = at("note.txt"), long = (1...140).map { "Line \($0) of the note, café." }.joined(separator: "\n"); try! long.write(to: txt, atomically: true, encoding: .utf8)
+        var pdf: URL?; ok("text to a PDF of several pages") { pdf = try e.convert(txt, to: .of("pdf"))[0]; let d = PDFDocument(url: pdf!); return (d?.pageCount ?? 0) >= 2 && d?.string?.contains("Line 140") == true }
+        for f in ["docx", "rtf", "odt", "html", "srt"] { ok("text to \(f)") { try e.convert(txt, to: .of(f)).allSatisfy { (try Data(contentsOf: $0)).count > 100 } } }
+        ok("Word back to text") { let w = try e.convert(txt, to: .of("docx"))[0], t = try e.convert(w, to: .of("txt"))[0]; return try String(contentsOf: t, encoding: .utf8).contains("Line 77 of the note, café.") }
+        if let pdf, let n = PDFDocument(url: pdf)?.pageCount {
+            ok("PDF to images, one for each page") { let o = try e.convert(pdf, to: .of("png")); return o.count == n && size(o[0]) == [1190, 1684] }
+            ok("PDF to text and Word") { try String(contentsOf: e.convert(pdf, to: .of("txt"))[0], encoding: .utf8).contains("Line 9 ") && Data(contentsOf: e.convert(pdf, to: .of("docx"))[0]).count > 500 }
+            ok("merges and splits PDFs") { try PDFDocument(url: tool("merge", [pdf, pdf])[0])?.pageCount == n * 2 && tool("split", [pdf]).count == n }
+            ok("extracts and turns pages") { var o = ToolOptions(); o.pages = "2, 1"; let x = PDFDocument(url: try tool("extract", [pdf], o)[0]), y = PDFDocument(url: try e.assemble(pdf, [(0, 90)])); return x?.pageCount == 2 && x?.page(at: 1)?.string?.contains("Line 1 ") == true && y?.page(at: 0)?.rotation == 90 }
+        }
+        check("reads page lists", Engine.pageList("1-3, 6", count: 8) == [1, 2, 3, 6] && Engine.pageList("7-", count: 8) == [7, 8] && Engine.pageList("5-2, 0, 99, x", count: 8).isEmpty)
+        ok("reads text in an image") {
+            let k = Engine.canvas(900, 220)!; k.setFillColor(.white); k.fill(CGRect(x: 0, y: 0, width: 900, height: 220)); NSGraphicsContext.saveGraphicsState(); NSGraphicsContext.current = NSGraphicsContext(cgContext: k, flipped: false)
+            ("Horizon 2047" as NSString).draw(at: NSPoint(x: 60, y: 60), withAttributes: [.font: NSFont.systemFont(ofSize: 90), .foregroundColor: NSColor.black]); NSGraphicsContext.restoreGraphicsState()
+            let u = at("sign.png"); try e.write(k.makeImage()!, .of("png"), u); return try String(contentsOf: e.convert(u, to: .of("txt"))[0], encoding: .utf8).contains("2047") }
+
+        // Subtitles
+        let srt = at("film.srt"); try! "1\r\n00:00:01,500 --> 00:00:03,000\r\nHello\r\nthere\r\n\r\n2\r\n01:02:03,004 --> 01:02:04,000\r\nBye\r\n".write(to: srt, atomically: true, encoding: .utf8)
+        ok("subtitles change format and back") { let v = try e.convert(srt, to: .of("vtt"))[0], t = try String(contentsOf: v, encoding: .utf8); return t.hasPrefix("WEBVTT") && t.contains("01:02:03.004 --> 01:02:04.000") && Cue.parse(t) == [Cue(start: 1.5, end: 3, text: "Hello\nthere"), Cue(start: 3723.004, end: 3724, text: "Bye")] }
+
+        // Sound: two seconds, a quiet tone on the left only
+        let wav = at("tone.wav")
+        do { let f = try AVAudioFile(forWriting: wav, settings: [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 44100, AVNumberOfChannelsKey: 2, AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false], commonFormat: .pcmFormatFloat32, interleaved: false)
+            let b = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: 88200)!; b.frameLength = 88200; for i in 0..<88200 { b.floatChannelData![0][i] = Float(sin(Double(i) * 2 * .pi * 440 / 44100)) * 0.2; b.floatChannelData![1][i] = 0 }; try f.write(from: b) } catch { check("makes a test tone", false, "\(error)") }
+        func sound(_ u: URL) throws -> (Double, [Float]) { let f = try AVAudioFile(forReading: u), b = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: AVAudioFrameCount(f.length))!; try f.read(into: b); return (Double(f.length) / f.processingFormat.sampleRate, (0..<Int(f.processingFormat.channelCount)).map { c in (0..<Int(b.frameLength)).reduce(Float(0)) { max($0, abs(b.floatChannelData![c][$1])) } }) }
+        for f in ["m4a", "aiff", "flac"] { ok("sound to \(f)") { let s = try sound(e.convert(wav, to: .of(f))[0]); return abs(s.0 - 2) < 0.15 && abs(s.1[0] - 0.2) < 0.05 } }
+        ok("evens out volume") { abs(try sound(tool("level", [wav])[0]).1[0] - 0.891) < 0.02 }; ok("swaps channels") { let s = try sound(tool("swap", [wav])[0]).1; return s[0] < 0.01 && s[1] > 0.19 }; ok("makes mono") { let s = try sound(tool("mono", [wav])[0]).1; return s.count == 1 && abs(s[0] - 0.1) < 0.02 }
+        ok("bleeps a section") { var o = ToolOptions(); o.seconds = 0.5; o.end = 1; return abs(try sound(tool("bleep", [wav], o)[0]).1[1] - 0.25) < 0.02 }
+        ok("trims, joins and speeds up sound") { var o = ToolOptions(); o.seconds = 0.5; o.end = 1.5; o.speed = 2; let a = try sound(tool("trim", [wav], o)[0]).0, b = try sound(tool("join", [wav, wav])[0]).0, d = try sound(tool("speed", [wav], o)[0]).0; return abs(a - 1) < 0.15 && abs(b - 4) < 0.2 && abs(d - 1) < 0.15 }
+
+        // Video, made from the test image
+        let mov = at("clip.mov")
+        do { let w = try AVAssetWriter(outputURL: mov, fileType: .mov), i = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 400, AVVideoHeightKey: 200]), a = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: i, sourcePixelBufferAttributes: nil); w.add(i); w.startWriting(); w.startSession(atSourceTime: .zero)
+            for k in 0..<30 { var p: CVPixelBuffer?; CVPixelBufferCreate(nil, 400, 200, kCVPixelFormatType_32ARGB, [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &p); CVPixelBufferLockBaseAddress(p!, []); memset(CVPixelBufferGetBaseAddress(p!), Int32(k * 8), CVPixelBufferGetDataSize(p!)); CVPixelBufferUnlockBaseAddress(p!, []); while !i.isReadyForMoreMediaData { usleep(1000) }; a.append(p!, withPresentationTime: CMTime(value: CMTimeValue(k), timescale: 15)) }
+            i.markAsFinished(); let s = DispatchSemaphore(value: 0); w.finishWriting { s.signal() }; s.wait(); check("makes a test clip", w.status == .completed, "\(w.error?.localizedDescription ?? "")") } catch { check("makes a test clip", false, "\(error)") }
+        ok("video to MP4") { AVURLAsset(url: try e.convert(mov, to: .of("mp4"))[0]).isPlayable }; ok("video to GIF") { let g = CGImageSourceCreateWithURL(try e.convert(mov, to: .of("gif"))[0] as CFURL, nil)!; return CGImageSourceGetCount(g) >= 20 }
+        ok("saves a frame") { var o = ToolOptions(); o.seconds = 0.5; return size(try tool("still", [mov], o)[0]) == [400, 200] }; ok("splits a video") { var o = ToolOptions(); o.seconds = 1; return try tool("cut", [mov], o).count == 2 }
+
+        // Limits
+        let gone = Engine(); gone.cancel.stop(); let before = (try? fm.contentsOfDirectory(atPath: dir.path))?.count
+        do { _ = try gone.convert(png, to: .of("jpg")); check("a cancelled job leaves nothing", false) } catch { check("a cancelled job leaves nothing", (try? fm.contentsOfDirectory(atPath: dir.path))?.count == before) }
+        let bad = at("broken.png"); try! Data("not an image".utf8).write(to: bad); do { _ = try e.convert(bad, to: .of("jpg")); check("a broken file is refused", false) } catch { check("a broken file is refused", !fm.fileExists(atPath: at("broken.jpg").path)) }
+        check("mixed files offer only shared formats", Engine.formats(for: [png, txt]).allSatisfy { ["pdf", "txt"].contains($0.id) } && Engine.formats(for: [png, wav]).isEmpty)
+        var p = Engine(); p.prefs.naming = "../{name} {format}"; check("file names can't leave the folder", !p.name(png, "jpg").contains("/") && p.name(png, "jpg").hasSuffix("photo JPG")); check("checksums match", (try? Engine.checksum(bad)) == "0" ? false : (try? Engine.checksum(bad)) == Onset.run("/usr/bin/shasum", ["-a", "256", bad.path]).out.prefix(64).reduce(into: "") { $0.append(Character(UnicodeScalar($1))) })
+        check("nothing temporary is left behind", ((try? fm.contentsOfDirectory(atPath: fm.temporaryDirectory.path)) ?? []).allSatisfy { !$0.hasPrefix("onset-convert-") })
+    }
+}
+
 /// `Onset --snapshots <folder>` draws each view with sample media and live stats, for checking layout.
 enum Snapshots {
     static func run(to dir: URL) {
@@ -140,16 +267,25 @@ enum Snapshots {
         func song(_ on: Bool) { Media.shared.apply(["title": "First Light", "artist": "Sample Artist", "album": "Sample", "track": "t", "duration": 214.0, "elapsedtime": 71.0, "playbackrate": 1.0, "playing": on, "art": b64]) }
         func notch(_ n: String, real: Bool = false, open: Bool = false, tab: NotchModel.Tab = .now) {
             let m = NotchModel(notch: CGSize(width: 190, height: real ? 32 : 24), real: real); m.open = open; m.tab = tab
-            shot(NotchView(model: m, close: {}).background(LinearGradient(colors: [.blue.opacity(0.4), .teal.opacity(0.5)], startPoint: .top, endPoint: .bottom)), CGSize(width: 780, height: open ? 210 : n == "t-message" ? 100 : 60), dir.appendingPathComponent(n + ".png"), dark: true)
+            shot(NotchView(model: m, close: {}).background(LinearGradient(colors: [.blue.opacity(0.4), .teal.opacity(0.5)], startPoint: .top, endPoint: .bottom)), CGSize(width: NotchModel.openSize.width + 60, height: open ? NotchModel.openSize.height + 58 : n == "t-message" ? 100 : 70), dir.appendingPathComponent(n + ".png"), dark: true)
         }
         notch("c0-idle"); song(true); notch("c1-music"); notch("c1-music-real", real: true)
-        let ts: [(String, Transient)] = [("volume", .level(.volume, 0.62, muted: false)), ("bright", .level(.brightness, 0.8, muted: false)), ("charge", .power(charging: true, percent: 84)), ("low", .lowBattery(9)), ("device", .device(name: "AirPods Pro", symbol: "airpodspro", battery: 72, connected: true)), ("event", .event(title: "Design review", minutes: 8)), ("heat", .heat(97.4)), ("lock", .lock(true)), ("timer", .timerDone(25)), ("mic", .mic(muted: true)), ("charged", .charged(80)), ("update", .update("1.2")), ("message", .message(Note(app: "Messages", bundle: "com.apple.MobileSMS", title: "Sample Friend", body: "Are we still on for lunch tomorrow?")))]
+        let ts: [(String, Transient)] = [("volume", .level(.volume, 0.62, muted: false)), ("bright", .level(.brightness, 0.8, muted: false)), ("charge", .power(charging: true, percent: 84)), ("low", .lowBattery(9)), ("device", .device(name: "AirPods Pro", symbol: "airpodspro", battery: 72, connected: true)), ("event", .event(title: "Design review", minutes: 8)), ("heat", .heat(97.4)), ("lock", .lock(true)), ("timer", .timerDone(25)), ("mic", .mic(muted: true)), ("charged", .charged(80)), ("update", .update("1.2")), ("converted", .converted("photo.jpg", failed: 0)), ("message", .message(Note(app: "Messages", bundle: "com.apple.MobileSMS", title: "Sample Friend", body: "Are we still on for lunch tomorrow?")))]
         for (n, t) in ts { Activities.shared.present(t, for: 9); pump(0.5); notch("t-" + n) }
         Activities.shared.present(.lock(false), for: 0.01); pump(0.6)
         notch("o1-now", open: true); notch("o2-activity", open: true, tab: .activity); notch("o3-power", open: true, tab: .power); notch("o4-tools", open: true, tab: .tools); notch("o5-now-real", real: true, open: true)
         notch("o6-shelf", open: true, tab: .shelf); notch("o7-timer", open: true, tab: .timer); notch("o8-inbox", open: true, tab: .inbox)
         Shelf.shared.preview([URL(fileURLWithPath: "/System/Applications/Notes.app"), URL(fileURLWithPath: "/System/Applications/Maps.app")]); notch("o6-shelf-full", real: true, open: true, tab: .shelf)
         Countdown.shared.start(1500); notch("o7-timer-on", open: true, tab: .timer); notch("c2-timer"); Countdown.shared.cancel(); song(false); notch("c0-idle")
+        notch("o9-calendar", open: true, tab: .calendar); ConvertDesk.shared.files = [URL(fileURLWithPath: "/tmp/photo.png")]; notch("p1-convert", real: true, open: true, tab: .convert); ConvertDesk.shared.files = []
+        let saved = Prefs.shared.look; song(true); Activities.shared.present(.level(.volume, 0.62, muted: false), for: 9); pump(0.4)
+        for h in HUDStyle.allCases { Prefs.shared.look.hud = h; notch("h-\(h.rawValue)", real: true) }
+        Activities.shared.dismiss(); pump(0.4); Prefs.shared.look = NotchLook(); Prefs.shared.look.skin = Skin.presets[1].1; Prefs.shared.look.outline = .accent; notch("s1-gradient", open: true); Prefs.shared.look.pill = true; notch("s2-pill"); notch("s2-pill-open", open: true); Prefs.shared.look = saved
+        shot(LockView().background(Color(red: 0.1, green: 0.2, blue: 0.4)), CGSize(width: 380, height: 260), dir.appendingPathComponent("l1-lock.png"), dark: true); song(false)
+        Wheel.shared.set(.convert, files: [URL(fileURLWithPath: "/tmp/photo.png")]); shot(WheelView().background(Color.gray), CGSize(width: 340, height: 340), dir.appendingPathComponent("l2-wheel.png"), dark: true)
+        Launcher.shared.apps = AppEntry.scan(["/System/Applications"]); Launcher.shared.layout.sync(Launcher.shared.apps.map(\.id)); let skin = Prefs.shared.launch.skin; Prefs.shared.launch.skin = Skin.presets[1].1
+        shot(LauncherView(compact: false), CGSize(width: 1280, height: 800), dir.appendingPathComponent("l3-launcher.png"), dark: true); Launcher.shared.query = "cal"; shot(LauncherView(compact: true), CGSize(width: 860, height: 600), dir.appendingPathComponent("l4-search.png"), dark: true); Launcher.shared.query = ""; Prefs.shared.launch.skin = skin
+        for x in AppearancePage.Part.allCases { shot(AppearancePage(part: x).background(Color(nsColor: .windowBackgroundColor)), CGSize(width: 670, height: 900), dir.appendingPathComponent("a-\(x.rawValue).png"), dark: true) }
         let nav = Nav()
         for p in Page.allCases { nav.page = p; if p == .uninstaller { Uninstaller.shared.load(); pump(0.8) }
             shot(Shell(nav: nav), CGSize(width: 860, height: 580), dir.appendingPathComponent("w-\(p.rawValue).png"), dark: p == .temperature || p == .uninstaller) }
@@ -205,6 +341,12 @@ enum LiveCheck {
         let d = onset_dark_get(); onset_dark_set(d); ck("dark mode switch (unchanged)", onset_dark_get() == d, "dark \(d)")
         Battery.shared.loadDetails(); pump(0.1); let b = Battery.shared; ck("battery details", b.present && b.percent > 0, "\(b.percent)%, \(b.status), \(b.watts ?? 0) W, health \(b.health ?? 0), cycles \(b.cycles ?? 0)")
         Activities.shared.present(.message(Note(app: "Test", bundle: nil, title: "Hi", body: "There"))); pump(0.6); ck("message card drops down", c.model.shape.height > c.model.notch.height + 30, "\(c.model.shape)")
+        Activities.shared.dismiss(); pump(0.3)
+        let bar = Prefs.shared.bar; Prefs.shared.bar.on = true; Backdrops.shared.start(); pump(0.4)
+        ck("menu bar layer sits behind the menu bar", Backdrops.shared.windows.first.map { onscreen($0) && $0.level.rawValue < NSWindow.Level.mainMenu.rawValue && $0.ignoresMouseEvents } ?? false); Prefs.shared.bar = bar; pump(0.2); ck("menu bar layer goes away", Backdrops.shared.windows.isEmpty || bar.on)
+        Launcher.shared.start(); pump(1.2); ck("launcher finds apps", Launcher.shared.apps.count > 10, "\(Launcher.shared.apps.count)"); Launcher.shared.show(); pump(0.6); ck("launcher opens", Launcher.shared.panel.map(onscreen) ?? false)
+        Launcher.shared.query = "notes"; ck("launcher search finds Notes", Launcher.shared.results.first?.file == "Notes"); Launcher.shared.back(); ck("Escape clears the search first", Launcher.shared.visible && Launcher.shared.query.isEmpty); Launcher.shared.back(); ck("Escape then closes it", !Launcher.shared.visible)
+        Outputs.shared.refresh(); print("INFO outputs \(Outputs.shared.list.map(\.name)), launcher shortcut taken \(Launcher.shared.shortcutFailed), real glass \(Glass.native != nil)")
         NotchManager.shared.locked(); pump(0.6)
         ck("lock layer accepts the notch", onscreen(c.panel))
         c.setOpen(true); ck("cannot be opened while locked", !c.model.open)
