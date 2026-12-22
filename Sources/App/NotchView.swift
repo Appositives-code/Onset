@@ -104,6 +104,9 @@ struct NotchView: View {
     @ObservedObject var timer = Countdown.shared
     @ObservedObject var inbox = Inbox.shared
     @ObservedObject var jobs = Jobs.shared
+    @ObservedObject var down = Downloads.shared
+    @ObservedObject var lyrics = Lyrics.shared
+    @ObservedObject var agents = Agents.shared
     @State private var stretch: CGFloat = 1
     let close: () -> Void
     private var look: NotchLook { prefs.look }
@@ -114,20 +117,25 @@ struct NotchView: View {
     private var showsMedia: Bool { prefs.showMedia && media.track != nil && media.playing && (!act.locked || prefs.lockScreen) }
     private var showsTimer: Bool { timer.active && !act.locked }
     private var idle: (Readout, Readout) { act.locked ? (.nothing, .nothing) : (prefs.idleLeft, prefs.idleRight) }
+    private var load: Downloads.Item? { act.locked ? nil : down.list.first }
+    private var thinking: Bool { !act.locked && agents.bots.contains { $0.working } }
+    /// The line being sung, shown under the closed notch.
+    private var sung: String? { showsMedia && act.current == nil && !act.locked ? lyrics.line : nil }
     private var showsStats: Bool { idle.0 != .nothing || idle.1 != .nothing }
     private var message: Note? { if case .message(let n) = act.current, !act.locked { return n }; return nil }
     private var wing: CGFloat {
         if let c = act.current {
             switch c { case .level: switch look.hud { case .sides: return 96; case .icon: return 52; case .bar: return 24; case .slim: return 34 }
-            case .converted: return 128; case .device, .event, .focus: return 128; case .lock: return 34; case .lowBattery, .timerDone, .charged, .update: return 116; case .mic: return 112; case .message: return 0; default: return 96 }
+            case .converted, .notice: return 128; case .device, .event, .focus: return 128; case .lock: return 34; case .lowBattery, .timerDone, .charged, .update: return 116; case .mic: return 112; case .message: return 0; default: return 96 }
         }
-        return job != nil || showsTimer ? 60 : showsMedia ? 40 : showsStats ? 58 : 0
+        return job != nil || showsTimer || load != nil ? 60 : showsMedia || thinking ? 40 : showsStats ? 58 : 0
     }
     private var size: CGSize {
         if model.open { return CGSize(width: NotchModel.openSize.width, height: NotchModel.openSize.height + model.notch.height) }
         if message != nil { return CGSize(width: model.notch.width + 210, height: model.notch.height + 50) }
         if level, look.hud == .bar { return CGSize(width: model.notch.width + wing * 2 + 12, height: model.notch.height + 26) }
         if level, look.hud == .slim { return CGSize(width: model.notch.width + wing * 2 + 12, height: model.notch.height + 8) }
+        if sung != nil { return CGSize(width: model.notch.width + max(wing * 2, 130) + 12, height: model.notch.height + 24) }
         let hide = !model.real && prefs.hideWhenIdle && wing == 0
         return CGSize(width: model.notch.width + wing * 2 + 12, height: hide ? 0 : model.notch.height)
     }
@@ -144,6 +152,7 @@ struct NotchView: View {
                 if model.open { OpenPanel(model: model, close: close).padding(.horizontal, 30).transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .top))) }
                 else if let n = message { MessageCard(n: n, preview: prefs.messagePreviews).padding(.top, model.notch.height).padding(.horizontal, 22).transition(.opacity) }
                 else { closed.frame(height: model.notch.height).offset(y: pill ? 1 : 0).padding(.horizontal, 14).transition(.opacity)
+                    if let s = sung { Text(s).font(.system(size: 11.5, weight: .medium)).lineLimit(1).minimumScaleFactor(0.75).foregroundStyle(.white.opacity(0.85)).id(s).transition(.blurReplace).padding(.horizontal, 22).padding(.top, model.notch.height + 2) }
                     if level, case .level(_, let v, let m) = act.current { under(m ? 0 : v) } }
             }
             .frame(width: s.width, height: s.height)
@@ -188,9 +197,18 @@ struct NotchView: View {
                 TimelineView(.periodic(from: .now, by: 1)) { _ in Text(Countdown.clock(timer.left)).foregroundStyle(Theme.ember) }
             }.font(.system(size: 12, weight: .medium)).monospacedDigit().padding(.horizontal, 6).accessibilityLabel("Timer running")
         }
+        else if let d = load {
+            HStack {
+                if showsMedia, look.duo { Artwork(size: min(20, model.notch.height - 6)) } else { Image(systemName: "arrow.down.circle").foregroundStyle(Theme.accent) }
+                Spacer()
+                if let v = d.share { Text("\(Int(v * 100))%").foregroundStyle(Theme.accent) } else { Text(bytes(d.got)).font(.system(size: 10.5)).lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(Theme.accent) }
+            }.font(.system(size: 12, weight: .medium)).monospacedDigit().padding(.horizontal, 6).accessibilityLabel("Downloading \(d.name)")
+        }
         else if showsMedia {
             HStack { Artwork(size: min(20, model.notch.height - 6)); Spacer(); Wave(on: true, tint: media.tint, style: look.wave) }.padding(.horizontal, 6)
                 .accessibilityLabel("Playing \(media.track?.title ?? "")")
+        } else if thinking {
+            HStack { Image(systemName: "brain").foregroundStyle(Theme.accent); Spacer(); Wave(on: true, tint: Theme.accent, style: .dots) }.font(.system(size: 12, weight: .medium)).padding(.horizontal, 6).accessibilityLabel("An AI agent is working")
         } else if showsStats {
             HStack { readout(idle.0); Spacer(); readout(idle.1) }.font(.system(size: 11, weight: .medium)).monospacedDigit().padding(.horizontal, 2)
         }
@@ -259,6 +277,7 @@ struct TransientRow: View {
         case .message: EmptyView()
         case .converted(let n, let f): tag(f > 0 ? "exclamationmark.circle.fill" : "checkmark.circle.fill", n, f > 0 ? Theme.ember : Theme.accent)
         case .update: tag("arrow.down.circle.fill", "Onset update", Theme.accent)
+        case .notice(let i, let a, _, let w): tag(i, a, w ? Theme.flare : Theme.accent)
         }
     }
     @ViewBuilder private var right: some View {
@@ -279,6 +298,7 @@ struct TransientRow: View {
         case .lock, .message: EmptyView()
         case .converted(_, let f): Text(f > 0 ? "\(f) failed" : "Done").foregroundStyle(Theme.dim)
         case .update(let v): Text("\(v) is ready").foregroundStyle(Theme.dim)
+        case .notice(_, _, let v, let w): Text(v).foregroundStyle(w ? Theme.flare : Theme.dim)
         case .timerDone(let m): Text(m > 0 ? "\(m) min" : "Done").foregroundStyle(Theme.dim)
         case .mic(let m): Text(m ? "Muted" : "On").foregroundStyle(Theme.dim)
         case .charged(let p): Text("\(p)% charged").foregroundStyle(Theme.accent)
@@ -289,6 +309,7 @@ struct TransientRow: View {
 }
 
 struct OpenPanel: View {
+    @ObservedObject var extras = Tools.shared
     @ObservedObject var model: NotchModel
     @ObservedObject var prefs = Prefs.shared
     let close: () -> Void
@@ -296,9 +317,9 @@ struct OpenPanel: View {
         let tabs = NotchModel.Tab.shown(prefs.look), half = tabs.count / 2
         VStack(spacing: 10) {
             HStack(spacing: 2) {
-                ForEach(tabs.prefix(half), id: \.self) { TabButton(tab: $0, model: model) }
+                ForEach(tabs.prefix(half), id: \.self) { TabButton(tab: $0, model: model, tight: tabs.count > 9) }
                 Spacer(minLength: model.real ? model.notch.width : 20)
-                ForEach(tabs.dropFirst(half), id: \.self) { TabButton(tab: $0, model: model) }
+                ForEach(tabs.dropFirst(half), id: \.self) { TabButton(tab: $0, model: model, tight: tabs.count > 9) }
             }.frame(height: max(28, model.notch.height)).padding(.top, 2)
             Group {
                 switch model.tab {
@@ -311,24 +332,29 @@ struct OpenPanel: View {
                 case .activity: ActivityTab()
                 case .power: PowerTab()
                 case .tools: ToolsTab(close: close)
+                case .agents: AgentsView()
+                case .notes: ScratchView(bare: true)
+                case .mixer: ScrollView(showsIndicators: false) { MixerList() }
+                case .camera: MirrorView().clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
             }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).padding(.bottom, 16)
         }.onAppear { if !tabs.contains(model.tab) { model.tab = tabs[0] } }
     }
 }
 struct TabButton: View {
-    let tab: NotchModel.Tab; @ObservedObject var model: NotchModel
+    let tab: NotchModel.Tab; @ObservedObject var model: NotchModel; var tight = false
     @ObservedObject var inbox = Inbox.shared
     var body: some View {
         let on = model.tab == tab
         Button { withAnimation(.easeOut(duration: 0.16)) { model.tab = tab } } label: {
-            HStack(spacing: 5) { Image(systemName: tab == .inbox && inbox.unseen > 0 ? "bell.badge.fill" : tab.symbol).frame(width: 16); if on { Text(tab.title) } }.lineLimit(1).fixedSize().font(.system(size: 11.5, weight: on ? .semibold : .regular)).foregroundStyle(on ? .white : Theme.dim)
-                .padding(.horizontal, 7).padding(.vertical, 4).background(on ? Theme.faint : .clear, in: Capsule()).contentShape(Capsule())
+            HStack(spacing: 5) { Image(systemName: tab == .inbox && inbox.unseen > 0 ? "bell.badge.fill" : tab.symbol).frame(width: 16); if on, !tight { Text(tab.title) } }.lineLimit(1).fixedSize().font(.system(size: 11.5, weight: on ? .semibold : .regular)).foregroundStyle(on ? .white : Theme.dim)
+                .padding(.horizontal, tight ? 4 : 7).padding(.vertical, 4).background(on ? Theme.faint : .clear, in: Capsule()).contentShape(Capsule())
         }.buttonStyle(.plain).help(tab.title).accessibilityLabel(tab.title).accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 
 struct NowTab: View {
+    @ObservedObject var words = Lyrics.shared
     @ObservedObject var m = Media.shared
     @ObservedObject var cal = CalendarStore.shared
     @ObservedObject var bat = Battery.shared
@@ -359,7 +385,8 @@ struct NowTab: View {
                     Text("Start something in any app and it shows up here.").font(.system(size: 12)).foregroundStyle(Theme.dim)
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }
-            VStack(alignment: .leading, spacing: 8) {
+            if m.track != nil, !words.lines.isEmpty { LyricsView().frame(width: 200).mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.2), .init(color: .black, location: 0.8), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)) }
+            else { VStack(alignment: .leading, spacing: 8) {
                 HStack {
                     Text(Date.now, format: .dateTime.weekday(.abbreviated).day().month(.abbreviated)).font(.system(size: 12, weight: .semibold))
                     Spacer()
@@ -380,7 +407,7 @@ struct NowTab: View {
                         if let u = i.link { Spacer(minLength: 2); Button("Join") { NSWorkspace.shared.open(u) }.buttonStyle(Pill()) }
                     }
                 } }
-            }.frame(width: 180, alignment: .leading)
+            }.frame(width: 180, alignment: .leading) }
         }
     }
     private func ctl(_ s: String, _ z: CGFloat, _ label: String, _ a: @escaping () -> Void) -> some View {
@@ -533,11 +560,12 @@ struct ShelfTab: View {
                 HStack { Text("Clipboard").font(.system(size: 12, weight: .semibold)); Spacer(); if !c.clips.isEmpty { link("Clear") { c.clear() } } }
                 if !p.clipboardOn { Text("Keep the last 20 things you copy. Passwords are skipped and nothing is saved to disk.").font(.system(size: 11.5)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true); Button("Turn on") { p.clipboardOn = true }.buttonStyle(Pill()) }
                 else if c.clips.isEmpty { Text("Copy some text and it shows up here.").font(.system(size: 11.5)).foregroundStyle(Theme.dim) }
-                else { ScrollView(showsIndicators: false) { LazyVStack(spacing: 3) { ForEach(c.clips) { x in Button { c.copy(x) } label: { Text(x.text.trimmingCharacters(in: .whitespacesAndNewlines)).font(.system(size: 11.5)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 8).padding(.vertical, 5).background(Theme.faint, in: RoundedRectangle(cornerRadius: 7)).contentShape(Rectangle()) }.buttonStyle(.plain).help("Copy again") } } } }
+                else { ScrollView(showsIndicators: false) { LazyVStack(spacing: 3) { ForEach(c.clips) { x in Button { c.copy(x) } label: { Label(x.kind == .files ? x.files.map(\.lastPathComponent).joined(separator: ", ") : x.kind == .picture ? "Picture" : x.line, systemImage: x.kind == .files ? "doc" : x.kind == .picture ? "photo" : "text.alignleft").labelStyle(ClipLabel(plain: x.kind == .text)).font(.system(size: 11.5)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 8).padding(.vertical, 5).background(Theme.faint, in: RoundedRectangle(cornerRadius: 7)).contentShape(Rectangle()) }.buttonStyle(.plain).help("Copy again") } } } }
             }.frame(width: 230)
         }
     }
 }
+struct ClipLabel: LabelStyle { let plain: Bool; func makeBody(configuration c: Configuration) -> some View { HStack(spacing: 5) { if !plain { c.icon.foregroundStyle(Theme.accent) }; c.title } } }
 struct TimerTab: View {
     @ObservedObject var t = Countdown.shared
     var body: some View {
@@ -547,14 +575,14 @@ struct TimerTab: View {
                     ZStack { Circle().stroke(Theme.ember.opacity(0.2), lineWidth: 7); Circle().trim(from: 0, to: max(0.002, 1 - t.progress)).stroke(Theme.ember, style: StrokeStyle(lineWidth: 7, lineCap: .round)).rotationEffect(.degrees(-90)); Text(Countdown.clock(t.left)).font(.system(size: 22, weight: .medium)).monospacedDigit() }.frame(width: 104, height: 104)
                 }
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(t.paused == nil ? "Timer running" : "Paused").font(.system(size: 14, weight: .semibold))
-                    HStack { Button(t.paused == nil ? "Pause" : "Resume") { t.toggle() }.buttonStyle(Pill()); Button("+1 min") { t.add(60) }.buttonStyle(Pill(tint: .white.opacity(0.85))); Button("Stop") { t.cancel() }.buttonStyle(Pill(tint: .white.opacity(0.85))) }
+                    Text(t.paused != nil ? "Paused" : t.stage ?? "Timer running").font(.system(size: 14, weight: .semibold))
+                    HStack { Button(t.paused == nil ? "Pause" : "Resume") { t.toggle() }.buttonStyle(Pill()); Button("+1 min") { t.add(60) }.buttonStyle(Pill(tint: .white.opacity(0.85))); if t.stage != nil { Button("Skip") { t.skip() }.buttonStyle(Pill(tint: .white.opacity(0.85))) }; Button("Stop") { t.cancel() }.buttonStyle(Pill(tint: .white.opacity(0.85))) }
                 }
                 Spacer()
             }.padding(.top, 4)
         } else {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Start a timer").font(.system(size: 14, weight: .semibold))
+                HStack { Text("Start a timer").font(.system(size: 14, weight: .semibold)); Spacer(); Button("Focus rounds") { t.startRounds() }.buttonStyle(Pill()).help("Focus and break stretches, one after another") }
                 HStack(spacing: 8) { ForEach([1, 5, 10, 25, 50], id: \.self) { m in
                     Button { t.start(Double(m) * 60) } label: { VStack(spacing: 0) { Text("\(m)").font(.system(size: 24, weight: .medium)).monospacedDigit(); Text("min").font(.system(size: 11)).foregroundStyle(Theme.dim) }.frame(maxWidth: .infinity).frame(height: 68).background(Theme.faint, in: RoundedRectangle(cornerRadius: 12, style: .continuous)).contentShape(Rectangle()) }.buttonStyle(.plain)
                 } }

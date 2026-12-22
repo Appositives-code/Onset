@@ -2,12 +2,14 @@ import AppKit
 import SwiftUI
 
 final class NotchModel: ObservableObject {
-    enum Tab: String, CaseIterable { case now, calendar, inbox, shelf, convert, timer, activity, power, tools
-        var symbol: String { ["now": "play.circle", "calendar": "calendar", "convert": "arrow.triangle.2.circlepath", "inbox": "bell", "shelf": "tray", "timer": "timer", "activity": "waveform.path.ecg", "power": "gauge.with.dots.needle.50percent", "tools": "wrench.and.screwdriver"][rawValue]! }
-        var title: String { ["now": "Now", "calendar": "Calendar", "convert": "Convert", "inbox": "Inbox", "shelf": "Shelf", "timer": "Timer", "activity": "Activity", "power": "Power", "tools": "Tools"][rawValue]! }
+    enum Tab: String, CaseIterable { case now, calendar, inbox, shelf, convert, timer, activity, power, tools, agents, notes, mixer, camera
+        var symbol: String { ["agents": "brain", "notes": "note.text", "mixer": "slider.vertical.3", "camera": "web.camera", "now": "play.circle", "calendar": "calendar", "convert": "arrow.triangle.2.circlepath", "inbox": "bell", "shelf": "tray", "timer": "timer", "activity": "waveform.path.ecg", "power": "gauge.with.dots.needle.50percent", "tools": "wrench.and.screwdriver"][rawValue]! }
+        var title: String { ["agents": "Agents", "notes": "Notes", "mixer": "Mixer", "camera": "Camera", "now": "Now", "calendar": "Calendar", "convert": "Convert", "inbox": "Inbox", "shelf": "Shelf", "timer": "Timer", "activity": "Activity", "power": "Power", "tools": "Tools"][rawValue]! }
+        /// These appear only while their feature is on.
+        var feat: Feat? { switch self { case .agents: return .agents; case .notes: return .scratchpad; case .mixer: return .mixer; case .camera: return .camera; default: return nil } }
         /// The tabs to show, in the chosen order. At least one always stays.
         static func shown(_ l: NotchLook) -> [Tab] {
-            let first = l.tabOrder.compactMap(Tab.init(rawValue:)), all = first + allCases.filter { !first.contains($0) }, keep = all.filter { !l.hiddenTabs.contains($0.rawValue) }
+            let first = l.tabOrder.compactMap(Tab.init(rawValue:)), all = first + allCases.filter { !first.contains($0) }, keep = all.filter { $0.feat.map(Tools.shared.has) ?? true }.filter { !l.hiddenTabs.contains($0.rawValue) }
             return keep.isEmpty ? [.now] : keep
         } }
     @Published var open = false

@@ -54,7 +54,7 @@ final class Stats: ObservableObject {
             speedLimit = limit
             cpuHistory = Array((cpuHistory + [c.0]).suffix(60))
             if let t = s.cpu { tempHistory = Array((tempHistory + [t]).suffix(60)); heat(t) }
-            FocusWatcher.shared.poll(); CalendarStore.shared.tick(); KeyTap.shared.refresh()
+            FocusWatcher.shared.poll(); CalendarStore.shared.tick(); KeyTap.shared.refresh(); if !Tools.shared.on.isEmpty { Input.shared.refresh() }
         }
     }
     private func heat(_ t: Double) {

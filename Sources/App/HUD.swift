@@ -117,6 +117,7 @@ final class KeyTap: ObservableObject {
             guard Volume.shared.setMuted(!Volume.shared.muted) else { return false }
             Volume.shared.show(); return true
         case 2, 3: // brightness up, down
+            if down, Displays.shared.key(up: code == 2, step: Double(step)) { return true }
             guard let d = builtInDisplay else { return false }
             var v: Float = 0
             guard onset_display_get(d, &v) else { return false }

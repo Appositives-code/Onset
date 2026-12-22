@@ -13,5 +13,8 @@
 <key>NSDesktopFolderUsageDescription</key><string>Onset reads and saves the files you choose to convert.</string>
 <key>NSDocumentsFolderUsageDescription</key><string>Onset reads and saves the files you choose to convert.</string>
 <key>NSRemovableVolumesUsageDescription</key><string>Onset reads and saves the files you choose to convert.</string>
-<key>NSAudioCaptureUsageDescription</key><string>Onset measures how loud your Mac is playing to move the waveform. It never keeps the sound.</string>
+<key>NSAudioCaptureUsageDescription</key><string>Onset listens to what your Mac is playing to move the waveform, set a volume for each app and record the screen with sound.</string>
+<key>NSCameraUsageDescription</key><string>Onset shows you the camera so you can check how you look. Nothing is recorded.</string>
+<key>NSMicrophoneUsageDescription</key><string>Onset records the microphone when you turn that on for a screen recording.</string>
+<key>NSAppleEventsUsageDescription</key><string>Onset asks Finder which folder is open so it can add a new file, and to empty the Trash.</string>
 </dict></plist>

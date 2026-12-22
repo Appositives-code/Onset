@@ -7,6 +7,34 @@ import SwiftUI
 enum SelfTest {
     static var failed = 0
     static func check(_ n: String, _ ok: Bool, _ d: String = "") { print(ok ? "PASS" : "FAIL", n, d); if !ok { failed += 1 } }
+    /// The optional tools, tested without touching this Mac's settings, clipboard or windows.
+    static func tools() {
+        let name = "onset-tools-\(UUID().uuidString)", d = UserDefaults(suiteName: name)!; defer { d.removePersistentDomain(forName: name) }
+        let t = Tools(d); check("every tool starts off", t.on.isEmpty && t.windows == WindowPrefs()); t.set(.layouts, true); t.windows.gap = 12; t.keys.snippets = [Snippet(trigger: ";a", text: "b")]
+        let u = Tools(d); check("tool settings are saved", u.has(.layouts) && u.windows.gap == 12 && u.keys.snippets.first?.text == "b" && u.shortcuts["snap.left"] != nil)
+        let v = Tools(UserDefaults(suiteName: name + "b")!); check("settings files are checked", !v.load(Data("{}".utf8)) && !v.load(Data("no".utf8)) && v.on.isEmpty)
+        check("every tool is described", Feat.allCases.allSatisfy { !$0.title.isEmpty && !$0.blurb.isEmpty && NSImage(systemSymbolName: $0.symbol, accessibilityDescription: nil) != nil }, Feat.allCases.filter { NSImage(systemSymbolName: $0.symbol, accessibilityDescription: nil) == nil }.map { $0.symbol }.joined(separator: " "))
+        check("no two actions share a name", Set(Act.all.map(\.id)).count == Act.all.count); let keys = Act.all.compactMap(\.usual).map(\.text); check("no two actions share usual keys", Set(keys).count == keys.count, Dictionary(grouping: keys, by: { $0 }).filter { $0.value.count > 1 }.keys.joined(separator: " "))
+        let mine = [["a": 1, "b": 2]], on = SuperKey.mapping(mine, on: true); check("Caps Lock mapping keeps other mappings", on.count == 2 && on.contains(mine[0]) && SuperKey.mapping(on, on: true).count == 2 && SuperKey.mapping(on, on: false) == mine)
+        let r = DragWindow.result(CGRect(x: 100, y: 100, width: 400, height: 300), dx: 20, dy: -10, corner: nil); check("windows move with the pointer", r == CGRect(x: 120, y: 90, width: 400, height: 300))
+        check("preferred device wins", SoundDesk.best(["a", "b"], ["c", "b"]) == "b" && SoundDesk.best(["a"], ["c"]) == nil); check("loud sound is limited", Channel.soft(0.5) == 0.5 && Channel.soft(3) <= 1 && Channel.soft(-3) >= -1)
+        check("emoji are found by name", Emoji.find("rocket").first?.0 == "🚀" && Emoji.find("red heart").contains { $0.0.hasPrefix("❤") }, "\(Emoji.all.count) emoji")
+        let space = CGColorSpace(name: CGColorSpace.sRGB)!, g = CGContext(data: nil, width: 200, height: 120, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        g.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1)); g.fill(CGRect(x: 0, y: 0, width: 200, height: 120)); g.setFillColor(CGColor(red: 0, green: 0, blue: 0, alpha: 1)); g.fill(CGRect(x: 0, y: 60, width: 100, height: 60)); let pic = g.makeImage()! // black in the top left quarter
+        func at(_ i: CGImage?, _ x: Int, _ y: Int) -> Double { guard let i, let c = NSBitmapImageRep(cgImage: i).colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { return -1 }; return Double(c.redComponent) }
+        let plain = Painter.finish(pic, [], crop: nil, back: Backdrop(), scale: 1); check("pictures stay the right way up", at(plain, 20, 20) < 0.1 && at(plain, 150, 20) > 0.9 && at(plain, 20, 100) > 0.9, "\(at(plain, 20, 20)) \(at(plain, 150, 20)) \(at(plain, 20, 100))")
+        let cut = Painter.finish(pic, [], crop: CGRect(x: 0, y: 0, width: 50, height: 40), back: Backdrop(), scale: 1); check("cropping keeps the chosen part", cut?.width == 50 && cut?.height == 40 && at(cut, 25, 20) < 0.1)
+        let box = Painter.finish(pic, [Mark(kind: .line, points: [CGPoint(x: 120, y: 30), CGPoint(x: 180, y: 30)], color: .black, size: 8)], crop: nil, back: Backdrop(), scale: 1); check("marks land where they are drawn", at(box, 150, 30) < 0.1 && at(box, 150, 90) > 0.9)
+        var b = Backdrop(); b.on = true; b.pad = 20; check("a background adds its padding", Painter.finish(pic, [], crop: nil, back: b, scale: 1).map { $0.width == 240 && $0.height == 160 } == true)
+        let hid = Painter.finish(pic, [Mark(kind: .hide, points: [CGPoint(x: 80, y: 40), CGPoint(x: 120, y: 80)], color: .black, size: 1)], crop: nil, back: Backdrop(), scale: 1); check("hidden details change", at(hid, 98, 58) > 0.05)
+        let a = AreaWatch.grid(pic), a2 = AreaWatch.grid(plain!); check("watching ignores a still screen", AreaWatch.changed(a, a2) < 0.005 && AreaWatch.changed(a, AreaWatch.grid(hid!)) > 0)
+        let rows = LongShot.rows(pic); check("rows are read from the top", rows.count == 120 && rows[10].first! < 20 && rows[110].first! > 230)
+        let j = LongShot.join([(pic, 0), (pic, 60)], width: 200, height: 180, bottom: 0); check("long pictures join", j?.height == 180 && at(j, 20, 20) < 0.1 && at(j, 20, 170) > 0.9, "\(at(j, 20, 20)) \(at(j, 20, 170))")
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(name); try? FileManager.default.createDirectory(at: dir.appendingPathComponent("b.zip.download"), withIntermediateDirectories: true); defer { try? FileManager.default.removeItem(at: dir) }
+        NSDictionary(dictionary: ["DownloadEntryProgressBytesSoFar": 25, "DownloadEntryProgressTotalToLoad": 100]).write(to: dir.appendingPathComponent("b.zip.download/Info.plist"), atomically: true); FileManager.default.createFile(atPath: dir.appendingPathComponent("a.pdf.crdownload").path, contents: Data(count: 9000)); FileManager.default.createFile(atPath: dir.appendingPathComponent("c.txt").path, contents: Data())
+        let dl = Downloads.scan(dir); check("downloads are followed", dl.map(\.name) == ["a.pdf", "b.zip"] && dl.last?.share == 0.25 && dl.first?.share == nil, "\(dl.map(\.name))")
+        check("new files never replace old ones", FinderHelp.free("c.txt", in: dir).lastPathComponent != "c.txt" && FinderHelp.free("d.txt", in: dir).lastPathComponent == "d.txt"); check("package names are checked", BrewDesk.valid("python@3.12") && !BrewDesk.valid("--force") && !BrewDesk.valid("a; b"))
+    }
     static func run() {
         let fm = FileManager.default, r = SMC.shared.read()
         check("sensors read", r.sensors.count > 3, "\(r.sensors.count) sensors, cpu \(r.cpu ?? -1), gpu \(r.gpu ?? -1), fans \(r.fans.map { Int($0.rpm) }), watts \(r.watts ?? -1)")
@@ -78,7 +106,7 @@ extension SelfTest {
         check("ignores unrelated screen content", Inbox.parse(ScreenNode(children: [text("title", "x")])).isEmpty)
 
         // Clipboard, on a private pasteboard
-        let pb = NSPasteboard(name: .init("onset-test-\(getpid())")), cb = Clipboard(board: pb); defer { pb.releaseGlobally() }
+        let pb = NSPasteboard(name: .init("onset-test-\(getpid())")), cb = Clipboard(board: pb, limit: 20); defer { pb.releaseGlobally() }
         func copy(_ s: String, secret: Bool = false) { pb.clearContents(); pb.setString(s, forType: .string); if secret { pb.setString("", forType: .init("org.nspasteboard.ConcealedType")) }; cb.check() }
         copy("one"); copy("two"); copy("hunter2", secret: true); copy("one")
         check("clipboard keeps copies, newest first, without duplicates or passwords", cb.clips.map(\.text) == ["one", "two"])
@@ -88,6 +116,8 @@ extension SelfTest {
         let f = base.appendingPathComponent("shelf.txt"); FileManager.default.createFile(atPath: f.path, contents: Data())
         let s = Shelf(store: nil); s.add([f, f, URL(string: "https://example.com")!]); check("shelf holds files once and refuses web links", s.files == [f]); s.clear()
         check("clearing the shelf leaves the file", s.files.isEmpty && FileManager.default.fileExists(atPath: f.path))
+        LogicTests.run { check($0, $1, $2) }
+        tools()
         let t = Countdown(); t.start(60); t.toggle(); let held = t.left; Snapshots.pump(0.3); check("timer pauses", t.left == held && t.active); t.add(60); check("timer adds a minute", abs(t.left - held - 60) < 0.01); t.toggle(); check("timer resumes", t.paused == nil && t.end != nil)
         t.cancel(); check("timer formats", Countdown.clock(65) == "1:05" && Countdown.clock(3661) == "1:01:01")
 
@@ -286,6 +316,10 @@ enum Snapshots {
         Launcher.shared.apps = AppEntry.scan(["/System/Applications"]); Launcher.shared.layout.sync(Launcher.shared.apps.map(\.id)); let skin = Prefs.shared.launch.skin; Prefs.shared.launch.skin = Skin.presets[1].1
         shot(LauncherView(compact: false), CGSize(width: 1280, height: 800), dir.appendingPathComponent("l3-launcher.png"), dark: true); Launcher.shared.query = "cal"; shot(LauncherView(compact: true), CGSize(width: 860, height: 600), dir.appendingPathComponent("l4-search.png"), dark: true); Launcher.shared.query = ""; Prefs.shared.launch.skin = skin
         for x in AppearancePage.Part.allCases { shot(AppearancePage(part: x).background(Color(nsColor: .windowBackgroundColor)), CGSize(width: 670, height: 900), dir.appendingPathComponent("a-\(x.rawValue).png"), dark: true) }
+        for g in Feat.Group.allCases { shot(FeaturesPage(group: g).background(Color(nsColor: .windowBackgroundColor)), CGSize(width: 670, height: 1000), dir.appendingPathComponent("f-\(g).png"), dark: true) }
+        for g in Feat.Group.allCases { shot(Scroll { ForEach(Feat.allCases.filter { $0.group == g && FeatureOptions.has($0) }) { f in Panel { Text(f.title).font(.headline); FeatureOptions(f: f) } } }.toggleStyle(Trailing()).background(Color(nsColor: .windowBackgroundColor)), CGSize(width: 670, height: 2200), dir.appendingPathComponent("g-\(g).png"), dark: true) }
+        shot(CommandView(), CGSize(width: 640, height: 430), dir.appendingPathComponent("k-command.png"), dark: true); shot(RadialView().background(Color.gray), CGSize(width: 340, height: 340), dir.appendingPathComponent("k-radial.png"), dark: true); shot(ScratchView(), CGSize(width: 420, height: 440), dir.appendingPathComponent("k-notes.png"), dark: true)
+        shot(ClipView(), CGSize(width: 720, height: 440), dir.appendingPathComponent("k-clips.png"), dark: true); shot(CompanionView().background(Color.gray), CGSize(width: 44, height: 34), dir.appendingPathComponent("k-companion.png"), dark: true)
         let nav = Nav()
         for p in Page.allCases { nav.page = p; if p == .uninstaller { Uninstaller.shared.load(); pump(0.8) }
             shot(Shell(nav: nav), CGSize(width: 860, height: 580), dir.appendingPathComponent("w-\(p.rawValue).png"), dark: p == .temperature || p == .uninstaller) }

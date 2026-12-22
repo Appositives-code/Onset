@@ -83,6 +83,8 @@ static const char *handle(char *l) {
     else if (!strcmp(l, "gpu 0")) r = pmset("gpuswitch", "0");
     else if (!strcmp(l, "gpu 1")) r = pmset("gpuswitch", "1");
     else if (!strcmp(l, "gpu 2")) r = pmset("gpuswitch", "2");
+    else if (!strcmp(l, "lid 0")) r = pmset("disablesleep", "0");
+    else if (!strcmp(l, "lid 1")) r = pmset("disablesleep", "1");
     else return "err unknown\n";
     return r ? "err failed\n" : "ok\n";
 }

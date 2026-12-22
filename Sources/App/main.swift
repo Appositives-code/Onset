@@ -26,7 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         em.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x"); em.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c"); em.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
         NSApp.mainMenu = main
         Stats.shared.start(); Battery.shared.start(); Volume.shared.start(); Media.shared.start(); Power.shared.start(); CalendarStore.shared.start()
-        Inbox.shared.start(); Online.shared.start(); Clipboard.shared.refresh(); Switches.shared.refresh(); Bluetooth.shared.start(); KeyTap.shared.refresh(); NotchManager.shared.start(); Backdrops.shared.start(); Launcher.shared.start()
+        Inbox.shared.start(); Online.shared.start(); Clipboard.shared.refresh(); Switches.shared.refresh(); Bluetooth.shared.start(); KeyTap.shared.refresh(); NotchManager.shared.start(); Backdrops.shared.start(); Launcher.shared.start(); Tools.shared.begin()
         if !UserDefaults.standard.bool(forKey: "welcomed") { UserDefaults.standard.set(true, forKey: "welcomed"); MainWindow.shared.show(.settings) }
         else if Updater.justUpdated { MainWindow.shared.show(.settings) }
     }
@@ -39,7 +39,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         i.isTemplate = true; i.accessibilityDescription = "Onset"; return i
     }
     func applicationShouldHandleReopen(_ s: NSApplication, hasVisibleWindows v: Bool) -> Bool { MainWindow.shared.show(); return true }
-    func applicationWillTerminate(_ n: Notification) { Power.shared.shutdown(); Media.shared.stop() }
+    func applicationWillTerminate(_ n: Notification) { Tools.shared.end(); MicMute.shared.release(); Awake.shared.end(); Power.shared.shutdown(); Media.shared.stop() }
     @objc private func notch() { NotchManager.shared.toggle() }
     @objc private func launcher() { Launcher.shared.show() }
     @objc private func convert() { MainWindow.shared.show(.convert); ConvertDesk.shared.choose() }
