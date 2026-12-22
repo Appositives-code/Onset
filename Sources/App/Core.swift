@@ -126,6 +126,8 @@ enum Transient: Equatable {
     case charged(Int)
     case update(String)
     case converted(String, failed: Int)
+    /// Anything else: a symbol, a few words on the left, a value on the right, and whether it is a warning.
+    case notice(String, String, String, warn: Bool)
 
     var kind: String {
         switch self {
@@ -141,6 +143,7 @@ enum Transient: Equatable {
         case .mic: return "mic"
         case .update: return "update"
         case .converted: return "converted"
+        case .notice: return "notice"
         }
     }
 }
@@ -156,7 +159,7 @@ final class Activities: ObservableObject {
     func present(_ t: Transient, for seconds: Double = 2.6) {
         DispatchQueue.main.async {
             // While locked, show nothing that reveals names or schedules.
-            if self.locked { switch t { case .device, .event, .focus, .message, .converted: return; default: break } }
+            if self.locked { switch t { case .device, .event, .focus, .message, .converted, .notice: return; default: break } }
             self.token += 1; let mine = self.token
             withAnimation(Theme.spring) { self.current = t }
             DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {

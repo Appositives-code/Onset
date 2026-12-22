@@ -1,6 +1,11 @@
 #import "shim.h"
 #include <dlfcn.h>
 #include <objc/message.h>
+#include <unistd.h>
+#import <IOKit/IOKitLib.h>
+#import <IOKit/graphics/IOGraphicsLib.h>
+#import <IOKit/hidsystem/IOHIDLib.h>
+#import <IOKit/hidsystem/IOHIDParameter.h>
 static void *lib(const char *p) { return dlopen(p, RTLD_NOW); }
 #define PF "/System/Library/PrivateFrameworks/"
 static void *ds(const char *s) { static void *h; if (!h) h = lib(PF "DisplayServices.framework/DisplayServices"); return h ? dlsym(h, s) : 0; }
@@ -55,3 +60,104 @@ bool onset_raise_above_lock(int win) {
     }
     return add(c, space, (__bridge CFArrayRef)@[@(win)], 7) == 0;
 }
+
+CGWindowID onset_window_id(AXUIElementRef w) {
+    static AXError (*f)(AXUIElementRef, CGWindowID *); static dispatch_once_t once;
+    dispatch_once(&once, ^{ f = dlsym(RTLD_DEFAULT, "_AXUIElementGetWindow"); });
+    CGWindowID n = 0; return f && f(w, &n) == kAXErrorSuccess ? n : 0;
+}
+
+// Trackpad fingers, from the framework macOS itself uses. Everything is looked up while running, so a missing piece only turns the feature off.
+typedef struct { int32_t frame; double time; int32_t id, state, a, b; float x, y, vx, vy, size; int32_t c; float angle, major, minor, ax, ay, avx, avy; int32_t d, e; float density; } Finger;
+typedef void *TouchDevice;
+typedef int (*TouchCallback)(TouchDevice, Finger *, int, double, int);
+static void *mt(const char *s) { static void *h; if (!h) h = lib(PF "MultitouchSupport.framework/MultitouchSupport"); return h ? dlsym(h, s) : 0; }
+static CFArrayRef touchDevices; static onset_touch_fn touchFn;
+static int touched(TouchDevice d, Finger *f, int n, double t, int frame) {
+    float x = 0, y = 0; int k = n < 5 ? n : 5; for (int i = 0; i < k; i++) { x += f[i].x; y += f[i].y; }
+    if (touchFn) touchFn(n, k ? x / k : 0, k ? y / k : 0, t); return 0;
+}
+bool onset_touch_start(onset_touch_fn f) {
+    CFArrayRef (*list)(void) = mt("MTDeviceCreateList"); void (*reg)(TouchDevice, TouchCallback) = mt("MTRegisterContactFrameCallback"); int (*go)(TouchDevice, int) = mt("MTDeviceStart");
+    if (!list || !reg || !go || touchDevices) return false;
+    touchDevices = list(); if (!touchDevices || !CFArrayGetCount(touchDevices)) { if (touchDevices) CFRelease(touchDevices); touchDevices = 0; return false; }
+    touchFn = f; for (CFIndex i = 0; i < CFArrayGetCount(touchDevices); i++) { TouchDevice d = (TouchDevice)CFArrayGetValueAtIndex(touchDevices, i); reg(d, touched); go(d, 0); }
+    return true;
+}
+void onset_touch_stop(void) {
+    void (*un)(TouchDevice, TouchCallback) = mt("MTUnregisterContactFrameCallback"); int (*halt)(TouchDevice) = mt("MTDeviceStop"); touchFn = 0; if (!touchDevices) return;
+    for (CFIndex i = 0; i < CFArrayGetCount(touchDevices); i++) { TouchDevice d = (TouchDevice)CFArrayGetValueAtIndex(touchDevices, i); if (un) un(d, touched); if (halt) halt(d); }
+    CFRelease(touchDevices); touchDevices = 0;
+}
+
+void onset_mouse_linear(bool on) {
+    CFTypeRef (*make)(CFAllocatorRef) = dlsym(RTLD_DEFAULT, "IOHIDEventSystemClientCreateSimpleClient"); Boolean (*set)(CFTypeRef, CFStringRef, CFTypeRef) = dlsym(RTLD_DEFAULT, "IOHIDEventSystemClientSetProperty");
+    if (!make || !set) return; CFTypeRef c = make(kCFAllocatorDefault); if (!c) return;
+    set(c, CFSTR("HIDUseLinearScalingMouseAcceleration"), (__bridge CFTypeRef)@(on ? 1 : 0)); CFRelease(c);
+}
+void onset_caps_toggle(void) {
+    io_service_t s = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching(kIOHIDSystemClass)); if (!s) return;
+    io_connect_t c = 0; if (IOServiceOpen(s, mach_task_self(), kIOHIDParamConnectType, &c) == KERN_SUCCESS) { bool on = false; IOHIDGetModifierLockState(c, kIOHIDCapsLockState, &on); IOHIDSetModifierLockState(c, kIOHIDCapsLockState, !on); IOServiceClose(c); }
+    IOObjectRelease(s);
+}
+
+// External monitors. Apple silicon and Intel reach them in different ways.
+#if defined(__arm64__)
+static CFTypeRef monitorService(CGDirectDisplayID d) {
+    CFTypeRef (*make)(CFAllocatorRef, io_service_t) = dlsym(RTLD_DEFAULT, "IOAVServiceCreateWithService"); if (!make) return 0;
+    CFDictionaryRef (*infoOf)(CGDirectDisplayID) = 0; static void *cd; if (!cd) cd = lib("/System/Library/Frameworks/CoreDisplay.framework/CoreDisplay"); if (cd) infoOf = dlsym(cd, "CoreDisplay_DisplayCreateInfoDictionary");
+    NSDictionary *info = infoOf ? CFBridgingRelease(infoOf(d)) : nil; NSString *where = info[@"IODisplayLocation"]; if (!where.length) return 0;
+    io_iterator_t it = 0; CFTypeRef found = 0; bool here = false;
+    if (IORegistryEntryCreateIterator(IORegistryGetRootEntry(kIOMainPortDefault), kIOServicePlane, kIORegistryIterateRecursively, &it) != KERN_SUCCESS) return 0;
+    for (io_registry_entry_t e; !found && (e = IOIteratorNext(it)); IOObjectRelease(e)) {
+        io_name_t n; if (IORegistryEntryGetName(e, n) != KERN_SUCCESS) continue;
+        if (strstr(n, "AppleCLCD2") || strstr(n, "IOMobileFramebufferShim")) { io_string_t p; here = IORegistryEntryGetPath(e, kIOServicePlane, p) == KERN_SUCCESS && [where isEqualToString:@(p)]; }
+        else if (here && !strcmp(n, "DCPAVServiceProxy")) { NSString *l = CFBridgingRelease(IORegistryEntryCreateCFProperty(e, CFSTR("Location"), kCFAllocatorDefault, 0)); if ([l isEqual:@"External"]) found = make(kCFAllocatorDefault, e); }
+    }
+    IOObjectRelease(it); return found;
+}
+static bool send(CFTypeRef s, uint8_t *b, uint32_t n) { IOReturn (*w)(CFTypeRef, uint32_t, uint32_t, void *, uint32_t) = dlsym(RTLD_DEFAULT, "IOAVServiceWriteI2C"); bool ok = false; for (int i = 0; w && i < 2; i++) { usleep(10000); ok = w(s, 0x37, 0x51, b, n) == 0 || ok; } return ok; }
+bool onset_monitor_set(CGDirectDisplayID d, uint8_t code, uint16_t v) {
+    CFTypeRef s = monitorService(d); if (!s) return false;
+    uint8_t b[6] = { 0x84, 0x03, code, v >> 8, v & 255, 0 }; b[5] = 0x6E ^ 0x51 ^ b[0] ^ b[1] ^ b[2] ^ b[3] ^ b[4]; bool ok = send(s, b, 6); CFRelease(s); return ok;
+}
+bool onset_monitor_get(CGDirectDisplayID d, uint8_t code, uint16_t *v, uint16_t *top) {
+    CFTypeRef s = monitorService(d); if (!s) return false; IOReturn (*r)(CFTypeRef, uint32_t, uint32_t, void *, uint32_t) = dlsym(RTLD_DEFAULT, "IOAVServiceReadI2C");
+    uint8_t b[4] = { 0x82, 0x01, code, 0 }, a[11] = { 0 }; b[3] = 0x6E ^ b[0] ^ b[1] ^ b[2]; bool ok = false;
+    for (int i = 0; r && i < 3 && !ok; i++) { if (!send(s, b, 4)) continue; usleep(50000); if (r(s, 0x37, 0, a, 11) != 0) continue; uint8_t c = 0x50; for (int j = 0; j < 10; j++) c ^= a[j]; ok = c == a[10] && a[4] == code; }
+    CFRelease(s); if (ok) { *top = a[6] << 8 | a[7]; *v = a[8] << 8 | a[9]; } return ok;
+}
+#else
+#import <IOKit/i2c/IOI2CInterface.h>
+static io_service_t frameBuffer(CGDirectDisplayID d) {
+    int (*f)(CGDirectDisplayID, io_service_t *) = dlsym(RTLD_DEFAULT, "CGSServiceForDisplayNumber"); io_service_t s = 0; if (f) f(d, &s); if (s) { IOObjectRetain(s); return s; }
+    io_iterator_t it = 0; if (IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IOFramebuffer"), &it) != KERN_SUCCESS) return 0;
+    for (io_service_t e; (e = IOIteratorNext(it)); IOObjectRelease(e)) {
+        NSDictionary *i = CFBridgingRelease(IODisplayCreateInfoDictionary(e, kIODisplayOnlyPreferredName));
+        if ([i[@kDisplayVendorID] unsignedIntValue] == CGDisplayVendorNumber(d) && [i[@kDisplayProductID] unsignedIntValue] == CGDisplayModelNumber(d) && [i[@kDisplaySerialNumber] unsignedIntValue] == CGDisplaySerialNumber(d)) { IOObjectRelease(it); return e; }
+    }
+    IOObjectRelease(it); return 0;
+}
+static bool talk(CGDirectDisplayID d, uint8_t *out, uint32_t n, uint8_t *in, uint32_t m) {
+    io_service_t fb = frameBuffer(d); if (!fb) return false; bool ok = false; IOItemCount count = 0;
+    if (IOFBGetI2CInterfaceCount(fb, &count) == KERN_SUCCESS) for (IOItemCount i = 0; i < count && !ok; i++) {
+        io_service_t s = 0; IOI2CConnectRef c = 0; if (IOFBCopyI2CInterfaceForBus(fb, i, &s) != KERN_SUCCESS) continue;
+        if (IOI2CInterfaceOpen(s, kNilOptions, &c) == KERN_SUCCESS) {
+            IOI2CRequest q; bzero(&q, sizeof q); q.sendAddress = 0x6E; q.sendTransactionType = kIOI2CSimpleTransactionType; q.sendBuffer = (vm_address_t)out; q.sendBytes = n;
+            if (in) { q.minReplyDelay = 50 * 1000 * 1000; q.replyAddress = 0x6F; q.replySubAddress = 0x51; q.replyTransactionType = kIOI2CDDCciReplyTransactionType; q.replyBuffer = (vm_address_t)in; q.replyBytes = m; }
+            ok = IOI2CSendRequest(c, kNilOptions, &q) == KERN_SUCCESS && q.result == KERN_SUCCESS; IOI2CInterfaceClose(c, kNilOptions);
+        }
+        IOObjectRelease(s);
+    }
+    IOObjectRelease(fb); return ok;
+}
+bool onset_monitor_set(CGDirectDisplayID d, uint8_t code, uint16_t v) { uint8_t b[7] = { 0x51, 0x84, 0x03, code, v >> 8, v & 255, 0 }; b[6] = 0x6E ^ b[0] ^ b[1] ^ b[2] ^ b[3] ^ b[4] ^ b[5]; return talk(d, b, 7, 0, 0); }
+bool onset_monitor_get(CGDirectDisplayID d, uint8_t code, uint16_t *v, uint16_t *top) {
+    uint8_t b[5] = { 0x51, 0x82, 0x01, code, 0 }, a[11] = { 0 }; b[4] = 0x6E ^ b[0] ^ b[1] ^ b[2] ^ b[3]; if (!talk(d, b, 5, a, 11) || a[2] != 2 || a[4] != code) return false;
+    *top = a[6] << 8 | a[7]; *v = a[8] << 8 | a[9]; return true;
+}
+#endif
+
+bool onset_bluetooth_get(void) { int (*f)(void) = dlsym(RTLD_DEFAULT, "IOBluetoothPreferenceGetControllerPowerState"); return f && f() == 1; }
+void onset_bluetooth_set(bool on) { void (*f)(int) = dlsym(RTLD_DEFAULT, "IOBluetoothPreferenceSetControllerPowerState"); if (f) f(on); }
+void onset_lock_screen(void) { static void *h; if (!h) h = lib(PF "login.framework/login"); void (*f)(void) = h ? dlsym(h, "SACLockScreenImmediate") : 0; if (f) f(); }

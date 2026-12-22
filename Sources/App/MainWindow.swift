@@ -3,10 +3,10 @@ import ServiceManagement
 import SwiftUI
 
 enum Page: String, CaseIterable, Identifiable {
-    case activity, temperature, performance, convert, launcher, cleaner, uninstaller, appearance, settings
+    case activity, temperature, performance, features, utilities, convert, launcher, cleaner, uninstaller, appearance, settings
     var id: String { rawValue }
     var title: String { rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
-    var symbol: String { ["convert": "arrow.triangle.2.circlepath", "launcher": "square.grid.3x3", "appearance": "paintbrush", "activity": "waveform.path.ecg", "temperature": "thermometer.medium", "performance": "gauge.with.dots.needle.50percent", "cleaner": "sparkles", "uninstaller": "xmark.bin", "settings": "slider.horizontal.3"][rawValue]! }
+    var symbol: String { ["features": "switch.2", "utilities": "wrench.and.screwdriver", "convert": "arrow.triangle.2.circlepath", "launcher": "square.grid.3x3", "appearance": "paintbrush", "activity": "waveform.path.ecg", "temperature": "thermometer.medium", "performance": "gauge.with.dots.needle.50percent", "cleaner": "sparkles", "uninstaller": "xmark.bin", "settings": "slider.horizontal.3"][rawValue]! }
 }
 final class Nav: ObservableObject { @Published var page: Page = .activity }
 
@@ -57,6 +57,8 @@ struct Shell: View {
                 case .performance: PerformancePage()
                 case .cleaner: CleanerPage()
                 case .uninstaller: UninstallerPage()
+                case .features: FeaturesPage()
+                case .utilities: UtilitiesPage()
                 case .convert: ConvertPage()
                 case .launcher: LauncherPage()
                 case .appearance: AppearancePage()
@@ -86,6 +88,7 @@ struct Panel<C: View>: View {
 }
 
 struct ActivityPage: View {
+    @ObservedObject var speed = SpeedTest.shared
     @ObservedObject var s = Stats.shared
     @ObservedObject var b = Battery.shared
     var body: some View {
@@ -111,6 +114,7 @@ struct ActivityPage: View {
                     kv("Download", rate(s.netIn)); kv("Upload", rate(s.netOut))
                     kv("Power draw", s.watts.map { String(format: "%.1f W", $0) } ?? "n/a")
                     kv("Unread", "\(Inbox.shared.unread)")
+                    HStack { Text(speed.result ?? "Connection speed").font(.system(size: 12.5)); Spacer(); if speed.busy { ProgressView().controlSize(.small) } else { Button(speed.result == nil ? "Test" : "Again") { speed.start() }.controlSize(.small).help("Uses Apple's test servers and some data") } }
                 }
             }
             if b.present { Panel {
@@ -316,6 +320,7 @@ struct UninstallerPage: View {
 }
 
 struct SettingsPage: View {
+    @ObservedObject var tools = Tools.shared
     @ObservedObject var p = Prefs.shared
     @ObservedObject var k = KeyTap.shared
     @ObservedObject var cal = CalendarStore.shared
@@ -353,9 +358,15 @@ struct SettingsPage: View {
                 if let e = loginError { Text(e).font(.system(size: 12)).foregroundStyle(Theme.ember) }
             }.toggleStyle(Trailing())
             Panel {
+                Text("Focus rounds").font(.headline)
+                Count("Focus", $tools.tools.rounds.focus, 5...120) { "\($0) min" }; Count("Short break", $tools.tools.rounds.short, 1...30) { "\($0) min" }; Count("Long break", $tools.tools.rounds.long, 5...60) { "\($0) min" }
+                Count("Long break after", $tools.tools.rounds.every, 2...10) { "\($0) rounds" }; Count("Finish after", $tools.tools.rounds.total, 1...16) { "\($0) rounds" }
+            }
+            Panel {
                 Text("Permissions").font(.headline)
                 perm("Accessibility", "Notifications, unread counts, volume and brightness keys", KeyTap.trusted) { KeyTap.ask() }
                 perm("Calendar", "Upcoming events", cal.authorized) { cal.ask() }
+                perm("Screen Recording", "Screenshots, previews, text from the screen", CGPreflightScreenCaptureAccess()) { CGRequestScreenCaptureAccess(); openPrivacy("Privacy_ScreenCapture") }
                 perm("Full Disk Access", "Focus changes, Trash, and complete uninstalls", Self.fullDisk) { openPrivacy("Privacy_AllFiles") }
             }
             Panel {

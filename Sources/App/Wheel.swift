@@ -79,7 +79,7 @@ private final class DropRing: NSView {
     override func prepareForDragOperation(_ i: NSDraggingInfo) -> Bool { Wheel.shared.hover != nil }
     override func performDragOperation(_ i: NSDraggingInfo) -> Bool { Wheel.shared.drop(Wheel.read(i.draggingPasteboard)) }
 }
-private struct Slice: Shape {
+struct Slice: Shape {
     let from: Double, to: Double
     func path(in r: CGRect) -> Path {
         let c = CGPoint(x: r.midX, y: r.midY), gap = 0.018

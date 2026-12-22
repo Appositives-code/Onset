@@ -163,7 +163,7 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
     @Published var renaming: String?
     @Published var dragging: String?
     private(set) var panel: NSPanel?
-    private var keys: [EventHotKeyRef?] = [], handler: EventHandlerRef?, monitors: [Any] = [], icons: [String: NSImage] = [:]
+    private var monitors: [Any] = [], icons: [String: NSImage] = [:]
     private var closedAt = Date.distantPast, armed = true, swipe = CGFloat(0), spent = false, live = false
     private var p: LaunchPrefs { Prefs.shared.launch }
     var visible: Bool { panel != nil }
@@ -279,15 +279,8 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
 
     private(set) var shortcutFailed = false
     private func register() {
-        keys.forEach { if let k = $0 { UnregisterEventHotKey(k) } }; keys = []; shortcutFailed = false
-        if handler == nil {
-            var t = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-            InstallEventHandler(GetApplicationEventTarget(), { _, e, _ in
-                var id = EventHotKeyID(); GetEventParameter(e, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil, MemoryLayout<EventHotKeyID>.size, nil, &id)
-                let n = id.id; DispatchQueue.main.async { n == 1 ? Launcher.shared.toggle() : Launcher.shared.flip() }; return noErr }, 1, &t, nil, &handler)
-        }
-        guard p.on else { return }
-        for (n, s) in [(UInt32(1), p.shortcut), (2, p.modeShortcut)] { if let s { var r: EventHotKeyRef?; if RegisterEventHotKey(s.code, s.mods, EventHotKeyID(signature: OSType(0x4F4E5354), id: n), GetApplicationEventTarget(), 0, &r) != noErr { shortcutFailed = true }; keys.append(r) } }
+        let a = Hotkeys.shared.bind("launcher", p.on ? p.shortcut : nil) { Launcher.shared.toggle() }, b = Hotkeys.shared.bind("launcher.mode", p.on ? p.modeShortcut : nil) { Launcher.shared.flip() }
+        shortcutFailed = !a || !b
         objectWillChange.send()
     }
     struct Backup: Codable { var layout: Layout, hidden: [String], names: [String: String] }
