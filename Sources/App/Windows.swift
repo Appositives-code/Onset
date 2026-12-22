@@ -97,17 +97,17 @@ final class Layouts {
 /// Watches windows being dragged and offers a place when they reach an edge.
 final class EdgeSnap {
     static let shared = EdgeSnap()
-    private var monitors: [Any] = [], win: AXWin?, start: CGRect?, moving = false, looked = false, target: Snap?, panel: NSPanel?
+    private var monitors: [Any] = [], win: AXWin?, from: CGRect?, moving = false, looked = false, target: Snap?, panel: NSPanel?
     func start() {
         guard monitors.isEmpty else { return }
         monitors.append(NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDragged, .leftMouseUp]) { [weak self] e in e.type == .leftMouseUp ? self?.drop() : self?.drag() } as Any)
     }
     func stop() { monitors.forEach(NSEvent.removeMonitor); monitors = []; reset() }
-    private func reset() { win = nil; start = nil; moving = false; looked = false; target = nil; panel?.orderOut(nil) }
+    private func reset() { win = nil; from = nil; moving = false; looked = false; target = nil; panel?.orderOut(nil) }
     private func drag() {
         guard let p = CGEvent(source: nil)?.location else { return }
-        if !looked { looked = true; win = AX.focused(); start = win?.frame; if let w = win, Tools.shared.windows.skip.contains(w.bundle) { win = nil } }
-        guard let w = win, let s = start else { return }
+        if !looked { looked = true; win = AX.focused(); from = win?.frame; if let w = win, Tools.shared.windows.skip.contains(w.bundle) { win = nil } }
+        guard let w = win, let s = from else { return }
         if !moving {
             guard let f = w.frame else { return }
             guard f.size == s.size else { win = nil; return } // it is being resized

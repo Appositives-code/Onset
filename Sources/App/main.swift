@@ -26,7 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         em.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x"); em.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c"); em.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
         NSApp.mainMenu = main
         Stats.shared.start(); Battery.shared.start(); Volume.shared.start(); Media.shared.start(); Power.shared.start(); CalendarStore.shared.start()
-        Inbox.shared.start(); Online.shared.start(); Clipboard.shared.refresh(); Switches.shared.refresh(); Bluetooth.shared.start(); KeyTap.shared.refresh(); NotchManager.shared.start(); Backdrops.shared.start(); Launcher.shared.start(); Tools.shared.begin()
+        Inbox.shared.start(); Online.shared.start(); Clipboard.shared.refresh(); Switches.shared.refresh(); Bluetooth.shared.start(); Cords.shared.start(); KeyTap.shared.refresh(); NotchManager.shared.start(); Backdrops.shared.start(); Launcher.shared.start(); Tools.shared.begin()
         if !UserDefaults.standard.bool(forKey: "welcomed") { UserDefaults.standard.set(true, forKey: "welcomed"); MainWindow.shared.show(.settings) }
         else if Updater.justUpdated { MainWindow.shared.show(.settings) }
     }

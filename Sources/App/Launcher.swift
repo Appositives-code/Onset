@@ -131,7 +131,10 @@ struct AppEntry: Identifiable, Equatable {
         return best ?? (k.count > 2 && f(id).contains(k) ? 5 : nil)
     }
     static func search(_ q: String, _ l: [AppEntry], names: [String: String]) -> [AppEntry] {
-        l.compactMap { a in a.score(q, custom: names[a.id]).map { (a, $0) } }.sorted { $0.1 != $1.1 ? $0.1 < $1.1 : $0.0.name.localizedStandardCompare($1.0.name) == .orderedAscending }.map(\.0)
+        var found: [(app: AppEntry, rank: Int)] = []
+        for a in l { if let r = a.score(q, custom: names[a.id]) { found.append((app: a, rank: r)) } }
+        found.sort { x, y in x.rank != y.rank ? x.rank < y.rank : x.app.name.localizedStandardCompare(y.app.name) == .orderedAscending }
+        return found.map(\.app)
     }
     static func scan(_ roots: [String]) -> [AppEntry] {
         var out: [AppEntry] = [], seen = Set<String>(); let fm = FileManager.default

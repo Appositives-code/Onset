@@ -73,7 +73,7 @@ extension Battery {
 final class Bluetooth: NSObject {
     static let shared = Bluetooth()
     private var token: IOBluetoothUserNotification?, since = Date()
-    private var watched: [String: IOBluetoothUserNotification] = [:]
+    private var watched: [String: IOBluetoothUserNotification] = [:], kinds: [String: EarKind] = [:]
     func start() {
         since = Date()
         token = IOBluetoothDevice.register(forConnectNotifications: self, selector: #selector(connected(_:device:)))
@@ -83,17 +83,25 @@ final class Bluetooth: NSObject {
         watched[id] = device.register(forDisconnectNotification: self, selector: #selector(disconnected(_:device:)))
         // macOS reports everything already connected at launch; only announce new ones.
         guard Prefs.shared.showDevices, Date().timeIntervalSince(since) > 4 else { return }
-        let name = device.name ?? "Bluetooth device", sym = Self.symbol(name, device.deviceClassMajor)
-        Activities.shared.present(.device(name: name, symbol: sym, battery: nil, connected: true), for: 4)
+        let name = device.name ?? "Bluetooth device", sym = Self.symbol(name, device.deviceClassMajor), major = Int(device.deviceClassMajor), minor = Int(device.deviceClassMinor)
+        let first = EarKind.bluetooth(name: name, major: major, minor: minor)
+        Activities.shared.present(first.map { Transient.ears(name: name, $0, EarPower(), connected: true) } ?? .device(name: name, symbol: sym, battery: nil, connected: true), for: 4)
+        // The battery and the product number arrive a moment later.
         DispatchQueue.global().asyncAfter(deadline: .now() + 1.5) {
-            if let b = Self.battery(id) { Activities.shared.present(.device(name: name, symbol: sym, battery: b, connected: true), for: 3.5) }
+            guard let r = Self.report(id) else { return }; let p = EarPower(r)
+            func hex(_ k: String) -> Int? { (r[k] as? String).flatMap { Int($0.lowercased().replacingOccurrences(of: "0x", with: ""), radix: 16) } }
+            if let k = EarKind.bluetooth(name: name, vendor: hex("device_vendorID"), product: hex("device_productID"), major: major, minor: minor) {
+                DispatchQueue.main.async { self.kinds[id] = k }
+                if p.lowest != nil || k != first { Activities.shared.present(.ears(name: name, k, p, connected: true), for: 4) }
+            } else if let b = p.lowest { Activities.shared.present(.device(name: name, symbol: sym, battery: b, connected: true), for: 3.5) }
         }
     }
     @objc private func disconnected(_ n: IOBluetoothUserNotification, device: IOBluetoothDevice) {
-        n.unregister(); watched[device.addressString ?? ""] = nil
+        let id = device.addressString ?? "", kind = kinds.removeValue(forKey: id); n.unregister(); watched[id] = nil
         guard Prefs.shared.showDevices else { return }
         let name = device.name ?? "Bluetooth device"
-        Activities.shared.present(.device(name: name, symbol: Self.symbol(name, device.deviceClassMajor), battery: nil, connected: false), for: 2.5)
+        if let k = kind ?? EarKind.bluetooth(name: name, major: Int(device.deviceClassMajor), minor: Int(device.deviceClassMinor)) { Activities.shared.present(.ears(name: name, k, EarPower(), connected: false), for: 2.5) }
+        else { Activities.shared.present(.device(name: name, symbol: Self.symbol(name, device.deviceClassMajor), battery: nil, connected: false), for: 2.5) }
     }
     static func symbol(_ name: String, _ major: BluetoothDeviceClassMajor) -> String {
         let n = name.lowercased()
@@ -120,14 +128,10 @@ final class Bluetooth: NSObject {
             return p.map { (n, $0) }
         }.sorted { $0.name < $1.name }
     }
-    static func battery(_ address: String) -> Int? {
-        let list = connected()
+    /// What the system reports about one connected device.
+    static func report(_ address: String) -> [String: Any]? {
         let want = address.replacingOccurrences(of: "-", with: ":").uppercased()
-        for entry in list { for case let d as [String: Any] in entry.values where (d["device_address"] as? String)?.uppercased() == want {
-            func p(_ k: String) -> Int? { (d["device_batteryLevel" + k] as? String).flatMap { Int($0.filter(\.isNumber)) } }
-            if let m = p("Main") { return m }
-            return [p("Left"), p("Right")].compactMap { $0 }.min()
-        } }
+        for entry in connected() { for case let d as [String: Any] in entry.values where (d["device_address"] as? String)?.uppercased() == want { return d } }
         return nil
     }
 }

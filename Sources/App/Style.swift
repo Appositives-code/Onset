@@ -170,6 +170,7 @@ struct NotchLook: Codable, Equatable {
     var hud = HUDStyle.sides, hudNumber = true, overshoot = true
     var wave = WaveStyle.bars
     var duo = true
+    var ears = EarStyle.mini
     var hiddenTabs: [String] = [], tabOrder: [String] = []
     /// The parts that need a differently sized window.
     var frame: [Double] { [openWidth, openHeight, extraWidth, extraHeight, simulatedWidth, pill ? 1 : 0] }

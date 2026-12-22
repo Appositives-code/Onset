@@ -22,7 +22,8 @@ enum Month {
 }
 struct CalendarTab: View {
     @ObservedObject var cal = CalendarStore.shared
-    @State private var month = Date(), day = Calendar.current.startOfDay(for: Date())
+    @State private var month = Date()
+    @State private var day = Calendar.current.startOfDay(for: Date())
     private let c = Calendar.current
     var body: some View {
         HStack(alignment: .top, spacing: 24) {

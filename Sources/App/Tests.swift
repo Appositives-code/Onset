@@ -1,6 +1,8 @@
 import AppKit
 import AVFoundation
+import MetalKit
 import PDFKit
+import SceneKit
 import SwiftUI
 
 /// `Onset --self-test` checks sensors, cleaning and uninstalling against a throwaway home folder.
@@ -158,7 +160,23 @@ extension SelfTest {
 }
 
 extension SelfTest {
+    static func ears() {
+        check("AirPods are known by name and by number", EarKind.bluetooth(name: "Sam's AirPods Pro", major: 4, minor: 6) == .airPods && EarKind.bluetooth(name: "Blue", vendor: 0x4C, product: 0x2014, major: 4, minor: 6) == .airPods)
+        check("everything else worn on the head is headphones", EarKind.bluetooth(name: "AirPods Max", major: 4, minor: 6) == .headphones && EarKind.bluetooth(name: "WH-1000XM5", major: 4, minor: 1) == .headphones && EarKind.bluetooth(name: "x", major: 4, minor: 6) == .headphones)
+        check("speakers and mice aren't headphones", EarKind.bluetooth(name: "Kitchen speaker", major: 4, minor: 6) == nil && EarKind.bluetooth(name: "Boom", major: 4, minor: 5) == nil && EarKind.bluetooth(name: "Magic Mouse", major: 5, minor: 2) == nil)
+        check("wired sets are recognized", EarKind.wired(name: "EarPods", jack: false) == .headphones && EarKind.wired(name: "x", jack: true) == .headphones && EarKind.wired(name: "Studio Display", jack: false) == nil)
+        let p = EarPower(["device_batteryLevelLeft": "84%", "device_batteryLevelRight": "7 %", "device_batteryLevelCase": "60%"]); check("each side's battery is read", p.left == 84 && p.right == 7 && p.box == 60 && p.lowest == 7 && EarPower().lowest == nil)
+        for k in EarKind.allCases { let l = EarModel.build(k); check("the \(k.title) model is whole", l.count > 3 && l.allSatisfy { m in !m.mesh.faces.isEmpty && m.mesh.points.count == m.mesh.normals.count && m.mesh.faces.allSatisfy { Int($0) < m.mesh.points.count } }) }
+        guard let gpu = MTLCreateSystemDefaultDevice() else { print("note  this Mac has no graphics device, so the 3D models weren't drawn"); return }
+        for k in EarKind.allCases {
+            let r = SCNRenderer(device: gpu, options: nil), s = EarScene.scene(k, spin: false), size = CGSize(width: 320, height: 320); r.scene = s; let turner = s.rootNode.childNodes[0]
+            func draw(_ a: CGFloat) -> Data? { turner.eulerAngles.y = a; return r.snapshot(atTime: 0, with: size, antialiasingMode: .multisampling4X).tiffRepresentation }
+            let a = draw(0.45), b = draw(1.6); check("the \(k.title) model draws and turns", a != nil && b != nil && a != b)
+            if let a, let png = NSBitmapImageRep(data: a)?.representation(using: .png, properties: [:]), let d = pictures { try? png.write(to: d.appendingPathComponent("ear-\(k.rawValue).png")) }
+        }
+    }
     static func looks() {
+        ears()
         // Saved settings survive new versions and damaged values
         let half = Data(#"{"pill":true,"corner":"broken","unknown":1}"#.utf8), l = Saved.merge(half, NotchLook())
         check("old settings keep what they had and gain new defaults", l.pill && l.corner == NotchLook().corner && l.hud == .sides)
@@ -301,7 +319,7 @@ enum Snapshots {
             shot(NotchView(model: m, close: {}).background(LinearGradient(colors: [.blue.opacity(0.4), .teal.opacity(0.5)], startPoint: .top, endPoint: .bottom)), CGSize(width: NotchModel.openSize.width + 60, height: open ? NotchModel.openSize.height + 58 : n == "t-message" ? 100 : 70), dir.appendingPathComponent(n + ".png"), dark: true)
         }
         notch("c0-idle"); song(true); notch("c1-music"); notch("c1-music-real", real: true)
-        let ts: [(String, Transient)] = [("volume", .level(.volume, 0.62, muted: false)), ("bright", .level(.brightness, 0.8, muted: false)), ("charge", .power(charging: true, percent: 84)), ("low", .lowBattery(9)), ("device", .device(name: "AirPods Pro", symbol: "airpodspro", battery: 72, connected: true)), ("event", .event(title: "Design review", minutes: 8)), ("heat", .heat(97.4)), ("lock", .lock(true)), ("timer", .timerDone(25)), ("mic", .mic(muted: true)), ("charged", .charged(80)), ("update", .update("1.2")), ("converted", .converted("photo.jpg", failed: 0)), ("message", .message(Note(app: "Messages", bundle: "com.apple.MobileSMS", title: "Sample Friend", body: "Are we still on for lunch tomorrow?")))]
+        let ts: [(String, Transient)] = [("volume", .level(.volume, 0.62, muted: false)), ("bright", .level(.brightness, 0.8, muted: false)), ("charge", .power(charging: true, percent: 84)), ("low", .lowBattery(9)), ("device", .device(name: "AirPods Pro", symbol: "airpodspro", battery: 72, connected: true)), ("ears", .ears(name: "AirPods Pro", .airPods, EarPower(["device_batteryLevelLeft": "84%", "device_batteryLevelRight": "79%", "device_batteryLevelCase": "60%"]), connected: true)), ("event", .event(title: "Design review", minutes: 8)), ("heat", .heat(97.4)), ("lock", .lock(true)), ("timer", .timerDone(25)), ("mic", .mic(muted: true)), ("charged", .charged(80)), ("update", .update("1.2")), ("converted", .converted("photo.jpg", failed: 0)), ("message", .message(Note(app: "Messages", bundle: "com.apple.MobileSMS", title: "Sample Friend", body: "Are we still on for lunch tomorrow?")))]
         for (n, t) in ts { Activities.shared.present(t, for: 9); pump(0.5); notch("t-" + n) }
         Activities.shared.present(.lock(false), for: 0.01); pump(0.6)
         notch("o1-now", open: true); notch("o2-activity", open: true, tab: .activity); notch("o3-power", open: true, tab: .power); notch("o4-tools", open: true, tab: .tools); notch("o5-now-real", real: true, open: true)
