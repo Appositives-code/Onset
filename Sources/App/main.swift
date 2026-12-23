@@ -47,6 +47,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 let args = CommandLine.arguments
+if args.count > 1, ["--self-test", "--snapshots", "--live-check", "--idle-check", "--memory-check", "--tools-check"].contains(args[1]) { // keep every line, and say where a crash happened
+    setvbuf(stdout, nil, _IOLBF, 0)
+    for s in [SIGABRT, SIGSEGV, SIGBUS, SIGILL, SIGTRAP] { signal(s) { n in print("crashed with signal \(n)"); Thread.callStackSymbols.prefix(48).forEach { print($0) }; signal(n, SIG_DFL); raise(n) } }
+}
 if args.count > 1, args[1] == "--self-test" { SelfTest.run(); exit(SelfTest.failed == 0 ? 0 : 1) }
 let app = NSApplication.shared
 if args.count > 2, args[1] == "--snapshots" { Snapshots.run(to: URL(fileURLWithPath: args[2])); exit(0) }

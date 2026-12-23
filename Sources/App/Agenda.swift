@@ -107,5 +107,5 @@ struct LockView: View {
 }
 struct MediaButton: View {
     let s: String, z: CGFloat, t: String; var tint: Color = .white; let a: () -> Void
-    var body: some View { Button(action: a) { Image(systemName: s).font(.system(size: z)).foregroundStyle(tint).frame(width: 30, height: 28).contentShape(Rectangle()).contentTransition(.symbolEffect(.replace)) }.buttonStyle(.plain).help(t).accessibilityLabel(t) }
+    var body: some View { Button(action: a) { Image(systemName: s).font(.system(size: z)).foregroundStyle(tint).frame(width: 30, height: 28).contentShape(Rectangle()).contentTransition(Effects.symbol) }.buttonStyle(.plain).help(t).accessibilityLabel(t) }
 }

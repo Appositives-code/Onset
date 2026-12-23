@@ -93,11 +93,13 @@ struct Moonlight: View {
     /// Places across the width and height, and how bright each star is.
     static let stars: [(Double, Double, Double)] = [(0.06, 0.62, 0.5), (0.13, 0.86, 0.3), (0.24, 0.74, 0.65), (0.35, 0.9, 0.35), (0.47, 0.58, 0.3), (0.55, 0.88, 0.6), (0.66, 0.7, 0.35), (0.93, 0.8, 0.55), (0.97, 0.52, 0.3)]
     var body: some View {
-        Canvas { c, s in
-            let silver = Color(red: 0.80, green: 0.87, blue: 1), m = CGPoint(x: s.width * 0.8, y: -s.height * 0.12), r = max(s.width * 0.5, 60), all = Path(CGRect(origin: .zero, size: s))
-            c.fill(all, with: .radialGradient(Gradient(stops: [.init(color: silver.opacity(0.42), location: 0), .init(color: silver.opacity(0.15), location: 0.3), .init(color: silver.opacity(0), location: 1)]), center: m, startRadius: 0, endRadius: r))
-            guard s.height > 90 else { return }
-            for (x, y, a) in Self.stars { c.fill(Path(ellipseIn: CGRect(x: s.width * x, y: s.height * y, width: 1.6, height: 1.6)), with: .color(silver.opacity(a))) }
+        GeometryReader { g in
+            let s = g.size, silver = Color(red: 0.80, green: 0.87, blue: 1), r: CGFloat = max(s.width * 0.5, 60)
+            RadialGradient(stops: [.init(color: silver.opacity(0.42), location: 0), .init(color: silver.opacity(0.15), location: 0.3), .init(color: silver.opacity(0), location: 1)], center: UnitPoint(x: 0.8, y: -0.12), startRadius: 0, endRadius: r)
+            if s.height > 90 {
+                ForEach(0..<Self.stars.count, id: \.self) { i in let t = Self.stars[i]
+                    Circle().fill(silver.opacity(t.2)).frame(width: 1.6, height: 1.6).position(x: s.width * t.0, y: s.height * t.1) }
+            }
         }.allowsHitTesting(false).accessibilityHidden(true)
     }
 }
@@ -193,4 +195,18 @@ struct BarLook: Codable, Equatable {
     var dockOn = false
     var dockSkin = Skin(.gradient, RGB(hex: 0x16407f), RGB(hex: 0x05070b))
     var dockPad = 6.0, dockCorner = 26.0, dockOpacity = 1.0
+}
+
+/// The blur and symbol animations need a full graphics driver. Intel Macs running as a virtual machine don't have one, and macOS stops the app there, so they get a plain fade.
+enum Effects {
+    static let plain: Bool = {
+        #if arch(x86_64)
+        var v: Int32 = 0, n = MemoryLayout<Int32>.size
+        return sysctlbyname("kern.hv_vmm_present", &v, &n, nil, 0) == 0 && v != 0
+        #else
+        return false
+        #endif
+    }()
+    static let swap: AnyTransition = plain ? .opacity : AnyTransition(.blurReplace)
+    static let symbol: ContentTransition = plain ? .opacity : .symbolEffect(.replace)
 }

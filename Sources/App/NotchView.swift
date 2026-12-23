@@ -154,15 +154,15 @@ struct NotchView: View {
         VStack(spacing: 0) {
             ZStack(alignment: .top) {
                 SkinFill(skin: look.skin)
-                if model.open, look.artGlow, model.tab == .now, let a = media.art { Image(nsImage: a).resizable().aspectRatio(contentMode: .fill).frame(width: 260, height: 200).blur(radius: 60).opacity(0.38).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading).mask(LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)).allowsHitTesting(false).accessibilityHidden(true) }
+                if model.open, look.artGlow, model.tab == .now, let a = media.art { Glow(art: a).frame(width: s.width, height: s.height) }
                 if model.open { OpenPanel(model: model, close: close).padding(.horizontal, 30).transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .top))) }
                 else if let n = message { MessageCard(n: n, preview: prefs.messagePreviews).padding(.top, model.notch.height).padding(.horizontal, 22).transition(.opacity) }
                 else if let g = greeting { EarCard(name: g.0, kind: g.1, power: g.2, on: g.3).padding(.top, model.notch.height + 2).padding(.horizontal, 22).transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .top))) }
                 else { closed.frame(height: model.notch.height).offset(y: pill ? 1 : 0).padding(.horizontal, 14).transition(.opacity)
-                    if let s = sung { Text(s).font(.system(size: 11.5, weight: .medium)).lineLimit(1).minimumScaleFactor(0.75).foregroundStyle(.white.opacity(0.85)).id(s).transition(.blurReplace).padding(.horizontal, 22).padding(.top, model.notch.height + 2) }
+                    if let s = sung { Text(s).font(.system(size: 11.5, weight: .medium)).lineLimit(1).minimumScaleFactor(0.75).foregroundStyle(.white.opacity(0.85)).id(s).transition(Effects.swap).padding(.horizontal, 22).padding(.top, model.notch.height + 2) }
                     if level, case .level(_, let v, let m) = act.current { under(m ? 0 : v) } }
             }
-            .frame(width: s.width, height: s.height)
+            .frame(width: s.width, height: s.height, alignment: .top)
             .clipShape(shape)
             .overlay { if edge == nil, let r = look.skin.rim, s.height > 0 { shape.stroke(r, lineWidth: 1.2).mask(alignment: .bottom) { Rectangle().padding(.top, pill ? 0 : 1.5) }.allowsHitTesting(false) } }
             .overlay { if let e = edge, s.height > 0 { shape.stroke(e, lineWidth: CGFloat(look.outlineWidth)).mask(alignment: .bottom) { Rectangle().padding(.top, pill ? 0 : 1.5) } } }
@@ -190,7 +190,7 @@ struct NotchView: View {
     }
 
     @ViewBuilder private var closed: some View {
-        if let c = act.current { TransientRow(t: c, gap: model.notch.width - 14, wing: wing, look: look).id(c.kind).transition(.blurReplace) }
+        if let c = act.current { TransientRow(t: c, gap: model.notch.width - 14, wing: wing, look: look).id(c.kind).transition(Effects.swap) }
         else if let j = job {
             HStack {
                 if showsMedia, look.duo { Artwork(size: min(20, model.notch.height - 6)) } else { Image(systemName: "arrow.triangle.2.circlepath").foregroundStyle(Theme.accent) }
@@ -285,7 +285,7 @@ struct TransientRow: View {
         case .device(let n, let s, _, _): tag(s, n)
         case .ears(let n, let k, _, let on): if look.ears == .icon { tag(k.symbol, n) } else { EarSpin(kind: k).frame(width: 34, height: 30).opacity(on ? 1 : 0.45).accessibilityLabel("\(n) \(on ? "connected" : "disconnected")") }
         case .focus(let n, let s, _): tag(s, n, Theme.accent)
-        case .lock(let l): Image(systemName: l ? "lock.fill" : "lock.open.fill").contentTransition(.symbolEffect(.replace))
+        case .lock(let l): Image(systemName: l ? "lock.fill" : "lock.open.fill").contentTransition(Effects.symbol)
         case .event(let title, _): tag("calendar", title, Theme.accent)
         case .heat: tag("thermometer.high", "Hot CPU", Theme.flare)
         case .timerDone: tag("timer", "Time's up", Theme.ember)
@@ -327,6 +327,16 @@ struct TransientRow: View {
     }
 }
 
+/// The song's colors, spread softly behind the panel. A few pixels of the cover stretched wide, which costs far less than a live blur.
+struct Glow: View {
+    let art: NSImage
+    var body: some View {
+        Image(nsImage: Self.small(art)).resizable().interpolation(.high).opacity(0.38)
+            .mask(LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: UnitPoint(x: 0.62, y: 0.5))).allowsHitTesting(false).accessibilityHidden(true)
+    }
+    private static var last: (NSImage, NSImage)?
+    static func small(_ i: NSImage) -> NSImage { if let l = last, l.0 === i { return l.1 }; let n = i.compact(4); last = (i, n); return n }
+}
 struct OpenPanel: View {
     @ObservedObject var extras = Tools.shared
     @ObservedObject var model: NotchModel
@@ -430,7 +440,7 @@ struct NowTab: View {
         }
     }
     private func ctl(_ s: String, _ z: CGFloat, _ label: String, _ a: @escaping () -> Void) -> some View {
-        Button(action: a) { Image(systemName: s).font(.system(size: z)).frame(width: 30, height: 28).contentShape(Rectangle()).contentTransition(.symbolEffect(.replace)) }
+        Button(action: a) { Image(systemName: s).font(.system(size: z)).frame(width: 30, height: 28).contentShape(Rectangle()).contentTransition(Effects.symbol) }
             .buttonStyle(.plain).accessibilityLabel(label)
     }
 }
