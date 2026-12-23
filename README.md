@@ -54,6 +54,8 @@ Onset turns the top of your Mac's screen into a place for music, messages, files
 
 ## Install
 
+Version 2.0, described here, is still being tested. The download is version 1.1, which has fewer features and an earlier name and icon.
+
 1. Download `Onset.dmg` from Releases and open it.
 2. Drag Onset to Applications.
 3. Open it. Onset is not notarized by Apple, so macOS blocks the first launch. If you trust it, allow it in System Settings, Privacy & Security.
