@@ -209,5 +209,8 @@ enum Effects {
         #endif
     }()
     static let swap: AnyTransition = plain ? .opacity : AnyTransition(.blurReplace)
-    static let symbol: ContentTransition = plain ? .identity : .symbolEffect(.replace)
+}
+extension View {
+    /// Lets one symbol turn into another.
+    @ViewBuilder func morphs() -> some View { if Effects.plain { self } else { contentTransition(.symbolEffect(.replace)) } }
 }

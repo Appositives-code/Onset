@@ -310,6 +310,8 @@ extension SelfTest {
 
 /// `Onset --snapshots <folder>` draws each view with sample media and live stats, for checking layout.
 enum Snapshots {
+    /// One of every alert.
+    static let alerts: [(String, Transient)] = [("volume", .level(.volume, 0.62, muted: false)), ("bright", .level(.brightness, 0.8, muted: false)), ("charge", .power(charging: true, percent: 84)), ("low", .lowBattery(9)), ("device", .device(name: "AirPods Pro", symbol: "airpodspro", battery: 72, connected: true)), ("ears", .ears(name: "AirPods Pro", .airPods, EarPower(["device_batteryLevelLeft": "84%", "device_batteryLevelRight": "79%", "device_batteryLevelCase": "60%"]), connected: true)), ("event", .event(title: "Design review", minutes: 8)), ("heat", .heat(97.4)), ("lock", .lock(true)), ("timer", .timerDone(25)), ("mic", .mic(muted: true)), ("charged", .charged(80)), ("update", .update("1.2")), ("converted", .converted("photo.jpg", failed: 0)), ("message", .message(Note(app: "Messages", bundle: "com.apple.MobileSMS", title: "Sample Friend", body: "Are we still on for lunch tomorrow?")))]
     static func run(to dir: URL) {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         NSApp.setActivationPolicy(.prohibited)
@@ -326,8 +328,7 @@ enum Snapshots {
             shot(NotchView(model: m, close: {}).background(LinearGradient(colors: [.blue.opacity(0.4), .teal.opacity(0.5)], startPoint: .top, endPoint: .bottom)), CGSize(width: NotchModel.openSize.width + 60, height: open ? NotchModel.openSize.height + 58 : n == "t-message" ? 100 : 70), dir.appendingPathComponent(n + ".png"), dark: true)
         }
         notch("c0-idle"); song(true); notch("c1-music"); notch("c1-music-real", real: true)
-        let ts: [(String, Transient)] = [("volume", .level(.volume, 0.62, muted: false)), ("bright", .level(.brightness, 0.8, muted: false)), ("charge", .power(charging: true, percent: 84)), ("low", .lowBattery(9)), ("device", .device(name: "AirPods Pro", symbol: "airpodspro", battery: 72, connected: true)), ("ears", .ears(name: "AirPods Pro", .airPods, EarPower(["device_batteryLevelLeft": "84%", "device_batteryLevelRight": "79%", "device_batteryLevelCase": "60%"]), connected: true)), ("event", .event(title: "Design review", minutes: 8)), ("heat", .heat(97.4)), ("lock", .lock(true)), ("timer", .timerDone(25)), ("mic", .mic(muted: true)), ("charged", .charged(80)), ("update", .update("1.2")), ("converted", .converted("photo.jpg", failed: 0)), ("message", .message(Note(app: "Messages", bundle: "com.apple.MobileSMS", title: "Sample Friend", body: "Are we still on for lunch tomorrow?")))]
-        for (n, t) in ts { Activities.shared.present(t, for: 9); pump(0.5); notch("t-" + n) }
+        for (n, t) in alerts { Activities.shared.present(t, for: 9); pump(0.5); notch("t-" + n) }
         Activities.shared.present(.lock(false), for: 0.01); pump(0.6)
         notch("o1-now", open: true); notch("o2-activity", open: true, tab: .activity); notch("o3-power", open: true, tab: .power); notch("o4-tools", open: true, tab: .tools); notch("o5-now-real", real: true, open: true)
         notch("o6-shelf", open: true, tab: .shelf); notch("o7-timer", open: true, tab: .timer); notch("o8-inbox", open: true, tab: .inbox)
@@ -352,7 +353,8 @@ enum Snapshots {
         for p in Page.allCases { nav.page = p; if p == .uninstaller { Uninstaller.shared.load(); pump(0.8) }
             shot(Shell(nav: nav), CGSize(width: 860, height: 580), dir.appendingPathComponent("w-\(p.rawValue).png"), dark: p == .temperature || p == .uninstaller) }
     }
-    static func pump(_ s: Double) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
+    /// Runs the app for a while. Finished objects are let go after each step, as they are after each event in the running app.
+    static func pump(_ s: Double) { let end = Date().addingTimeInterval(s); repeat { autoreleasepool { _ = RunLoop.main.run(until: min(end, Date().addingTimeInterval(0.05))) } } while Date() < end }
     static func shot<V: View>(_ v: V, _ s: CGSize, _ u: URL, dark: Bool) {
         let w = NSWindow(contentRect: NSRect(origin: NSPoint(x: -5000, y: -5000), size: s), styleMask: .borderless, backing: .buffered, defer: false)
         w.isReleasedWhenClosed = false; w.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
@@ -384,18 +386,18 @@ enum LiveCheck {
         let rest = Footprint.now; SelfTest.check("memory at rest", rest > 0 && rest < limit, mb(rest))
         let song: [String: Any] = ["title": "Test", "track": "t", "playing": true, "duration": 100.0]
         var peak = rest, after: [Double] = []
-        for _ in 0..<5 {
+        for _ in 0..<5 { autoreleasepool {
             for p in Page.allCases { MainWindow.shared.show(p); pump(0.3); peak = max(peak, Footprint.now) }
             MainWindow.shared.close(); Launcher.shared.show(); pump(0.8); peak = max(peak, Footprint.now); Launcher.shared.hide()
             Media.shared.apply(song); NotchManager.shared.toggle(); pump(0.5); NotchManager.shared.toggle()
             for k in EarKind.allCases { Activities.shared.present(.ears(name: "Test", k, EarPower(), connected: true)); pump(0.7) }; peak = max(peak, Footprint.now); Activities.shared.dismiss()
             Footprint.release(); pump(2); after.append(Footprint.now)
-        }
+        } }
         print("INFO memory: at rest \(mb(rest)), highest while in use \(mb(peak)), after each round \(after.map(mb).joined(separator: ", "))")
         SelfTest.check("memory after use", after.last! < limit, mb(after.last!))
         SelfTest.check("memory does not keep growing", after.last! - after[1] < 20, "from \(mb(after[1])) to \(mb(after.last!))")
         if SelfTest.failed > 0 { // say which part keeps memory
-            func part(_ n: String, _ f: () -> Void) { let a = Footprint.now; for _ in 0..<3 { f(); Footprint.release(); pump(0.4) }; pump(1.5); print(String(format: "INFO memory kept by %@: %.1f MB each time", n, (Footprint.now - a) / 3)) }
+            func part(_ n: String, _ f: () -> Void) { let a = Footprint.now; for _ in 0..<3 { autoreleasepool { f(); Footprint.release(); pump(0.4) } }; pump(1.5); print(String(format: "INFO memory kept by %@: %.1f MB each time", n, (Footprint.now - a) / 3)) }
             part("an empty window") { MainWindow.shared.show(nil); pump(0.3); MainWindow.shared.close() }
             for p in Page.allCases { part("page \(p.rawValue)") { MainWindow.shared.show(p); pump(0.3); MainWindow.shared.close() } }
             part("launcher") { Launcher.shared.show(); pump(0.8); Launcher.shared.hide() }
@@ -453,6 +455,8 @@ enum LiveCheck {
         Activities.shared.present(.message(Note(app: "P", bundle: nil, title: "P", body: "P"))); pump(0.2); ck("messages hidden while locked", Activities.shared.current?.kind != "message")
         NotchManager.shared.unlocked(); pump(0.6)
         ck("returns after unlock", onscreen(NotchManager.shared.controllers[0].panel) && !Activities.shared.locked)
+        for (n, t) in Snapshots.alerts { print("INFO showing the \(n) alert"); Activities.shared.present(t, for: 0.4); pump(0.35); if Activities.shared.current == nil { print("note  the \(n) alert is switched off or waits its turn") }; pump(0.4) }
+        ck("every alert comes and goes", onscreen(NotchManager.shared.controllers[0].panel))
         print("INFO accessibility \(KeyTap.trusted), helper \(Power.shared.installed), gpuswitch \(Power.shared.gpuMode.map(String.init) ?? "none")")
 
         // Uninstall a throwaway app through the real folders and the real Trash.

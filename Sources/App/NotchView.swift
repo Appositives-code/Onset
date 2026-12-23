@@ -285,7 +285,7 @@ struct TransientRow: View {
         case .device(let n, let s, _, _): tag(s, n)
         case .ears(let n, let k, _, let on): if look.ears == .icon { tag(k.symbol, n) } else { EarSpin(kind: k).frame(width: 34, height: 30).opacity(on ? 1 : 0.45).accessibilityLabel("\(n) \(on ? "connected" : "disconnected")") }
         case .focus(let n, let s, _): tag(s, n, Theme.accent)
-        case .lock(let l): Image(systemName: l ? "lock.fill" : "lock.open.fill").contentTransition(Effects.symbol)
+        case .lock(let l): Image(systemName: l ? "lock.fill" : "lock.open.fill").morphs()
         case .event(let title, _): tag("calendar", title, Theme.accent)
         case .heat: tag("thermometer.high", "Hot CPU", Theme.flare)
         case .timerDone: tag("timer", "Time's up", Theme.ember)
@@ -440,7 +440,7 @@ struct NowTab: View {
         }
     }
     private func ctl(_ s: String, _ z: CGFloat, _ label: String, _ a: @escaping () -> Void) -> some View {
-        Button(action: a) { Image(systemName: s).font(.system(size: z)).frame(width: 30, height: 28).contentShape(Rectangle()).contentTransition(Effects.symbol) }
+        Button(action: a) { Image(systemName: s).font(.system(size: z)).frame(width: 30, height: 28).contentShape(Rectangle()).morphs() }
             .buttonStyle(.plain).accessibilityLabel(label)
     }
 }

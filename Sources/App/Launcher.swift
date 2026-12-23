@@ -231,7 +231,7 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
     func hide(keep: Bool = false) {
         guard let w = panel else { return }
         panel = nil; monitors.forEach(NSEvent.removeMonitor); monitors = []; closedAt = Date(); dragging = nil; if !keep { renaming = nil }
-        w.delegate = nil; w.orderOut(nil); w.close()
+        w.delegate = nil; w.orderOut(nil); w.close(); DispatchQueue.main.async { w.contentView = nil } // the contents go once this click is over, whoever still holds the window
         DispatchQueue.main.asyncAfter(deadline: .now() + 180) { [weak self] in guard let self, !self.visible, Date().timeIntervalSince(self.closedAt) > 175 else { return }; self.letGo(); Footprint.trim() }
     }
     func windowDidResignKey(_ n: Notification) { if dragging == nil { hide() } }
