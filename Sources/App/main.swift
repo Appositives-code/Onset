@@ -27,7 +27,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         em.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x"); em.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c"); em.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v"); em.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         NSApp.mainMenu = main
         Footprint.start(); Stats.shared.start(); Battery.shared.start(); Volume.shared.start(); Media.shared.start(); Power.shared.start(); CalendarStore.shared.start()
-        Inbox.shared.start(); Online.shared.start(); Clipboard.shared.refresh(); Switches.shared.refresh(); Bluetooth.shared.start(); Cords.shared.start(); KeyTap.shared.refresh(); NotchManager.shared.start(); Backdrops.shared.start(); Launcher.shared.start(); Tools.shared.begin()
+        Inbox.shared.start(); Online.shared.start(); Clipboard.shared.refresh(); Switches.shared.refresh(); Bluetooth.shared.start(); Cords.shared.start(); KeyTap.shared.refresh(); NotchManager.shared.start(); Backdrops.shared.start(); Launcher.newShortcut(); Launcher.shared.start(); Tools.shared.begin()
         if !UserDefaults.standard.bool(forKey: "welcomed") { UserDefaults.standard.set(true, forKey: "welcomed"); MainWindow.shared.show(.settings) }
         else if Updater.justUpdated { MainWindow.shared.show(.settings) }
     }
@@ -54,7 +54,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 let args = CommandLine.arguments
-if args.count > 1, ["--self-test", "--snapshots", "--live-check", "--idle-check", "--memory-check", "--tools-check"].contains(args[1]) { // keep every line, and say where a crash happened
+if args.count > 1, ["--self-test", "--snapshots", "--live-check", "--idle-check", "--memory-check", "--tools-check", "--fan-check"].contains(args[1]) { // keep every line, and say where a crash happened
     setvbuf(stdout, nil, _IOLBF, 0)
     for s in [SIGABRT, SIGSEGV, SIGBUS, SIGILL, SIGTRAP] { signal(s) { n in print("crashed with signal \(n)"); Thread.callStackSymbols.prefix(48).forEach { print($0) }; signal(n, SIG_DFL); raise(n) } }
 }
@@ -65,6 +65,7 @@ if args.count > 1, args[1] == "--live-check" { LiveCheck.run() }
 if args.count > 1, args[1] == "--idle-check" { LiveCheck.idle() }
 if args.count > 1, args[1] == "--memory-check" { LiveCheck.memory() }
 if args.count > 1, args[1] == "--two-windows" { QuitCheck.windows() }
+if args.count > 1, args[1] == "--fan-check" { exit(FanCheck.run() ? 0 : 1) }
 if args.count > 1, args[1] == "--tools-check" { exit(ToolsCheck.run() ? 0 : 1) }
 let delegate = AppDelegate()
 app.delegate = delegate

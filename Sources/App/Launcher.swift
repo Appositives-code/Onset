@@ -5,6 +5,10 @@ import UniformTypeIdentifiers
 
 struct Shortcut: Codable, Equatable {
     var code: UInt32, mods: UInt32
+    /// Stands in for a key when a shortcut is only modifiers, tapped together.
+    static let noKey = UInt32(0xFFFF)
+    var tap: Bool { code == Self.noKey }
+    static func tap(_ m: Int) -> Shortcut { Shortcut(code: noKey, mods: UInt32(m)) }
     static func carbon(_ f: NSEvent.ModifierFlags) -> UInt32 { (f.contains(.command) ? UInt32(cmdKey) : 0) | (f.contains(.shift) ? UInt32(shiftKey) : 0) | (f.contains(.option) ? UInt32(optionKey) : 0) | (f.contains(.control) ? UInt32(controlKey) : 0) }
     /// A plain letter would swallow normal typing, so those need Command, Option or Control. Function keys may stand alone.
     static func ok(code: UInt32, mods: UInt32) -> Bool { mods & UInt32(cmdKey | optionKey | controlKey) != 0 || functionKeys.keys.contains(Int(code)) }
@@ -12,6 +16,7 @@ struct Shortcut: Codable, Equatable {
     private static let named = [kVK_Space: "Space", kVK_Return: "Return", kVK_Tab: "Tab", kVK_Escape: "Esc", kVK_LeftArrow: "←", kVK_RightArrow: "→", kVK_UpArrow: "↑", kVK_DownArrow: "↓", kVK_Home: "Home", kVK_End: "End", kVK_PageUp: "Page Up", kVK_PageDown: "Page Down"]
     var text: String {
         let m = (mods & UInt32(controlKey) != 0 ? "⌃" : "") + (mods & UInt32(optionKey) != 0 ? "⌥" : "") + (mods & UInt32(shiftKey) != 0 ? "⇧" : "") + (mods & UInt32(cmdKey) != 0 ? "⌘" : "")
+        if tap { return m }
         return m + (Self.functionKeys[Int(code)] ?? Self.named[Int(code)] ?? Self.letter(code))
     }
     private static func letter(_ c: UInt32) -> String {
@@ -40,7 +45,7 @@ struct LaunchPrefs: Codable, Equatable {
     var home = 1
     var scanHome = false, hidden: [String] = [], names: [String: String] = [:]
     var corner = Corner.off
-    var shortcut: Shortcut? = Shortcut(code: UInt32(kVK_Space), mods: UInt32(cmdKey | shiftKey))
+    var shortcut: Shortcut? = Shortcut.tap(controlKey | cmdKey)
     var modeShortcut: Shortcut?
     static let columnRange = 3...10, rowRange = 2...7
     var cols: Int { min(10, max(3, columns)) }
@@ -343,8 +348,13 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
     // MARK: Shortcuts, saving and backups
 
     private(set) var shortcutFailed = false
-    private func register() {
+    static let spare = Shortcut(code: UInt32(kVK_Space), mods: UInt32(cmdKey | shiftKey))
+    /// Moves the shortcut everyone started with to Control and Command, once. One you chose yourself stays.
+    static func newShortcut(_ d: UserDefaults = .standard) { guard !d.bool(forKey: "launchTap") else { return }; d.set(true, forKey: "launchTap"); if Prefs.shared.launch.shortcut == spare { Prefs.shared.launch.shortcut = LaunchPrefs().shortcut } }
+    func register() {
         let a = Hotkeys.shared.bind("launcher", p.on ? p.shortcut : nil) { Launcher.shared.toggle() }, b = Hotkeys.shared.bind("launcher.mode", p.on ? p.modeShortcut : nil) { Launcher.shared.flip() }
+        // Watching modifiers needs Accessibility. Until that is allowed, the older shortcut keeps the launcher reachable.
+        Hotkeys.shared.bind("launcher.spare", p.on && p.shortcut?.tap == true && !AXIsProcessTrusted() ? Self.spare : nil) { Launcher.shared.toggle() }
         shortcutFailed = !a || !b
         objectWillChange.send()
     }
@@ -517,7 +527,7 @@ struct TileView: View {
 /// Records the next key press as a shortcut.
 struct ShortcutField: View {
     @Binding var value: Shortcut?
-    @State private var recording = false; @State private var monitor: Any?; @State private var note: String?
+    @State private var recording = false; @State private var monitor: Any?; @State private var note: String?; @State private var held: UInt32 = 0
     var body: some View {
         HStack(spacing: 6) {
             if let n = note { Text(n).font(.system(size: 11)).foregroundStyle(.secondary) }
@@ -526,15 +536,20 @@ struct ShortcutField: View {
         }.onDisappear { stop() }
     }
     private func start() {
-        recording = true; note = nil
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in
+        recording = true; note = nil; held = 0; Hotkeys.shared.paused = true
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { e in
+            if e.type == .flagsChanged { // two or more modifiers let go without a key are a shortcut too
+                let m = Shortcut.carbon(e.modifierFlags); held |= m
+                if m == 0 { if held.nonzeroBitCount > 1 { value = Shortcut.tap(Int(held)); stop() }; held = 0 }
+                return e
+            }
             if Int(e.keyCode) == kVK_Escape { stop(); return nil }
             let m = Shortcut.carbon(e.modifierFlags), c = UInt32(e.keyCode)
             if Shortcut.ok(code: c, mods: m) { value = Shortcut(code: c, mods: m); stop() } else { note = "Add Command, Option or Control" }
             return nil
         }
     }
-    private func stop() { recording = false; if let m = monitor { NSEvent.removeMonitor(m); monitor = nil } }
+    private func stop() { if recording { DispatchQueue.main.async { Hotkeys.shared.paused = false } }; recording = false; if let m = monitor { NSEvent.removeMonitor(m); monitor = nil } }
 }
 struct LauncherPage: View {
     @ObservedObject var p = Prefs.shared
@@ -547,6 +562,7 @@ struct LauncherPage: View {
                 Toggle("Use the launcher", isOn: $p.launch.on)
                 HStack { Text("Open and close").font(.system(size: 13)); Spacer(); ShortcutField(value: $p.launch.shortcut) }
                 if !p.launch.wheel { HStack { Text("Switch between full screen and compact").font(.system(size: 13)); Spacer(); ShortcutField(value: $p.launch.modeShortcut) } }
+                if p.launch.shortcut?.tap == true { Text(AXIsProcessTrusted() ? "Press \(p.launch.shortcut!.text) together and let go." : "\(p.launch.shortcut!.text) needs Accessibility access. Until you allow it, use \(Launcher.spare.text).").font(.system(size: 12)).foregroundStyle(.secondary) }
                 if l.shortcutFailed { Text("Another app already uses that shortcut. Choose a different one.").font(.system(size: 12)).foregroundStyle(Theme.ember) }
                 HStack { Text("Open from a screen corner").font(.system(size: 13)); Spacer(); Picker("Corner", selection: $p.launch.corner) { ForEach(LaunchPrefs.Corner.allCases) { Text($0.title).tag($0) } }.labelsHidden().frame(width: 150) }
                 HStack { Text("Style").font(.system(size: 13)); Spacer(); Picker("Style", selection: style) { Text("Wheel").tag(0); Text("Full screen").tag(1); Text("Compact").tag(2) }.pickerStyle(.segmented).labelsHidden().frame(width: 260) }

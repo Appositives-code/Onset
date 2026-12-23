@@ -208,8 +208,8 @@ struct PerformancePage: View {
                 #if arch(x86_64)
                 if !s.fans.isEmpty { Panel {
                     HStack { Text("Fans").font(.headline); Spacer(); Text(s.fans.map { "\(Int($0.rpm))" }.joined(separator: " and ") + " rpm").foregroundStyle(.secondary).monospacedDigit() }.font(.system(size: 12.5))
-                    Picker("Control", selection: Binding(get: { p.fanPercent != nil }, set: { p.setFan($0 ? pct : nil) })) { Text("Automatic").tag(false); Text("Manual").tag(true) }.pickerStyle(.segmented).labelsHidden().fixedSize().frame(maxWidth: .infinity, alignment: .leading)
-                    if p.fanPercent != nil { HStack { Slider(value: $pct, in: 0...100, step: 5) { editing in if !editing { p.setFan(pct) } }; Text("\(Int(pct))%").monospacedDigit().frame(width: 40, alignment: .trailing) } }
+                    Picker("Control", selection: Binding(get: { p.keep.on ? 2 : p.fanPercent != nil ? 1 : 0 }, set: { if $0 == 2 { p.setKeep(true) } else { p.setFan($0 == 1 ? pct : nil) } })) { Text("Automatic").tag(0); Text("Manual").tag(1); Text("Keep a temperature").tag(2) }.pickerStyle(.segmented).labelsHidden().fixedSize().frame(maxWidth: .infinity, alignment: .leading)
+                    if p.keep.on { KeepEditor() } else if p.fanPercent != nil { HStack { Slider(value: $pct, in: 0...100, step: 5) { editing in if !editing { p.setFan(pct) } }; Text("\(Int(pct))%").monospacedDigit().frame(width: 40, alignment: .trailing) } }
                     Text("Onset gives control back to macOS if the CPU reaches \(Prefs.shared.temp(92, digits: 0)) or if Onset quits.").font(.system(size: 11.5)).foregroundStyle(.secondary)
                 } }
                 #endif

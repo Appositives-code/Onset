@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import AVFoundation
 import MetalKit
 import PDFKit
@@ -229,6 +230,30 @@ extension SelfTest {
             let g = AppRing(n), pts = (0..<n).map(g.point), near = (0..<n).flatMap { i in (0..<i).map { j in hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y) } }.min() ?? 99
             check("app wheel of \(n) finds each app and keeps them apart", g.total == n && (0..<n).allSatisfy { g.hit(pts[$0]) == $0 } && near >= 60 && g.hit(.zero) == nil && g.hit(CGPoint(x: g.edge + 40, y: 0)) == nil, "closest \(near), size \(g.size)")
         }
+        do {
+            // A pretend Mac: work heats it, fans cool it, and macOS alone lets it run hotter.
+            func run(_ work: Double, _ r: KeepRange, from: Double = 60, ticks: Int = 400) -> (temps: [Double], moves: [FanKeeper.Move], away: Bool) {
+                var k = FanKeeper(), t = from, ts: [Double] = [], ms: [FanKeeper.Move] = []
+                for i in 0..<ticks { let m = k.step(t + (i % 7 == 0 ? 3 : 0), r); let f: Double; if case .fan(let p) = m { f = Double(p) / 100 } else { f = 0.5 }; t += (30 + work * (1.3 - 0.5 * f) - t) * 0.08; ts.append(t); ms.append(m) }
+                return (ts, ms, k.away)
+            }
+            let r = KeepRange(on: true, low: 80, high: 85), mid = run(52, r).temps.suffix(100)
+            check("fans keep the CPU inside the range", mid.allSatisfy { $0 > 78 && $0 < 85.5 }, "\(mid.min()!) to \(mid.max()!)")
+            let easy = run(20, r); check("fans stay slow when the Mac is cool", easy.moves.last == .fan(0) && !easy.away)
+            let hard = run(80, r); check("macOS takes the fans when it stays too hot", hard.away && hard.moves.last == .auto && hard.moves.contains(.fan(100)), "\(hard.temps.last!)")
+            var k = FanKeeper(); _ = k.step(82, r); check("one short spike does not hand the fans over", k.step(91, r) != .auto && k.step(82, r) != .auto); check("no reading hands the fans over", k.step(nil, r) == .auto && k.away)
+            for _ in 0..<30 { _ = k.step(70, r) }; check("the range starts again once it cools down", !k.away && k.step(70, r) == .fan(0))
+            var h = FanKeeper(); check("hot graphics speed up the fans, and very hot ones go to macOS", h.step(60, gpu: 91, r) == .fan(50) && h.step(60, gpu: 80, r) == .fan(0) && [98, 98, 98].map { h.step(60, gpu: $0, r) }.last == .auto && (0..<9).map { _ in h.step(60, gpu: 95, r) }.last == .auto && h.step(60, gpu: 85, r) == .fan(0))
+            let hot = ["TG0P": 78.0, "TGDD": 89, "TCGC": 86], nap = ["TG0P": 50.0, "TCGC": 61]; check("the graphics temperature is the chip's own", SMC.graphics { hot[$0] } == 89 && SMC.graphics { nap[$0] } == 61 && SMC.graphics { ["TG0P": 50.0][$0] } == 50); let off = ["TG0P": 52.0, "TGDD": 35, "TGDE": 35, "TGDF": 55, "TCGC": 57]; check("a sleeping graphics chip is not shown as cold", SMC.graphics { off[$0] } == 57 && SMC.asleep { off[$0] } && !SMC.asleep { hot[$0] })
+            var g = KeepRange(); g.setHigh(200); let top = g; g.setLow(200); let push = g; g.setHigh(0); check("the range stays safe", top.high == 90 && push.low == 87 && push.high == 90 && g.high == 53 && g.low == 50, "\(top) \(push) \(g)")
+        }
+        do {
+            let c = UInt32(controlKey), m = UInt32(cmdKey), both = c | m
+            func tap(_ e: [(UInt32?, Double)]) -> UInt32? { var t = ModTap(), out: UInt32?; for (x, at) in e { if let r = t.see(x, at: at) { out = r } }; return out }
+            check("Control and Command tapped together are noticed", tap([(c, 0), (both, 0.05), (m, 0.15), (0, 0.2)]) == both && tap([(m, 0), (both, 0.05), (0, 0.2)]) == both)
+            check("other keys, clicks, slow holds and single modifiers are not", tap([(c, 0), (both, 0.05), (nil, 0.1), (both, 0.12), (0, 0.2)]) == nil && tap([(c, 0), (both, 0.1), (0, 1.5)]) == nil && tap([(c, 0), (0, 0.1), (m, 0.2), (0, 0.3)]) == nil && tap([(both, 0), (both | UInt32(shiftKey), 0.1), (0, 0.2)]) != both)
+            check("the launcher opens with Control and Command", LaunchPrefs().shortcut == Shortcut.tap(controlKey | cmdKey) && LaunchPrefs().shortcut?.text == "⌃⌘")
+        }
         check("app wheel starts at the top and goes clockwise", AppRing(4).hit(CGPoint(x: 0, y: 104)) == 0 && AppRing(4).hit(CGPoint(x: 104, y: 0)) == 1 && AppRing(0).hit(CGPoint(x: 0, y: 104)) == nil && AppRing(99).total == AppRing.most)
         check("older settings get the wheel and keep the rest", { let l = Saved.merge(Data(#"{"compact":true,"columns":5}"#.utf8), LaunchPrefs()); return l.wheel && l.ring == nil && l.compact && l.columns == 5 }())
         check("wheel keys", { if case .convert? = Wheel.Mode.from(.shift), case .tools? = Wheel.Mode.from(.command), case .actions? = Wheel.Mode.from(.control), Wheel.Mode.from([]) == nil { return true }; return false }())
@@ -363,6 +388,7 @@ enum Snapshots {
         Wheel.shared.set(.convert, files: [URL(fileURLWithPath: "/tmp/photo.png")]); shot(WheelView().background(Color.gray), CGSize(width: 340, height: 340), dir.appendingPathComponent("l2-wheel.png"), dark: true)
         Launcher.shared.apps = AppEntry.scan(["/System/Applications"]); Launcher.shared.layout.sync(Launcher.shared.apps.map(\.id)); let skin = Prefs.shared.launch.skin; Prefs.shared.launch.skin = Skin.presets[1].1
         let ring = Prefs.shared.launch.ring, sys = Launcher.shared.apps.map(\.id); Prefs.shared.launch.ring = Array(sys.prefix(8)); Launcher.shared.cursor = 2; shot(AppWheelView().background(Color.gray), CGSize(width: 400, height: 400), dir.appendingPathComponent("l5-appwheel.png"), dark: true)
+        shot(Panel { Text("Fans").font(.headline); KeepEditor() }.padding(20).background(Color(nsColor: .windowBackgroundColor)), CGSize(width: 670, height: 230), dir.appendingPathComponent("l8-fans.png"), dark: true)
         shot(LauncherPage().background(Color(nsColor: .windowBackgroundColor)), CGSize(width: 670, height: 1000), dir.appendingPathComponent("l7-settings.png"), dark: true)
         Prefs.shared.launch.skin = skin; Prefs.shared.launch.ring = Array(sys.prefix(24)); Launcher.shared.cursor = 14; shot(AppWheelView().background(Color.white), CGSize(width: 560, height: 560), dir.appendingPathComponent("l6-appwheel-24.png"), dark: true); Prefs.shared.launch.ring = ring; Prefs.shared.launch.skin = Skin.presets[1].1
         shot(LauncherView(compact: false), CGSize(width: 1280, height: 800), dir.appendingPathComponent("l3-launcher.png"), dark: true); Launcher.shared.query = "cal"; shot(LauncherView(compact: true), CGSize(width: 860, height: 600), dir.appendingPathComponent("l4-search.png"), dark: true); Launcher.shared.query = ""; Prefs.shared.launch.skin = skin

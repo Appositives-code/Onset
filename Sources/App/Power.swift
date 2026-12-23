@@ -16,6 +16,11 @@ final class Power: ObservableObject {
     @Published var lowPower = false
     @Published var gpuMode: Int?          // 0 integrated, 1 discrete, 2 automatic
     @Published var fanPercent: Double?    // nil means macOS is in charge
+    /// Keeps the CPU between two temperatures. It carries on the next time Onset opens.
+    @Published var keep = Saved.read("fanKeep", KeepRange(), .standard) { didSet { Saved.write(keep, "fanKeep", .standard) } }
+    @Published private(set) var keepAway = false
+    @Published private(set) var keepFan: Int?
+    private var keeper = FanKeeper(), keepTimer: Timer?
     @Published var awake = false
     @Published var busy = false
     @Published var message: String?
@@ -25,6 +30,7 @@ final class Power: ObservableObject {
     static let sock = "/var/run/app.cove.helper.sock"
 
     var profile: Profile? {
+        if keep.on { return nil }
         if lowPower && fanPercent == nil { return .quiet }
         if !lowPower && fanPercent == nil && (gpuMode == nil || gpuMode == 2) { return .balanced }
         if !lowPower, let f = fanPercent, f >= 60 { return .boost }
@@ -35,6 +41,7 @@ final class Power: ObservableObject {
         _ = ProcessInfo.processInfo.isLowPowerModeEnabled
         NotificationCenter.default.addObserver(forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { [weak self] _ in self?.refresh() }
         refresh(); beat = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in self?.heartbeat() }
+        keepTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in self?.keepStep() }
     }
     func refresh() {
         q.async {
@@ -59,6 +66,31 @@ final class Power: ObservableObject {
             }
         }
     }
+    /// Every step sends a speed, which also tells the helper that Onset is still running.
+    private func keepStep() {
+        guard installed, keep.on else { return }; let r = keep
+        q.async {
+            let t = SMC.shared.read()
+            DispatchQueue.main.async {
+                guard self.keep.on, !self.busy else { return }; let was = self.keeper.away, m = self.keeper.step(t.cpu, gpu: t.gpu, r); var cmd: String?, pct: Int?
+                switch m { case .fan(let p): cmd = "fan \(p)"; pct = p; case .auto: cmd = was ? nil : "fan auto" }
+                self.keepAway = self.keeper.away; self.keepFan = pct; guard let cmd else { return }
+                self.q.async {
+                    let a = Self.ask(cmd)
+                    DispatchQueue.main.async {
+                        guard self.keep.on, a != "ok" else { return }; self.keepFan = nil
+                        if a == nil { self.installed = false } else { self.keeper.leave(); self.keepAway = true }
+                    }
+                }
+            }
+        }
+    }
+    func setKeep(_ on: Bool) {
+        keeper = FanKeeper(); keepAway = false; keepFan = nil; keep.on = on
+        if on { fanPercent = nil; keepStep() } else { send(["fan auto"]) { self.fanPercent = nil } }
+    }
+    /// Choosing a speed or profile by hand ends the range.
+    private func endKeep() { if keep.on { keep.on = false; keepAway = false; keepFan = nil } }
     static func ask(_ cmd: String) -> String? {
         let f = socket(AF_UNIX, SOCK_STREAM, 0); guard f >= 0 else { return nil }
         defer { close(f) }
@@ -84,14 +116,14 @@ final class Power: ObservableObject {
         }
     }
     func apply(_ p: Profile) {
-        let gpu = gpuMode != nil
+        let gpu = gpuMode != nil; endKeep()
         switch p {
         case .quiet: send(["fan auto", "lowpower 1"]) { self.fanPercent = nil }
         case .balanced: send(["fan auto", "lowpower 0"] + (gpu ? ["gpu 2"] : [])) { self.fanPercent = nil }
         case .boost: send(["lowpower 0", "fan 70"]) { self.fanPercent = 70 }
         }
     }
-    func setFan(_ p: Double?) { send([p.map { "fan \(Int($0))" } ?? "fan auto"]) { self.fanPercent = p } }
+    func setFan(_ p: Double?) { endKeep(); send([p.map { "fan \(Int($0))" } ?? "fan auto"]) { self.fanPercent = p } }
     func setLowPower(_ on: Bool) { send(["lowpower \(on ? 1 : 0)"]) {} }
     func setGPU(_ m: Int) { send(["gpu \(m)"]) {} }
     func setAwake(_ on: Bool) {
@@ -99,7 +131,7 @@ final class Power: ObservableObject {
             awake = IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleDisplaySleep as CFString, IOPMAssertionLevel(kIOPMAssertionLevelOn), "Onset is keeping this Mac awake" as CFString, &assertion) == kIOReturnSuccess
         } else if !on, assertion != 0 { IOPMAssertionRelease(assertion); assertion = 0; awake = false; Awake.shared.ended() }
     }
-    func shutdown() { if fanPercent != nil { _ = Self.ask("fan auto") }; setAwake(false) }
+    func shutdown() { if fanPercent != nil || keep.on { _ = Self.ask("fan auto") }; setAwake(false) }
 
     // MARK: helper install
 
@@ -125,7 +157,7 @@ final class Power: ObservableObject {
         guard let h = Bundle.main.url(forAuxiliaryExecutable: "onset-helper") else { message = "The helper is missing from the app."; return }
         admin(Self.installScript, [h.path, "\(getuid())"], "Onset needs to install its helper to control fans, Low Power Mode and graphics switching.")
     }
-    func removeHelper() { fanPercent = nil; admin(Self.removeScript, [], "Onset will remove its performance helper.") }
+    func removeHelper() { endKeep(); fanPercent = nil; admin(Self.removeScript, [], "Onset will remove its performance helper.") }
     private func admin(_ s: String, _ a: [String], _ p: String) {
         busy = true; message = nil
         q.async {

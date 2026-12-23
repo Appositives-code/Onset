@@ -252,10 +252,11 @@ final class Tools: ObservableObject {
 final class Hotkeys {
     static let shared = Hotkeys()
     private var refs: [String: (EventHotKeyRef, UInt32, Shortcut)] = [:], runs: [UInt32: () -> Void] = [:], next: UInt32 = 100, handler: EventHandlerRef?
-    func release(_ name: String, unless s: Shortcut?) { if let r = refs[name], r.2 != s { UnregisterEventHotKey(r.0); runs[r.1] = nil; refs[name] = nil } }
+    func release(_ name: String, unless s: Shortcut?) { if let t = taps[name], t.0 != s { taps[name] = nil; watch() }; if let r = refs[name], r.2 != s { UnregisterEventHotKey(r.0); runs[r.1] = nil; refs[name] = nil } }
     /// Returns false when another app holds the keys.
     @discardableResult func bind(_ name: String, _ s: Shortcut?, _ run: @escaping () -> Void) -> Bool {
         if let r = refs[name] { if r.2 == s { runs[r.1] = run; return true }; UnregisterEventHotKey(r.0); runs[r.1] = nil; refs[name] = nil }
+        taps[name] = nil; if let s, s.tap { taps[name] = (s, run); watch(); return true }; watch()
         guard let s else { return true }
         if handler == nil {
             var t = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
@@ -266,6 +267,33 @@ final class Hotkeys {
         next += 1; var r: EventHotKeyRef?
         guard RegisterEventHotKey(s.code, s.mods, EventHotKeyID(signature: OSType(0x4F4E5354), id: next), GetApplicationEventTarget(), 0, &r) == noErr, let r else { return false }
         refs[name] = (r, next, s); runs[next] = run; return true
+    }
+    /// Shortcuts made only of modifiers, such as Control and Command. macOS has no hot key for those, so Onset watches for them.
+    private var taps: [String: (Shortcut, () -> Void)] = [:], monitors: [Any] = [], tap = ModTap(), trusted = false
+    /// True while a shortcut is being recorded.
+    var paused = false
+    private func watch() {
+        if taps.isEmpty { monitors.forEach(NSEvent.removeMonitor); monitors = []; return }; guard monitors.isEmpty else { return }
+        trusted = AXIsProcessTrusted(); tap = ModTap()
+        let see: (NSEvent) -> Void = { [weak self] e in
+            guard let self else { return }; let m = self.tap.see(e.type == .flagsChanged ? Shortcut.carbon(e.modifierFlags) : nil, at: e.timestamp)
+            if let m, !self.paused { self.taps.values.filter { $0.0.mods == m }.forEach { $0.1() } }
+        }
+        let what: NSEvent.EventTypeMask = [.flagsChanged, .keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel]
+        monitors = [NSEvent.addGlobalMonitorForEvents(matching: what, handler: see), NSEvent.addLocalMonitorForEvents(matching: what) { see($0); return $0 }].compactMap { $0 }
+    }
+    /// A watcher made before Accessibility was allowed never hears anything, so start again when that changes.
+    func recheck() { guard !taps.isEmpty, AXIsProcessTrusted() != trusted else { return }; monitors.forEach(NSEvent.removeMonitor); monitors = []; watch(); Launcher.shared.register() }
+}
+
+/// Notices modifiers pressed together and let go quickly, with no key or click in between, so ⌃⌘F never counts as ⌃⌘.
+struct ModTap {
+    private var most: UInt32 = 0, since = 0.0, spoiled = false
+    /// Pass the modifiers now held, or nil for any other key, click or scroll. Returns the modifiers that were tapped.
+    mutating func see(_ m: UInt32?, at t: Double) -> UInt32? {
+        guard let m else { if most != 0 { spoiled = true }; return nil }
+        if m == 0 { defer { most = 0; spoiled = false }; return !spoiled && most.nonzeroBitCount > 1 && t - since < 0.6 ? most : nil }
+        if most == 0 { since = t }; most |= m; return nil
     }
 }
 

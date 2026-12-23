@@ -36,8 +36,10 @@ final class SMC {
         for i in 0..<max(0, onset_smc_count()) {
             guard onset_smc_key_at(i, &k) == 0, k[0] == 84 /* T */ else { continue }
             let key = String(cString: k)
-            guard onset_smc_read(key, &v, &t) == 0, t[0] == 115 && t[1] == 112 || t[0] == 102, v > 5, v < 125 else { continue }
+            guard onset_smc_read(key, &v, &t) == 0, t[0] == 115 && t[1] == 112 || t[0] == 102 else { continue }
+            // A graphics chip that is asleep reads nothing now and wakes later, so known sensors are kept whatever they say.
             if let n = Self.names[key] { temps.append((key, n.0, n.1)); continue }
+            guard v > 5, v < 125 else { continue }
             #if arch(arm64)
             if key.hasPrefix("Tp") || key.hasPrefix("Te") { temps.append((key, "CPU sensor \(key)", .cpu)) }
             else if key.hasPrefix("Tg") { temps.append((key, "GPU sensor \(key)", .gpu)) }
@@ -48,16 +50,21 @@ final class SMC {
         }
         temps.sort { $0.group.order != $1.group.order ? $0.group.order < $1.group.order : $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
+    /// A sleeping Radeon reports a fixed 35° while the metal beside it is warmer. A chip that is on is never the cooler of the two.
+    static func asleep(_ at: (String) -> Double?) -> Bool { guard let chip = at("TGDD"), let near = at("TG0P") else { return false }; return chip < near - 3 || chip == 35 && at("TGDE") == 35 }
+    /// The graphics chip itself. The sensor beside it reads about 10° lower, so that one is the last resort. With the Radeon asleep, the Intel graphics are the ones working.
+    static func graphics(_ at: (String) -> Double?) -> Double? { asleep(at) ? at("TCGC") ?? at("TG0P") : at("TGDD") ?? at("TGDF") ?? at("TCGC") ?? at("TG0P") }
     func read() -> (sensors: [Sensor], cpu: Double?, gpu: Double?, fans: [Fan], watts: Double?) {
         lock.lock(); defer { lock.unlock() }
         if !scanned { scan() }
         var out: [Sensor] = [], v = 0.0
-        for t in temps where onset_smc_read(t.key, &v, nil) == 0 && v > 0 && v < 130 { out.append(Sensor(id: t.key, name: t.name, group: t.group, value: v)) }
+        for t in temps where onset_smc_read(t.key, &v, nil) == 0 && v > 5 && v < 130 { out.append(Sensor(id: t.key, name: t.name, group: t.group, value: v)) }
         func at(_ k: String) -> Double? { out.first { $0.id == k }?.value }
+        if Self.asleep(at) { out.removeAll { ["TGDD", "TGDE", "TGDF"].contains($0.id) } }
         let cores = out.filter { $0.group == .cpu && $0.name.hasPrefix("Core ") }.map(\.value)
         let armCPU = out.filter { $0.name.hasPrefix("CPU sensor") }.map(\.value), armGPU = out.filter { $0.group == .gpu }.map(\.value)
         let cpu = at("TCXC") ?? cores.max() ?? armCPU.max() ?? at("TC0P")
-        let gpu = at("TG0P") ?? at("TCGC") ?? armGPU.max()
+        let gpu = Self.graphics(at) ?? armGPU.max()
         var fans: [Fan] = []
         if onset_smc_read("FNum", &v, nil) == 0 {
             for i in 0..<Int(v) {
