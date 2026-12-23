@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.2
+
+- Keep the CPU between two temperatures you choose, such as 80° and 85°. The fans speed up as it warms through the range, and macOS takes them back if it stays above it. Find it on the Performance page under Fans.
+- The graphics temperature now comes from the graphics chip itself. It used to come from a sensor beside the chip, which read about 10° too low.
+- The launcher opens when you press Control and Command together and let go. A shortcut you chose yourself stays as it is.
+- Any Onset shortcut can now be two or more modifier keys with no other key.
+
 ## 2.1
 
 - The launcher is now a wheel around the pointer with only the apps you choose. Point at one and click, or use the arrow keys, a number or the first letter of its name. Clicking the middle closes it.

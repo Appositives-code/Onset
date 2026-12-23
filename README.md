@@ -24,7 +24,7 @@ Onset turns the top of your Mac's screen into a place for music, messages, files
 - WebP, more video formats, Crop video and Sound to video need FFmpeg, which you install yourself
 
 **Launcher**
-- Command, Shift and Space opens a wheel around the pointer with the apps you choose
+- Control and Command together open a wheel around the pointer with the apps you choose
 - Or a grid of every app, with search, pages, folders and layout backups
 - Your own background, shortcut and hot corner
 
@@ -47,6 +47,7 @@ Onset turns the top of your Mac's screen into a place for music, messages, files
 - CPU, GPU, memory, storage, network and power use, with the busiest apps
 - Every temperature sensor the Mac reports, to a tenth of a degree
 - Quiet, Balanced and Full power modes, with fan and graphics control
+- Fans that keep the CPU between two temperatures you choose
 - A cleaner for caches, logs, developer files, old installers and the Trash
 - An uninstaller that finds an app's leftover files and moves everything to the Trash
 
