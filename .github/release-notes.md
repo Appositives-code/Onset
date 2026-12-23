@@ -151,4 +151,4 @@ Onset has no account and no analytics. By default it makes one request, a daily 
 
 - Onset is checked on a Mac with an Intel processor. It includes an Apple silicon version, which has not been tested yet. If something goes wrong there, please open an issue.
 - The Windows version does not support PCs with an ARM processor yet.
-- Some features rely on private macOS interfaces, so a macOS update could break them.
+- Some features rely on private macOS interfaces, so a macOS update could break them until Onset is updated.
