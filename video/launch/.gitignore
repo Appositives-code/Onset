@@ -2,3 +2,7 @@
 *.wav
 part*
 st-*
+voice/k.onnx
+voice/voices.bin
+voice/sherpa*
+__pycache__

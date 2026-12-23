@@ -9,3 +9,12 @@
 5. `node thumb.js` draws the thumbnail.
 
 Needs Playwright, ffmpeg, ImageMagick, and Python with numpy, scipy and soundfile. The typeface is Inter (SIL Open Font License).
+
+## Narration
+
+`voice/say.py` holds the script with its timings and speaks it with Kokoro (open model, Apache 2.0): put `kokoro-v1.0.onnx` as `k.onnx` and `voices-v1.0.bin` as `voices.bin` in `voice/`, from the kokoro-onnx releases, plus sherpa-onnx's `whisper-base.en` folder for checking. Then, in `voice/`:
+
+- `python say.py .95 am_michael` speaks every line, and reports late or misheard ones
+- `bash go.sh am_michael onset-launch-voice` mixes it over the music and joins it to the film (`g.mp4`, the grained encode from step 4)
+
+The British version is `say.py .92 bm_daniel`.

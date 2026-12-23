@@ -114,3 +114,11 @@ Read the original again when a video needs its specialty. Nothing here is copied
 | mvanhorn/last30days-skill | Finding what people talk about before choosing a topic |
 | cloudflare/security-audit-skill, NVIDIA/SkillSpector | Checking code, and checking a skill before installing it |
 | stablyai/orca | Running several coding agents side by side |
+
+## Narration
+
+- The owner likes a calm, warm, understated product-film narrator. Short sentences, a real pause before the turn, silence where the picture is already saying it. Never copy a real person's voice.
+- Say something the headline doesn't: the voice completes the text on screen, it doesn't read it out.
+- Speak each line as its own file and place it on its shot. Shorten the words when a line runs long, don't speed up the voice.
+- Dip the music about 8 dB under each line, starting just before it. Then run a speech recognizer over the finished mix to prove every word survives.
+- Check ElevenLabs credits before planning on it. Kokoro (open, runs here) is the fallback: `video/launch/voice` has the scripts.
