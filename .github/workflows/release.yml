@@ -1,0 +1,58 @@
+name: Release
+# Builds the downloads and puts them in a draft release with its notes. Someone still has to publish the draft.
+# Runs when the notes change. The checks are in the Check and Windows workflows.
+on:
+  push:
+    branches-ignore: [main]
+    paths: ['.github/release-notes.md', '.github/workflows/release.yml']
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: |
+          dotnet publish windows -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o out
+          mv out/Onset.exe Onset-Windows-x64.exe; sha256sum *.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: Onset-Windows-x64.exe
+          retention-days: 14
+  mac:
+    # Every Mac makes the same download, for Intel and Apple silicon. The first one to finish makes the draft.
+    needs: windows
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel, macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          bash build.sh; lipo -archs build/Onset.app/Contents/MacOS/Onset
+          bash make-dmg.sh; mv ../Onset.dmg .; shasum -a 256 Onset.dmg
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-windows
+      - run: |
+          V=v$(plutil -extract CFBundleShortVersionString raw Info.plist)
+          D=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq ".[]|select(.tag_name==\"$V\" and .target_commitish==\"$GITHUB_SHA\" and (.assets|length)==2)|.id")
+          [ -z "$D" ] || { echo "Another Mac already made this draft."; exit 0; }
+          NOTES=.github/release-notes.md bash .github/draft.sh "$V" "Onset ${V#v}" Onset.dmg Onset-Windows-x64.exe
