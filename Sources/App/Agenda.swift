@@ -18,6 +18,12 @@ enum Month {
         let first = c.date(from: c.dateComponents([.year, .month], from: d))!, back = (c.component(.weekday, from: first) - c.firstWeekday + 7) % 7
         return (0..<42).compactMap { c.date(byAdding: .day, value: $0 - back, to: first) }
     }
+    /// Every day an event touches between two dates. One that ends at midnight does not touch the next day.
+    static func covered(_ start: Date, _ end: Date, _ from: Date, _ to: Date, _ c: Calendar = .current) -> Set<Date> {
+        var out = Set<Date>(), d = c.startOfDay(for: max(start, from)); let stop = min(end, to)
+        repeat { if d >= from, d < to { out.insert(d) }; guard let n = c.date(byAdding: .day, value: 1, to: d) else { break }; d = n } while d < stop
+        return out
+    }
     static func initials(_ c: Calendar = .current) -> [String] { let s = c.veryShortStandaloneWeekdaySymbols; return (0..<7).map { s[($0 + c.firstWeekday - 1) % 7] } }
 }
 struct CalendarTab: View {

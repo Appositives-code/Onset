@@ -136,6 +136,8 @@ struct MixerList: View {
                     } label: { Image(systemName: mix.output.isEmpty ? "ellipsis.circle" : "airplayaudio") }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel("Options for \(a.name)")
                 }
             }
+            let gone = t.sound.apps.filter { $0.value.hidden }.map(\.key)
+            if !gone.isEmpty { HStack { Text("\(gone.count) hidden").font(.system(size: 11.5)).foregroundStyle(.secondary); Spacer(); Button("Show again") { for k in gone { m.set(k) { $0.hidden = false } } }.controlSize(.small) } }
         }.onAppear { outs = Audio.devices(input: false) }
     }
 }
@@ -145,12 +147,12 @@ struct MixerList: View {
 /// Reacts when speakers, headphones and microphones come and go.
 final class SoundDesk {
     static let shared = SoundDesk()
-    private var listening = false, before: [Audio.Device] = [], main: AudioObjectID = 0
+    private var listening = false, before: [Audio.Device] = [], mics: Set<String> = [], main: AudioObjectID = 0
     private lazy var block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in self?.changed() }
     func refresh() {
         let t = Tools.shared, want = t.has(.audioOrder) || t.has(.quietUnplug) || t.has(.micKey) || t.has(.mixer)
         if want != listening { listening = want; for s in [kAudioHardwarePropertyDevices, kAudioHardwarePropertyDefaultOutputDevice] { var a = Audio.addr(s); if want { AudioObjectAddPropertyListenerBlock(Audio.system, &a, .main, block) } else { AudioObjectRemovePropertyListenerBlock(Audio.system, &a, .main, block) } } }
-        if want { before = Audio.devices(input: false); main = Audio.current(input: false); order() }
+        if want { before = Audio.devices(input: false); mics = Set(Audio.devices(input: true).map(\.uid)); main = Audio.current(input: false); order() }
         t.has(.mixer) ? Mixer.shared.start() : Mixer.shared.stop(); if t.has(.mixer) { Mixer.shared.refresh() }; MusicBlock.set(t.has(.musicBlock))
     }
     private func changed() {
@@ -158,7 +160,7 @@ final class SoundDesk {
         if t.has(.quietUnplug), let old = before.first(where: { $0.id == main }), old.portable, !now.contains(where: { $0.uid == old.uid }) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { if let v = Volume.shared.level, v > Float(t.sound.unplugLevel) { _ = Volume.shared.set(Float(t.sound.unplugLevel)) } }
         }
-        let arrived = now.count != before.count; before = now; main = Audio.current(input: false); if arrived { order() }
+        let heard = Set(Audio.devices(input: true).map(\.uid)), arrived = heard != mics || Set(now.map(\.uid)) != Set(before.map(\.uid)); before = now; mics = heard; main = Audio.current(input: false); if arrived { order() }
         if t.has(.micKey), MicMute.shared.on { MicMute.shared.apply(true) }; if t.has(.mixer) { Mixer.shared.refresh() }
     }
     /// The first name on the list that is connected.

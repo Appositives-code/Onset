@@ -288,8 +288,8 @@ final class ShelfNear {
         guard monitor == nil else { return }; count = NSPasteboard(name: .drag).changeCount
         monitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDragged, .leftMouseUp, .leftMouseDown]) { [weak self] e in
             guard let self else { return }; let b = NSPasteboard(name: .drag)
-            if e.type != .leftMouseDragged { self.count = b.changeCount; self.turns = []; self.dir = 0; if e.type == .leftMouseUp { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { if Shelf.shared.files.isEmpty { self.hide() } } }; return }
-            guard Tools.shared.clip.shake, self.panel == nil, b.changeCount != self.count, b.types?.contains(.fileURL) == true else { return }
+            if e.type != .leftMouseDragged { self.count = b.changeCount; self.turns = []; self.dir = 0; self.lastX = 0; if e.type == .leftMouseUp { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { if Shelf.shared.files.isEmpty { self.hide() } } }; return }
+            guard Tools.shared.clip.shake, self.panel == nil, !Wheel.shared.visible, b.changeCount != self.count, b.types?.contains(.fileURL) == true else { return }
             if self.shook(x: NSEvent.mouseLocation.x, at: CACurrentMediaTime()) { self.show() }
         }
     }

@@ -18,8 +18,13 @@ final class Wheel: ObservableObject {
     @Published private(set) var choices: [Choice] = []
     @Published fileprivate(set) var hover: Int?
     private(set) var files: [URL] = []
-    private var panel: NSPanel?
-    static let size: CGFloat = 340, inner: CGFloat = 58, outer: CGFloat = 158
+    private(set) var panel: NSPanel?
+    /// The window is larger than the drawing, so a pointer that strays a little past the edge still counts.
+    static let size: CGFloat = 340, inner: CGFloat = 58, outer: CGFloat = 158, reach: CGFloat = 400
+    /// Replaced only by the live check, so it needs no real drag.
+    static var pointer: () -> NSPoint = { NSEvent.mouseLocation }, board: () -> NSPasteboard = { NSPasteboard(name: .drag) }
+    /// Set when the wheel was left behind or had nothing to offer. It stays away until the key changes or another drag starts.
+    private var refused: Mode?
     var visible: Bool { panel != nil }
 
     static func choices(_ m: Mode, _ files: [URL]) -> [Choice] {
@@ -35,21 +40,32 @@ final class Wheel: ObservableObject {
     /// Called for every movement of a file drag in any app.
     func dragged(_ flags: NSEvent.ModifierFlags) {
         guard Prefs.shared.convert.wheel, !Activities.shared.locked else { return }
-        guard let m = Mode.from(flags) else { if visible, flags.intersection([.shift, .command, .control, .option]).isEmpty { hide() }; return }
-        if visible { if m != mode { set(m); if choices.isEmpty { hide() } }; return }
+        guard let m = Mode.from(flags) else { if flags.intersection([.shift, .command, .control, .option]).isEmpty { reset() }; return }
+        if let w = panel {
+            if m != mode { set(m) }
+            let p = Self.pointer(); if choices.isEmpty || Self.left(CGPoint(x: p.x - w.frame.midX, y: p.y - w.frame.midY)) { hide(); refused = m }
+            return
+        }
+        if refused == m { return }; refused = nil
         if let b = NSWorkspace.shared.frontmostApplication?.bundleIdentifier, Prefs.shared.convert.excluded.contains(b) { return }
-        files = Self.read(NSPasteboard(name: .drag)); guard !files.isEmpty else { return }
-        set(m); guard !choices.isEmpty else { return }
-        show(NSEvent.mouseLocation)
+        files = Self.read(Self.board()); guard !files.isEmpty else { refused = m; return }
+        set(m); guard !choices.isEmpty else { refused = m; return }
+        show(Self.pointer())
     }
+    /// Far enough from the middle to mean the drag is going somewhere else.
+    static func left(_ p: CGPoint) -> Bool { hypot(p.x, p.y) > outer + 120 }
+    /// Ready for the next drag, or for the key to be pressed again.
+    func reset() { refused = nil; hide() }
     static func read(_ b: NSPasteboard) -> [URL] { (b.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []).filter { !$0.hasDirectoryPath || $0.pathExtension == "rtfd" } }
     func set(_ m: Mode, files f: [URL]? = nil) { if let f { files = f }; mode = m; hover = nil; choices = Self.choices(m, files) }
     private func show(_ p: NSPoint) {
-        let s = Self.size, a = NSScreen.screens.first { $0.frame.contains(p) }?.frame ?? .zero
+        let s = Self.size, big = Self.reach, a = NSScreen.screens.first { $0.frame.contains(p) }?.frame ?? .zero
         let x = min(max(p.x - s / 2, a.minX), a.maxX - s), y = min(max(p.y - s / 2, a.minY), a.maxY - s)
-        let w = NSPanel(contentRect: NSRect(x: x, y: y, width: s, height: s), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        let w = NSPanel(contentRect: NSRect(x: x - (big - s) / 2, y: y - (big - s) / 2, width: big, height: big), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         w.isOpaque = false; w.backgroundColor = .clear; w.hasShadow = false; w.level = .popUpMenu; w.isReleasedWhenClosed = false; w.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
-        let t = DropRing(frame: NSRect(x: 0, y: 0, width: s, height: s)), h = NSHostingView(rootView: WheelView()); h.frame = t.bounds; t.addSubview(h)
+        // Said outright, or macOS lets drags fall through every see-through gap and the wheel would lose the file there.
+        w.ignoresMouseEvents = false
+        let t = DropRing(frame: NSRect(x: 0, y: 0, width: big, height: big)), h = NSHostingView(rootView: WheelView()); h.frame = t.bounds.insetBy(dx: (big - s) / 2, dy: (big - s) / 2); t.addSubview(h)
         w.contentView = t; w.orderFrontRegardless(); panel = w
     }
     func hide() { panel?.orderOut(nil); panel = nil; hover = nil }
@@ -60,7 +76,9 @@ final class Wheel: ObservableObject {
         let step = 2 * Double.pi / Double(count); var a = atan2(Double(p.x), Double(p.y)); if a < 0 { a += 2 * .pi }
         return Int((a + step / 2) / step) % count
     }
-    fileprivate func point(_ p: NSPoint) { let h = Self.slice(CGPoint(x: p.x - Self.size / 2, y: p.y - Self.size / 2), count: choices.count); if h != hover { hover = h } }
+    fileprivate func point(_ p: NSPoint) { let h = Self.slice(CGPoint(x: p.x - Self.reach / 2, y: p.y - Self.reach / 2), count: choices.count); if h != hover { hover = h } }
+    /// The pointer went off the window. The wheel stays where it is, so coming back picks up where it was.
+    fileprivate func away() { if hover != nil { hover = nil } }
     fileprivate func drop(_ f: [URL]) -> Bool {
         defer { hide() }
         guard let h = hover, choices.indices.contains(h), !f.isEmpty else { return false }
@@ -75,7 +93,8 @@ private final class DropRing: NSView {
     private func op(_ i: NSDraggingInfo) -> NSDragOperation { [.copy, .generic, .link, .move].first { i.draggingSourceOperationMask.contains($0) } ?? [] }
     override func draggingEntered(_ i: NSDraggingInfo) -> NSDragOperation { draggingUpdated(i) }
     override func draggingUpdated(_ i: NSDraggingInfo) -> NSDragOperation { Wheel.shared.point(convert(i.draggingLocation, from: nil)); return Wheel.shared.hover == nil ? [] : op(i) }
-    override func draggingExited(_ i: NSDraggingInfo?) { Wheel.shared.hide() }
+    override func draggingExited(_ i: NSDraggingInfo?) { Wheel.shared.away() }
+    override func draggingEnded(_ i: NSDraggingInfo) { Wheel.shared.hide() }
     override func prepareForDragOperation(_ i: NSDraggingInfo) -> Bool { Wheel.shared.hover != nil }
     override func performDragOperation(_ i: NSDraggingInfo) -> Bool { Wheel.shared.drop(Wheel.read(i.draggingPasteboard)) }
 }
@@ -202,9 +221,10 @@ struct ImageEditor: View {
 }
 
 struct PageOrganizer: View {
-    struct Sheet: Identifiable, Equatable { let id = UUID(), page: Int; var turn = 0; let thumb: NSImage }
+    struct Sheet: Identifiable, Equatable { let id = UUID(), page: Int; var turn = 0 }
     let url: URL, close: () -> Void
     @State private var sheets: [Sheet] = []
+    @State private var file: PDFDocument? = nil
     @State private var error: String? = nil
     var body: some View {
         VStack(spacing: 0) {
@@ -217,23 +237,29 @@ struct PageOrganizer: View {
                 Button("Save a copy") { let u = url, l = sheets.map { (page: $0.page, turn: $0.turn) }; Jobs.shared.start("Organize pages", [(u.lastPathComponent, { [try $0.assemble(u, l)] })]); close() }.buttonStyle(.borderedProminent).disabled(sheets.isEmpty).keyboardShortcut(.defaultAction) }.padding(14)
         }.tint(Theme.accentDeep).onAppear {
             guard let d = PDFDocument(url: url), !d.isLocked else { error = "The PDF could not be opened."; return }
-            sheets = (0..<min(d.pageCount, 500)).compactMap { k in d.page(at: k).map { Sheet(page: k, thumb: $0.thumbnail(of: NSSize(width: 220, height: 260), for: .cropBox)) } }
+            file = d; sheets = (0..<d.pageCount).map { Sheet(page: $0) }
         }
     }
     private func cell(_ i: Int, _ s: Sheet) -> some View {
         VStack(spacing: 7) {
-                        Image(nsImage: s.thumb).resizable().aspectRatio(contentMode: .fit).rotationEffect(.degrees(Double(s.turn))).frame(width: 110, height: 130).shadow(color: .black.opacity(0.3), radius: 3, y: 1)
+                        PageThumb(page: file?.page(at: s.page)).rotationEffect(.degrees(Double(s.turn))).frame(width: 110, height: 130).shadow(color: .black.opacity(0.3), radius: 3, y: 1)
                         Text("Page \(s.page + 1)").font(.system(size: 11)).foregroundStyle(.secondary)
                         HStack(spacing: 9) {
                             b("arrow.left", "Move earlier") { if i > 0 { sheets.swapAt(i, i - 1) } }.disabled(i == 0)
                             b("rotate.right", "Rotate") { sheets[i].turn = (sheets[i].turn + 90) % 360 }
-                            b("plus.square.on.square", "Duplicate") { sheets.insert(Sheet(page: s.page, turn: s.turn, thumb: s.thumb), at: i + 1) }
+                            b("plus.square.on.square", "Duplicate") { sheets.insert(Sheet(page: s.page, turn: s.turn), at: i + 1) }
                             b("trash", "Remove") { sheets.remove(at: i) }.disabled(sheets.count == 1)
                             b("arrow.right", "Move later") { if i < sheets.count - 1 { sheets.swapAt(i, i + 1) } }.disabled(i == sheets.count - 1)
                         }
                     }
     }
     private func b(_ s: String, _ t: String, _ a: @escaping () -> Void) -> some View { Button { withAnimation(.easeOut(duration: 0.15), a) } label: { Image(systemName: s).font(.system(size: 11)) }.buttonStyle(.plain).help(t).accessibilityLabel(t) }
+}
+
+/// Draws a page only once it scrolls into view, so long documents open at once.
+private struct PageThumb: View {
+    let page: PDFPage?; @State private var image: NSImage?
+    var body: some View { ZStack { if let image { Image(nsImage: image).resizable().aspectRatio(contentMode: .fit) } else { Color.white.opacity(0.08) } }.onAppear { if image == nil { image = page?.thumbnail(of: NSSize(width: 220, height: 260), for: .cropBox) } } }
 }
 
 // MARK: Pages

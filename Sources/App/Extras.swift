@@ -38,7 +38,11 @@ final class Countdown: ObservableObject {
     @Published private(set) var end: Date?
     @Published private(set) var paused: Double?
     @Published private(set) var total = 0.0
-    private var t: Timer?
+    private var t: Timer?, wake: Any?
+    /// A timer stands still while the Mac sleeps, so it is set again on waking.
+    init() { wake = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in self?.catchUp() } }
+    deinit { if let w = wake { NSWorkspace.shared.notificationCenter.removeObserver(w) } }
+    func catchUp() { guard let e = end else { return }; let s = e.timeIntervalSinceNow; if s <= 0 { finish() } else { run(s) } }
     var active: Bool { end != nil || paused != nil }
     var left: Double { paused ?? max(0, end?.timeIntervalSinceNow ?? 0) }
     var progress: Double { total > 0 ? 1 - left / total : 0 }
@@ -62,6 +66,7 @@ final class Countdown: ObservableObject {
     func add(_ s: Double) { guard active else { return }; let n = max(1, left + s); total = max(total + s, n); if paused != nil { paused = n } else { run(n) } }
     func cancel() { t?.invalidate(); end = nil; paused = nil; total = 0; round = nil; stage = nil }
     private func finish() {
+        t?.invalidate()
         if let r = round { NSSound(named: "Glass")?.play(); round = r + 1; stretch(); if round != nil, let s = stage { Activities.shared.present(.notice("timer", s.components(separatedBy: ",")[0], "\(Int(total / 60)) min", warn: false), for: 6) }; return }
         let mins = Int((total / 60).rounded()); cancel(); NSSound(named: "Glass")?.play(); Activities.shared.present(.timerDone(mins), for: 8) }
 }

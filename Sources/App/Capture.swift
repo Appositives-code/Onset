@@ -236,7 +236,7 @@ enum Pins {
     private static var all: [NSPanel] = []
     static func add(_ i: CGImage, scale: CGFloat) {
         let z = NSSize(width: CGFloat(i.width) / scale, height: CGFloat(i.height) / scale), k = min(1, 700 / max(z.width, z.height)), p = KeyPanel.make(NSSize(width: max(80, z.width * k), height: max(60, z.height * k)), Image(decorative: i, scale: scale).resizable().aspectRatio(contentMode: .fit)); p.level = .floating; p.styleMask.insert(.resizable); p.contentAspectRatio = z
-        p.onKey = { e in if Int(e.keyCode) == kVK_Escape { p.orderOut(nil); all.removeAll { $0 === p }; return true }; return false }; all.append(p); p.makeKeyAndOrderFront(nil); Banner.shared.show("Pinned. Escape closes it.", symbol: "pin")
+        p.onKey = { [weak p] e in if Int(e.keyCode) == kVK_Escape { p?.orderOut(nil); all.removeAll { $0 === p }; return true }; return false }; all.append(p); p.makeKeyAndOrderFront(nil); Banner.shared.show("Pinned. Escape closes it.", symbol: "pin")
     }
 }
 
@@ -298,7 +298,7 @@ final class ShotEditor: ObservableObject {
     init(_ i: CGImage, scale: CGFloat) { base = i; self.scale = scale }
     static func open(_ i: CGImage, scale: CGFloat) {
         let e = ShotEditor(i, scale: scale), s = NSScreen.main?.visibleFrame.size ?? NSSize(width: 1200, height: 800), w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: min(s.width * 0.85, max(820, CGFloat(i.width) / scale + 60)), height: min(s.height * 0.85, max(460, CGFloat(i.height) / scale + 150))), styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
-        w.title = "Screenshot"; w.isReleasedWhenClosed = false; w.appearance = NSAppearance(named: .darkAqua); w.contentMinSize = NSSize(width: 760, height: 380); w.contentView = NSHostingView(rootView: EditorView(e: e) { [weak w] in w?.close() }); w.center(); open.removeAll { !$0.isVisible }; open.append(w); NSApp.activate(ignoringOtherApps: true); w.makeKeyAndOrderFront(nil)
+        w.title = "Screenshot"; w.isReleasedWhenClosed = false; w.appearance = NSAppearance(named: .darkAqua); w.contentMinSize = NSSize(width: 760, height: 380); w.contentView = NSHostingView(rootView: EditorView(e: e) { [weak w] in w?.close() }); w.center(); open.removeAll { !$0.isVisible && !$0.isMiniaturized }; open.append(w); NSApp.activate(ignoringOtherApps: true); w.makeKeyAndOrderFront(nil)
     }
     var result: CGImage? { commit(); return Painter.finish(base, marks, crop: crop, back: back, scale: scale) }
     func add(_ m: Mark) { marks.append(m); undone = [] }
@@ -354,6 +354,7 @@ final class Recorder: NSObject, ObservableObject, SCStreamOutput, SCStreamDelega
     static let shared = Recorder()
     @Published private(set) var began: Date?
     @Published private(set) var paused = false
+    private var restingSince: Date?
     private var stream: SCStream?, writer: AVAssetWriter?, video: AVAssetWriterInput?, sound: AVAssetWriterInput?, voice: AVAssetWriterInput?, mic: AVCaptureSession?, url: URL?, item: NSStatusItem?, tick: Timer?, opened = false, busy = false
     private let q = DispatchQueue(label: "app.cove.recorder", qos: .userInitiated); private var hold = false, gap = CMTime.zero, stoppedAt: CMTime?, last = CMTime.zero
     var on: Bool { began != nil }
@@ -363,7 +364,7 @@ final class Recorder: NSObject, ObservableObject, SCStreamOutput, SCStreamDelega
         for i in 0..<max(0, t.recCount) { DispatchQueue.main.asyncAfter(deadline: .now() + Double(i)) { Banner.shared.show("\(t.recCount - i)", symbol: "record.circle") } }
         DispatchQueue.main.asyncAfter(deadline: .now() + Double(max(0, t.recCount))) { Banner.shared.hide(); Task { @MainActor in
             if t.recMic, !(await AVCaptureDevice.requestAccess(for: .audio)) { Banner.shared.show("Recording without the microphone. Allow it in Privacy settings.", symbol: "mic.slash") }
-            do { try await self.run(s, area, window, t) } catch { self.clean(); Banner.shared.show("Recording couldn't start: \(error.localizedDescription)", symbol: "exclamationmark.triangle") }; self.busy = false
+            do { try await self.run(s, area, window, t) } catch { self.mic?.stopRunning(); self.writer?.cancelWriting(); self.clean(); Banner.shared.show("Recording couldn't start: \(error.localizedDescription)", symbol: "exclamationmark.triangle") }; self.busy = false
         } }
     }
     @MainActor private func run(_ s: NSScreen, _ area: CGRect, _ window: CGWindowID?, _ t: ToolPrefs) async throws {
@@ -379,11 +380,11 @@ final class Recorder: NSObject, ObservableObject, SCStreamOutput, SCStreamDelega
         if t.recMic, AVCaptureDevice.authorizationStatus(for: .audio) == .authorized, let d = AVCaptureDevice.default(for: .audio), let i = try? AVCaptureDeviceInput(device: d) { let n = AVCaptureSession(), o = AVCaptureAudioDataOutput(); if n.canAddInput(i), n.canAddOutput(o) { n.addInput(i); n.addOutput(o); o.setSampleBufferDelegate(self, queue: q); let a = AVAssetWriterInput(mediaType: .audio, outputSettings: aac); a.expectsMediaDataInRealTime = true; w.add(a); voice = a; mic = n } }
         guard w.startWriting() else { throw w.error ?? CocoaError(.fileWriteUnknown) }; writer = w; url = u; opened = false; hold = false; gap = .zero; stoppedAt = nil
         let x = SCStream(filter: f, configuration: g, delegate: self); try x.addStreamOutput(self, type: .screen, sampleHandlerQueue: q); if t.recSound { try x.addStreamOutput(self, type: .audio, sampleHandlerQueue: q) }; stream = x; try await x.startCapture(); if let m = mic { q.async { m.startRunning() } }
-        began = Date(); paused = false; let i = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength); i.button?.target = self; i.button?.action = #selector(clicked); i.button?.sendAction(on: [.leftMouseUp, .rightMouseUp]); i.button?.toolTip = "Click to stop. Right-click to pause."; item = i; tick = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.title() }; title()
+        began = Date(); paused = false; restingSince = nil; let i = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength); i.button?.target = self; i.button?.action = #selector(clicked); i.button?.sendAction(on: [.leftMouseUp, .rightMouseUp]); i.button?.toolTip = "Click to stop. Right-click to pause."; item = i; tick = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.title() }; title()
     }
-    private func title() { guard let b = began else { return }; item?.button?.title = (paused ? "❚❚ " : "● ") + Countdown.clock(Date().timeIntervalSince(b).rounded(.down)) }
+    private func title() { guard let b = began else { return }; item?.button?.title = (paused ? "❚❚ " : "● ") + Countdown.clock((restingSince ?? Date()).timeIntervalSince(b).rounded(.down)) }
     @objc private func clicked() { if NSApp.currentEvent?.type == .rightMouseUp { pause() } else { stop() } }
-    func pause() { guard on else { return }; paused.toggle(); let p = paused; q.async { self.hold = p; if p { self.stoppedAt = self.last } }; title() }
+    func pause() { guard on else { return }; paused.toggle(); let p = paused; if p { restingSince = Date() } else if let r = restingSince { began = began?.addingTimeInterval(Date().timeIntervalSince(r)); restingSince = nil }; q.async { self.hold = p; if p { self.stoppedAt = self.last } }; title() }
     /// Moves a sample earlier by the time spent paused, so pauses leave no gap.
     private func shift(_ b: CMSampleBuffer) -> CMSampleBuffer? {
         guard gap != .zero else { return b }; var n = 0; CMSampleBufferGetSampleTimingInfoArray(b, entryCount: 0, arrayToFill: nil, entriesNeededOut: &n); var t = [CMSampleTimingInfo](repeating: CMSampleTimingInfo(), count: n); CMSampleBufferGetSampleTimingInfoArray(b, entryCount: n, arrayToFill: &t, entriesNeededOut: nil)
@@ -400,11 +401,12 @@ final class Recorder: NSObject, ObservableObject, SCStreamOutput, SCStreamDelega
     }
     func captureOutput(_ o: AVCaptureOutput, didOutput b: CMSampleBuffer, from c: AVCaptureConnection) { write(b, voice, picture: false) }
     func stream(_ s: SCStream, didStopWithError e: Error) { DispatchQueue.main.async { if self.on { self.stop() } } }
-    func stop() {
-        guard on, !busy else { return }; busy = true; began = nil; tick?.invalidate(); if let i = item { NSStatusBar.system.removeStatusItem(i) }; item = nil; let s = stream, m = mic, w = writer, u = url
+    func stop(quitting: (() -> Void)? = nil) {
+        guard on, !busy else { quitting?(); return }; busy = true; began = nil; tick?.invalidate(); if let i = item { NSStatusBar.system.removeStatusItem(i) }; item = nil; let s = stream, m = mic, w = writer, u = url
         Task { @MainActor in
             try? await s?.stopCapture(); m?.stopRunning(); q.sync { self.video?.markAsFinished(); self.sound?.markAsFinished(); self.voice?.markAsFinished() }
             if opened { await w?.finishWriting() } else { w?.cancelWriting() }; let ok = w?.status == .completed, why = w?.error?.localizedDescription; clean(); busy = false
+            if let quitting { quitting(); return }
             guard ok, let u else { Banner.shared.show(why ?? "Nothing was recorded", symbol: "exclamationmark.triangle"); return }
             Tools.shared.tools.recEdit ? ClipEditor.open(u) : NSWorkspace.shared.activateFileViewerSelecting([u])
         }
@@ -414,7 +416,7 @@ final class Recorder: NSObject, ObservableObject, SCStreamOutput, SCStreamDelega
 /// Trims a recording and saves it as a smaller movie or a GIF.
 enum ClipEditor {
     private static var open: [NSWindow] = []
-    static func open(_ u: URL) { let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 820, height: 560), styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false); w.title = u.lastPathComponent; w.isReleasedWhenClosed = false; w.appearance = NSAppearance(named: .darkAqua); w.contentView = NSHostingView(rootView: ClipEditorView(url: u) { [weak w] in w?.close() }); w.center(); open.removeAll { !$0.isVisible }; open.append(w); NSApp.activate(ignoringOtherApps: true); w.makeKeyAndOrderFront(nil) }
+    static func open(_ u: URL) { let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 820, height: 560), styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false); w.title = u.lastPathComponent; w.isReleasedWhenClosed = false; w.appearance = NSAppearance(named: .darkAqua); w.contentView = NSHostingView(rootView: ClipEditorView(url: u) { [weak w] in w?.close() }); w.center(); open.removeAll { !$0.isVisible && !$0.isMiniaturized }; open.append(w); NSApp.activate(ignoringOtherApps: true); w.makeKeyAndOrderFront(nil) }
 }
 private struct Player: NSViewRepresentable { let player: AVPlayer; let made: (AVPlayerView) -> Void
     func makeNSView(context: Context) -> AVPlayerView { let v = AVPlayerView(); v.player = player; v.controlsStyle = .inline; DispatchQueue.main.async { made(v) }; return v }; func updateNSView(_ v: AVPlayerView, context: Context) {} }

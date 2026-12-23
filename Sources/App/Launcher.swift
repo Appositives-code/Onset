@@ -29,6 +29,10 @@ struct LaunchPrefs: Codable, Equatable {
         var title: String { ["off": "Off", "topLeft": "Top left", "topRight": "Top right", "bottomLeft": "Bottom left", "bottomRight": "Bottom right"][rawValue]! }
     }
     var on = true, compact = false
+    /// A wheel of chosen apps around the pointer. Off brings back the grid of every app.
+    var wheel = true
+    /// The chosen apps in order, or nil until some are chosen.
+    var ring: [String]?
     var columns = 7, rows = 5, icon = 72.0, panel = 1.0
     var vertical = false, autoFill = true
     var skin = Skin(.frosted, RGB(hex: 0x05070b), RGB(hex: 0x16407f), tint: 0.35)
@@ -159,13 +163,14 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
     @Published var apps: [AppEntry] = []
     @Published var layout = Layout() { didSet { if layout != oldValue { save() } } }
     @Published var page = 0
-    @Published var query = "" { didSet { if query != oldValue { cursor = 0 } } }
+    @Published var query = "" { didSet { if query != oldValue { if !query.isEmpty { folder = nil }; cursor = 0 } } }
     @Published var cursor: Int?
-    @Published var folder: String?
+    @Published var folder: String? { didSet { if folder != oldValue { cursor = nil } } }
     @Published var picked: Set<String> = []
     @Published var renaming: String?
     @Published var dragging: String?
     private(set) var panel: NSPanel?
+    private var held: Timer?
     private var monitors: [Any] = [], icons: [String: NSImage] = [:]
     private var closedAt = Date.distantPast, armed = true, swipe = CGFloat(0), spent = false, live = false
     private var p: LaunchPrefs { Prefs.shared.launch }
@@ -181,7 +186,7 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
         guard live else { return }
         if old == nil || old!.shortcut != p.shortcut || old!.modeShortcut != p.modeShortcut || old!.on != p.on { register() }
         if let old, old.scanHome != p.scanHome { reload() }
-        if let old, visible, old.compact != p.compact || old.panel != p.panel || old.skin.finish != p.skin.finish { hide(keep: true); show() }
+        if let old, visible, old.wheel != p.wheel || old.compact != p.compact || old.panel != p.panel || old.skin.finish != p.skin.finish { hide(keep: true); show() }
         if !p.on { hide() }
     }
     func reload() {
@@ -218,15 +223,43 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
         reload(); query = ""; cursor = nil; picked = []; renaming = nil
         if Date().timeIntervalSince(closedAt) > 90 { folder = nil; if p.home > 0 { page = p.home - 1 } }
         page = min(max(0, page), max(0, pages.count - 1))
+        if p.wheel { showWheel(); return }
         var f = s.frame
         if p.compact { let k = min(1.3, max(0.7, p.panel)), w = min(860 * k, f.width - 40), h = min(600 * k, f.height - 80); f = NSRect(x: f.midX - w / 2, y: f.midY - h / 2, width: w, height: h) }
         let w = LaunchPanel(contentRect: f, styleMask: [.borderless, .fullSizeContentView], backing: .buffered, defer: false)
         w.isOpaque = false; w.backgroundColor = .clear; w.hasShadow = p.compact; w.level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 1); w.isReleasedWhenClosed = false
-        w.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .ignoresCycle]; w.hidesOnDeactivate = false; w.delegate = self; w.appearance = NSAppearance(named: .darkAqua)
+        w.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .ignoresCycle]; w.hidesOnDeactivate = false; w.acceptsMouseMovedEvents = true; w.delegate = self; w.appearance = NSAppearance(named: .darkAqua)
         w.contentView = NSHostingView(rootView: LauncherView(compact: p.compact)); w.setFrame(f, display: true); w.alphaValue = 0
         panel = w; NSApp.activate(ignoringOtherApps: true); w.makeKeyAndOrderFront(nil)
         NSAnimationContext.runAnimationGroup { $0.duration = 0.14; w.animator().alphaValue = 1 }
         monitors = [NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in self?.key(e) == true ? nil : e } as Any, NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] e in self?.scroll(e) == true ? nil : e } as Any]
+    }
+    private func showWheel() {
+        let n = ringApps.count; guard n > 0 else { if !apps.isEmpty { MainWindow.shared.show(.launcher) }; return }
+        let g = AppRing(n), m = NSEvent.mouseLocation, w = KeyPanel.make(NSSize(width: g.size, height: g.size), AppWheelView(), at: NSPoint(x: m.x - g.size / 2, y: m.y - g.size / 2))
+        w.hasShadow = false; w.isMovableByWindowBackground = false; w.acceptsMouseMovedEvents = true; w.delegate = self; panel = w; w.makeKeyAndOrderFront(nil)
+        let see: () -> Void = { [weak self] in guard let self, let w = self.panel else { return }; let m = NSEvent.mouseLocation; self.aim(CGPoint(x: m.x - w.frame.midX, y: m.y - w.frame.midY)) }
+        monitors = [NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in self?.key(e) == true ? nil : e } as Any,
+                    NSEvent.addLocalMonitorForEvents(matching: .mouseMoved) { see(); return $0 } as Any, NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved) { _ in see() } as Any,
+                    NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] e in guard let self, e.window === self.panel, !e.modifierFlags.contains(.control) else { return e }; see(); self.choose(); return nil } as Any,
+                    NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDown) { [weak self] _ in self?.hide() } as Any]
+    }
+    /// Points at an app on the wheel, measured from the middle with y pointing up.
+    func aim(_ p: CGPoint) { let h = AppRing(ringApps.count).hit(p); if h != cursor { cursor = h; if h != nil, Prefs.shared.look.haptics { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now) } } }
+    /// Opens the app pointed at, or just closes when the middle is clicked.
+    func choose() { let a = ringApps; if let i = cursor, a.indices.contains(i) { open(a[i]) } else { hide() } }
+    /// Arrows go around, a number opens that app, and a letter jumps to the next app starting with it.
+    func wheelKey(_ k: Int, _ typed: String) {
+        let a = ringApps, n = a.count; guard n > 0 else { return }
+        switch k {
+        case kVK_Return, kVK_ANSI_KeypadEnter, kVK_Space: choose()
+        case kVK_RightArrow, kVK_DownArrow, kVK_Tab: cursor = ((cursor ?? -1) + 1) % n
+        case kVK_LeftArrow, kVK_UpArrow: cursor = ((cursor ?? 0) - 1 + n) % n
+        default:
+            if let d = Int(typed) { if d > 0, d <= n { cursor = d - 1; choose() }; return }
+            guard !typed.isEmpty else { return }; let from = (cursor ?? -1) + 1
+            if let i = (0..<n).map({ ($0 + from) % n }).first(where: { title(a[$0].id).range(of: typed, options: [.anchored, .caseInsensitive, .diacriticInsensitive]) != nil }) { cursor = i }
+        }
     }
     func hide(keep: Bool = false) {
         guard let w = panel else { return }
@@ -235,7 +268,20 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 180) { [weak self] in guard let self, !self.visible, Date().timeIntervalSince(self.closedAt) > 175 else { return }; self.letGo(); Footprint.trim() }
     }
     func windowDidResignKey(_ n: Notification) { if dragging == nil { hide() } }
-    func flip() { Prefs.shared.launch.compact.toggle() }
+    /// Notes the app being dragged. A drag that ends outside the launcher or is cancelled reports nothing, so the mouse button is watched as well.
+    func drag(_ id: String) {
+        dragging = id; held?.invalidate()
+        let t = Timer(timeInterval: 0.25, repeats: true) { [weak self] t in
+            guard NSEvent.pressedMouseButtons & 1 == 0 else { return }; t.invalidate()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { guard let self, NSEvent.pressedMouseButtons & 1 == 0 else { return }; if self.dragging != nil { self.dragging = nil }; if let w = self.panel, !w.isKeyWindow { self.hide() } }
+        }
+        RunLoop.main.add(t, forMode: .common); held = t
+    }
+    /// The apps shown in the open folder, and how many sit side by side.
+    var inside: [String]? { folder.flatMap { f in layout.all.first { $0.id == f }?.apps }.map { a in a.filter { !p.hidden.contains($0) } } }
+    static func folderColumns(_ n: Int) -> Int { min(5, max(3, n)) }
+    func flip() { if !p.wheel { flipSize() } }
+    private func flipSize() { Prefs.shared.launch.compact.toggle() }
 
     /// Escape steps back one thing at a time.
     func back() { if renaming != nil { renaming = nil } else if !picked.isEmpty { picked = [] } else if folder != nil { folder = nil } else if !query.isEmpty { query = "" } else { hide() } }
@@ -247,8 +293,21 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
         if f == .control, let c = e.charactersIgnoringModifiers, let n = Int(c) { let t = n == 0 ? 9 : n - 1; if t < pages.count { withAnimation(.spring(response: 0.36, dampingFraction: 0.88)) { page = t } }; return true }
         if f == .command, e.charactersIgnoringModifiers == "," { hide(); MainWindow.shared.show(.launcher); return true }
         guard f.isEmpty || f == .function else { return false }
-        let tiles = pages.indices.contains(page) ? pages[page] : [], count = searching ? results.count : tiles.count
+        if p.wheel { wheelKey(k, e.charactersIgnoringModifiers ?? ""); return true }
+        let apps = searching ? nil : inside, tiles = pages.indices.contains(page) ? pages[page] : [], count = searching ? results.count : apps?.count ?? tiles.count
         func step(_ n: Int) { guard count > 0 else { return }; cursor = min(max(0, (cursor ?? (n > 0 ? -n : count)) + n), count - 1) }
+        // An open folder covers the page, so the keys belong to it.
+        if let apps {
+            let wide = Self.folderColumns(apps.count)
+            switch k {
+            case kVK_Return, kVK_ANSI_KeypadEnter: if let i = cursor, apps.indices.contains(i), let a = byID[apps[i]] { open(a) }; return true
+            case kVK_LeftArrow: step(-1); return true
+            case kVK_RightArrow: step(1); return true
+            case kVK_DownArrow: cursor == nil ? step(1) : step(wide); return true
+            case kVK_UpArrow: step(cursor == nil ? -1 : -wide); return true
+            default: return false
+            }
+        }
         switch k {
         case kVK_Return, kVK_ANSI_KeypadEnter:
             if searching { if let i = cursor ?? 0 as Int?, results.indices.contains(i) { open(results[i]) } }
@@ -360,7 +419,7 @@ struct LauncherView: View {
     }
     private func grid(_ tiles: [Layout.Tile], _ c: CGSize, _ icon: CGFloat, _ n: Int) -> some View {
         LazyVGrid(columns: Array(repeating: GridItem(.fixed(c.width), spacing: 0), count: p.cols), spacing: 0) {
-            ForEach(Array(tiles.enumerated()), id: \.element.id) { i, t in TileView(tile: t, icon: icon, on: n == l.page && l.cursor == i, folder: nil).frame(width: c.width, height: c.height) }
+            ForEach(Array(tiles.enumerated()), id: \.element.id) { i, t in TileView(tile: t, icon: icon, on: n == l.page && l.folder == nil && l.cursor == i, folder: nil).frame(width: c.width, height: c.height) }
         }
     }
     @ViewBuilder private func results(_ c: CGSize, _ icon: CGFloat, _ area: CGSize) -> some View {
@@ -370,14 +429,14 @@ struct LauncherView: View {
             ForEach(Array(r.enumerated()), id: \.element.id) { i, a in TileView(tile: .app(a.id), icon: icon, on: (l.cursor ?? 0) == i, folder: nil).frame(width: c.width, height: c.height).id(i) } } }.frame(width: area.width, height: area.height).onChange(of: l.cursor) { _, n in if let n { s.scrollTo(n) } } } }
     }
     private func folderCard(_ f: Layout.Tile, _ icon: CGFloat, _ size: CGSize) -> some View {
-        let apps = (f.apps ?? []).filter { !p.hidden.contains($0) }, cols = min(5, max(3, apps.count)), cell = icon + 40, w = min(size.width - 40, CGFloat(cols) * cell + 40)
+        let apps = (f.apps ?? []).filter { !p.hidden.contains($0) }, cols = Launcher.folderColumns(apps.count), cell = icon + 40, w = min(size.width - 40, CGFloat(cols) * cell + 40)
         return ZStack {
             Color.black.opacity(0.4).contentShape(Rectangle()).onTapGesture { tapOutside() }
                 .onDrop(of: [.text], delegate: TileDrop { id, _ in l.edit { $0.leave(id, folder: f.id) }; l.folder = nil })
             VStack(spacing: 14) {
                 NameField(id: f.id, name: f.name ?? "", size: 19) { n in l.edit { $0.rename(f.id, n) } }
                 if apps.isEmpty { Text("Hold Option and drag an app onto this folder to add it.").font(.system(size: 12.5)).foregroundStyle(.white.opacity(0.6)).frame(height: cell) }
-                ScrollView(showsIndicators: false) { LazyVGrid(columns: Array(repeating: GridItem(.fixed(cell), spacing: 0), count: cols), spacing: 8) { ForEach(apps, id: \.self) { a in TileView(tile: .app(a), icon: icon, on: false, folder: f.id).frame(width: cell, height: cell) } } }.frame(height: min(size.height - 180, CGFloat((max(1, apps.count) + cols - 1) / cols) * (cell + 8)))
+                ScrollView(showsIndicators: false) { LazyVGrid(columns: Array(repeating: GridItem(.fixed(cell), spacing: 0), count: cols), spacing: 8) { ForEach(Array(apps.enumerated()), id: \.element) { i, a in TileView(tile: .app(a), icon: icon, on: l.cursor == i, folder: f.id).frame(width: cell, height: cell) } } }.frame(height: min(size.height - 180, CGFloat((max(1, apps.count) + cols - 1) / cols) * (cell + 8)))
             }.padding(22).frame(width: w).background(Color(white: 0.11).opacity(0.94), in: RoundedRectangle(cornerRadius: 26, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(.white.opacity(0.14), lineWidth: 1))
         }.transition(.opacity)
     }
@@ -418,7 +477,7 @@ struct TileView: View {
         }
         .padding(8).background((on || chosen) ? Color.white.opacity(0.13) : .clear, in: RoundedRectangle(cornerRadius: 16, style: .continuous)).contentShape(Rectangle())
         .onTapGesture { if NSEvent.modifierFlags.contains(.command) || !l.picked.isEmpty { if chosen { l.picked.remove(tile.id) } else { l.picked.insert(tile.id) } } else if tile.isFolder { withAnimation(.easeOut(duration: 0.15)) { l.folder = tile.id } } else if let a = l.byID[tile.id] { l.open(a) } }
-        .onDrag { l.dragging = tile.id; return NSItemProvider(object: tile.id as NSString) }
+        .onDrag { l.drag(tile.id); return NSItemProvider(object: tile.id as NSString) }
         .onDrop(of: [.text], isTargeted: $over) { _ in dropped() }
         .contextMenu { menu }.animation(.easeOut(duration: 0.12), value: over)
         .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton).accessibilityLabel(tile.name.map { "\($0), folder" } ?? l.title(tile.id))
@@ -483,17 +542,24 @@ struct LauncherPage: View {
     @State private var confirm = false; @State private var note: String?
     var body: some View {
         Scroll {
-            HStack(alignment: .top) { Head(t: "Launcher", d: "Every app on this Mac, one shortcut away"); Spacer(); Button("Open launcher") { l.show() }.buttonStyle(.borderedProminent).disabled(!p.launch.on) }
+            HStack(alignment: .top) { Head(t: "Launcher", d: p.launch.wheel ? "Your apps in a wheel around the pointer" : "Every app on this Mac, one shortcut away"); Spacer(); Button("Open launcher") { l.show() }.buttonStyle(.borderedProminent).disabled(!p.launch.on) }
             Panel {
                 Toggle("Use the launcher", isOn: $p.launch.on)
                 HStack { Text("Open and close").font(.system(size: 13)); Spacer(); ShortcutField(value: $p.launch.shortcut) }
-                HStack { Text("Switch between full screen and compact").font(.system(size: 13)); Spacer(); ShortcutField(value: $p.launch.modeShortcut) }
+                if !p.launch.wheel { HStack { Text("Switch between full screen and compact").font(.system(size: 13)); Spacer(); ShortcutField(value: $p.launch.modeShortcut) } }
                 if l.shortcutFailed { Text("Another app already uses that shortcut. Choose a different one.").font(.system(size: 12)).foregroundStyle(Theme.ember) }
                 HStack { Text("Open from a screen corner").font(.system(size: 13)); Spacer(); Picker("Corner", selection: $p.launch.corner) { ForEach(LaunchPrefs.Corner.allCases) { Text($0.title).tag($0) } }.labelsHidden().frame(width: 150) }
+                HStack { Text("Style").font(.system(size: 13)); Spacer(); Picker("Style", selection: style) { Text("Wheel").tag(0); Text("Full screen").tag(1); Text("Compact").tag(2) }.pickerStyle(.segmented).labelsHidden().frame(width: 260) }
             }.toggleStyle(Trailing())
+            if p.launch.wheel { Panel { RingPicker(); Toggle("Include apps in your home folder", isOn: $p.launch.scanHome).toggleStyle(Trailing()) } } else { layout }
+            Panel { Text("Background").font(.headline); SkinEditor(skin: $p.launch.skin, finishes: [.solid, .gradient, .moonlight, .clear, .frosted]) }
+            if !p.launch.wheel { arrangement }
+        }.alert("Reset the arrangement?", isPresented: $confirm) { Button("Reset", role: .destructive) { l.layout.reset(l.apps.map(\.id)) }; Button("Cancel", role: .cancel) {} } message: { Text("Apps go back to alphabetical order and folders are removed. Names and hidden apps stay.") }
+    }
+    private var style: Binding<Int> { Binding(get: { p.launch.wheel ? 0 : p.launch.compact ? 2 : 1 }, set: { var n = p.launch; n.wheel = $0 == 0; if $0 > 0 { n.compact = $0 == 2 }; p.launch = n }) }
+    private var layout: some View {
             Panel {
                 Text("Layout").font(.headline)
-                HStack { Text("Style").font(.system(size: 13)); Spacer(); Picker("Style", selection: $p.launch.compact) { Text("Full screen").tag(false); Text("Compact").tag(true) }.pickerStyle(.segmented).labelsHidden().frame(width: 210) }
                 if p.launch.compact { slide("Panel size", $p.launch.panel, 0.7...1.3, "\(Int(p.launch.panel * 100))%") }
                 HStack { Text("Grid").font(.system(size: 13)); Spacer(); ForEach([("Small", 7, 5, 72.0), ("Medium", 6, 4, 88.0), ("Large", 5, 3, 112.0)], id: \.0) { x in Button(x.0) { p.launch.columns = x.1; p.launch.rows = x.2; p.launch.icon = x.3 }.controlSize(.small) } }
                 Stepper(value: $p.launch.columns, in: LaunchPrefs.columnRange) { HStack { Text("Columns"); Spacer(); Text("\(p.launch.columns)").monospacedDigit().foregroundStyle(.secondary) }.font(.system(size: 13)) }
@@ -504,7 +570,8 @@ struct LauncherPage: View {
                 Toggle(isOn: $p.launch.autoFill) { label("Fill gaps", "Keeps every page full. Turn this off to arrange pages yourself.") }
                 Toggle("Include apps in your home folder", isOn: $p.launch.scanHome)
             }.toggleStyle(Trailing())
-            Panel { Text("Background").font(.headline); SkinEditor(skin: $p.launch.skin, finishes: [.solid, .gradient, .moonlight, .clear, .frosted]) }
+    }
+    @ViewBuilder private var arrangement: some View {
             if !p.launch.hidden.isEmpty { Panel { Text("Hidden apps").font(.headline); ForEach(p.launch.hidden, id: \.self) { h in HStack { if let a = l.byID[h] { Image(nsImage: l.icon(a)).resizable().frame(width: 20, height: 20) }; Text(l.title(h)).font(.system(size: 12.5)); Spacer(); Button("Show") { p.launch.hidden.removeAll { $0 == h } }.controlSize(.small) } } } }
             Panel {
                 Text("Arrangement").font(.headline)
@@ -512,6 +579,5 @@ struct LauncherPage: View {
                 Text(note ?? "Onset also saves a copy every two days and keeps the last 14.").font(.system(size: 11.5)).foregroundStyle(.secondary)
             }
             Text("Drag to reorder. Hold Option while dropping to make a folder, or Shift to swap two apps. Command-click selects several.").font(.system(size: 12)).foregroundStyle(.secondary)
-        }.alert("Reset the arrangement?", isPresented: $confirm) { Button("Reset", role: .destructive) { l.layout.reset(l.apps.map(\.id)) }; Button("Cancel", role: .cancel) {} } message: { Text("Apps go back to alphabetical order and folders are removed. Names and hidden apps stay.") }
     }
 }

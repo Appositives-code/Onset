@@ -161,8 +161,10 @@ struct Engine {
         var n = prefs.naming.replacingOccurrences(of: "{date}", with: f.string(from: date)).replacingOccurrences(of: "{format}", with: ext.uppercased()).replacingOccurrences(of: "{name}", with: stem)
         n = n.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-").trimmingCharacters(in: .whitespacesAndNewlines)
         while n.hasPrefix(".") { n.removeFirst() }
-        return n.isEmpty ? stem : String(n.prefix(200))
+        return Self.short(n.isEmpty ? stem : n)
     }
+    /// Disks count a name in bytes, and an accent or emoji takes several.
+    static func short(_ s: String, _ limit: Int = 200) -> String { var n = s; while n.utf8.count > limit { n.removeLast() }; return n }
     /// Builds the file in a private folder, then moves it into place under a free name. A failed or cancelled job leaves nothing behind.
     func deliver(_ source: URL, suffix: String = "", ext: String, _ make: (URL) throws -> Void) throws -> URL {
         try cancel.check()
@@ -413,7 +415,8 @@ struct Engine {
     /// Reads page lists such as "1-3, 6". Pages outside the document are ignored.
     static func pageList(_ s: String, count: Int) -> [Int] {
         s.split(separator: ",").flatMap { part -> [Int] in
-            let n = part.split(separator: "-", omittingEmptySubsequences: false).map { Int($0.trimmingCharacters(in: .whitespaces)) }
+            let words = part.split(separator: "-", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }, n = words.map { Int($0) }
+            guard !zip(words, n).contains(where: { !$0.isEmpty && $1 == nil }) else { return [] }
             if n.count == 1, let a = n[0] { return [a] }
             if n.count == 2, let a = n[0] ?? 1 as Int?, let b = n[1] ?? count as Int? { let lo = max(1, a), hi = min(count, b); return lo <= hi ? Array(lo...hi) : [] }
             return []
@@ -619,7 +622,7 @@ final class Jobs: ObservableObject {
     func start(_ title: String, _ steps: [(String, (Engine) throws -> [URL])]) {
         guard !steps.isEmpty else { return }
         let j = Job(title: title, total: steps.count), e = Engine(prefs: Prefs.shared.convert, cancel: j.cancel)
-        list = Array(([j] + list).prefix(12))
+        list = Self.trim([j] + list)
         q.addOperation {
             for (n, work) in steps {
                 if j.cancel.on { break }
@@ -632,6 +635,8 @@ final class Jobs: ObservableObject {
             DispatchQueue.main.async { self.finish(j.id) }
         }
     }
+    /// Keeps the latest finished jobs, and every one still running.
+    static func trim(_ l: [Job], _ most: Int = 12) -> [Job] { var n = 0; return l.filter { if $0.state == .running { return true }; n += 1; return n <= most } }
     private func update(_ id: UUID, _ f: @escaping (inout Job) -> Void) { DispatchQueue.main.async { if let i = self.list.firstIndex(where: { $0.id == id }) { f(&self.list[i]) } } }
     private func finish(_ id: UUID) {
         guard let i = list.firstIndex(where: { $0.id == id }) else { return }

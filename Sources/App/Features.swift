@@ -25,7 +25,7 @@ enum Feat: String, Codable, CaseIterable, Identifiable {
         case .dockPreview: return (.windows, "Dock previews", "dock.rectangle", "Rest on a Dock icon to see its windows", [.accessibility, .screen])
         case .dockClick: return (.windows, "Dock clicks", "dock.arrow.down.rectangle", "Click an open app's icon to minimize, hide or cycle", [.accessibility])
         case .greenButton: return (.windows, "Green button fills the screen", "arrow.up.left.and.arrow.down.right", "No separate full screen space", [.accessibility])
-        case .quitOnClose: return (.windows, "Quit on close", "xmark.rectangle", "Apps quit with their last window", [.accessibility])
+        case .quitOnClose: return (.windows, "Quit on close", "xmark.rectangle", "Clicking the red button on an app's last window quits the app", [.accessibility])
         case .spaceOrder: return (.windows, "Fixed Space order", "rectangle.split.3x1", "Desktops stay in the order you set", [])
         case .reverseScroll: return (.input, "Reverse mouse scrolling", "arrow.up.arrow.down", "Leaves the trackpad as it is", [.accessibility])
         case .smoothScroll: return (.input, "Smooth scrolling", "wind", "A mouse wheel glides like a trackpad", [.accessibility])
@@ -203,13 +203,20 @@ final class Tools: ObservableObject {
     func has(_ f: Feat) -> Bool { on.contains(f) }
     func set(_ f: Feat, _ v: Bool) {
         guard has(f) != v else { return }
-        if v { on.insert(f); for a in Act.all where a.feat == f && shortcuts[a.id] == nil { if let s = a.usual, !shortcuts.values.contains(s) { shortcuts[a.id] = s } } } else { on.remove(f) }
+        if v { on.insert(f); for a in Act.all where a.feat == f && shortcuts[a.id] == nil { if let s = a.usual, !shortcuts.values.contains(s), !Self.launcherKeys.contains(s) { shortcuts[a.id] = s } } } else { on.remove(f) }
         d.set(on.map(\.rawValue).sorted(), forKey: "t.on"); guard live else { return }
         if v, f.needs.contains(.accessibility), !AXIsProcessTrusted() { KeyTap.ask() }
         if v, !KeyTap.quiet, f.needs.contains(.screen), !CGPreflightScreenCaptureAccess() { CGRequestScreenCaptureAccess() }
         bindKeys(); changed([.input, .sound, .energy, .monitor]); start(f, v)
     }
-    func begin() { live = true; bindKeys(); changed([.input, .sound, .energy, .monitor]); for f in on { start(f, true) } }
+    func begin() {
+        live = true
+        // Version 2.0 gave the command bar the launcher's own keys, so it could never open.
+        if let s = shortcuts["bar.open"], Self.launcherKeys.contains(s), let u = Act.all.first(where: { $0.id == "bar.open" })?.usual, !shortcuts.values.contains(u) { shortcuts["bar.open"] = u }
+        bindKeys(); changed([.input, .sound, .energy, .monitor]); for f in on { start(f, true) }
+    }
+    /// The keys the launcher holds, which no tool can share.
+    static var launcherKeys: [Shortcut] { let l = Prefs.shared.launch; return l.on ? [l.shortcut, l.modeShortcut].compactMap { $0 } : [] }
     /// Undoes everything that would outlive the app.
     func end() { guard live else { return }; live = false; Input.shared.stop(); for f in on { start(f, false) } }
     private func start(_ f: Feat, _ v: Bool) { Act.lifecycle[f]?(v) }
@@ -219,11 +226,13 @@ final class Tools: ObservableObject {
     }
     private func bindKeys() {
         guard live else { return }; var bad: Set<String> = []
+        // Let go of every changed shortcut first, so two actions can trade keys.
+        for a in Act.all { Hotkeys.shared.release(a.id, unless: has(a.feat) ? shortcuts[a.id] : nil) }
         for a in Act.all { let ok = Hotkeys.shared.bind(a.id, has(a.feat) ? shortcuts[a.id] : nil, a.run); if !ok { bad.insert(a.id) } }
         taken = bad
     }
     /// Another action already using these keys.
-    func clash(_ id: String) -> String? { guard let s = shortcuts[id] else { return nil }; return Act.all.first { $0.id != id && has($0.feat) && shortcuts[$0.id] == s }?.title }
+    func clash(_ id: String) -> String? { guard let s = shortcuts[id] else { return nil }; if Self.launcherKeys.contains(s) { return "the launcher" }; return Act.all.first { $0.id != id && has($0.feat) && shortcuts[$0.id] == s }?.title }
     struct File: Codable { var on: [String], mouse: MousePrefs, keys: KeyPrefs, windows: WindowPrefs, clip: ClipPrefs, sound: SoundPrefs, energy: EnergyPrefs, tools: ToolPrefs, monitor: MonitorPrefs, shortcuts: [String: Shortcut], look: NotchLook, bar: BarLook, windowSkin: Skin, launch: LaunchPrefs, convert: ConvertPrefs, lock: LockPrefs }
     func file() -> Data { let p = Prefs.shared, e = JSONEncoder(); e.outputFormatting = [.prettyPrinted, .sortedKeys]; return (try? e.encode(File(on: on.map(\.rawValue).sorted(), mouse: mouse, keys: keys, windows: windows, clip: clip, sound: sound, energy: energy, tools: tools, monitor: monitor, shortcuts: shortcuts, look: p.look, bar: p.bar, windowSkin: p.windowSkin, launch: p.launch, convert: p.convert, lock: p.lock))) ?? Data() }
     func load(_ data: Data) -> Bool {
@@ -232,6 +241,7 @@ final class Tools: ObservableObject {
         mouse = f.mouse; keys = f.keys; windows = f.windows; clip = f.clip; sound = f.sound; energy = f.energy; tools = f.tools; monitor = f.monitor; shortcuts = f.shortcuts
         p.look = f.look; p.bar = f.bar; p.windowSkin = f.windowSkin; p.launch = f.launch; p.convert = f.convert; p.lock = f.lock
         let want = Set(f.on.compactMap(Feat.init)); for x in Feat.allCases { set(x, want.contains(x)) }
+        bindKeys() // the launcher may have just let go of keys a tool needs
         return true
     }
 }
@@ -242,6 +252,7 @@ final class Tools: ObservableObject {
 final class Hotkeys {
     static let shared = Hotkeys()
     private var refs: [String: (EventHotKeyRef, UInt32, Shortcut)] = [:], runs: [UInt32: () -> Void] = [:], next: UInt32 = 100, handler: EventHandlerRef?
+    func release(_ name: String, unless s: Shortcut?) { if let r = refs[name], r.2 != s { UnregisterEventHotKey(r.0); runs[r.1] = nil; refs[name] = nil } }
     /// Returns false when another app holds the keys.
     @discardableResult func bind(_ name: String, _ s: Shortcut?, _ run: @escaping () -> Void) -> Bool {
         if let r = refs[name] { if r.2 == s { runs[r.1] = run; return true }; UnregisterEventHotKey(r.0); runs[r.1] = nil; refs[name] = nil }

@@ -80,7 +80,8 @@ final class Lyrics: ObservableObject {
         var r = URLRequest(url: u, timeoutInterval: 12); r.setValue("Onset (Mac app)", forHTTPHeaderField: "User-Agent")
         URLSession.shared.dataTask(with: r) { d, p, _ in
             let code = (p as? HTTPURLResponse)?.statusCode, s = d.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }?["syncedLyrics"] as? String ?? "", l = Lyric.parse(s)
-            DispatchQueue.main.async { guard code == 200 || code == 404 else { return }; if self.saved.count > 60 { self.saved = [:] }; self.saved[k] = l; if self.key == k { self.lines = l } }
+            DispatchQueue.main.async { guard code == 200 || code == 404 else { DispatchQueue.main.asyncAfter(deadline: .now() + 20) { if self.key == k { self.key = "" } }; return } // no answer, so ask again soon
+                if self.saved.count > 60 { self.saved = [:] }; self.saved[k] = l; if self.key == k { self.lines = l } }
         }.resume()
     }
 }
@@ -266,7 +267,7 @@ final class SpeedTest: ObservableObject {
 extension Act {
     private static func k(_ c: Int, _ m: Int) -> Shortcut { Shortcut(code: UInt32(c), mods: UInt32(m)) }
     static let more: [Act] = [
-        Act(id: "bar.open", title: "Open the command bar", feat: .commandBar, usual: Shortcut(code: 49, mods: UInt32(cmdBit | shiftBit))) { CommandBar.shared.toggle() },
+        Act(id: "bar.open", title: "Open the command bar", feat: .commandBar, usual: k(11, ctlBit | optBit)) { CommandBar.shared.toggle() },
         Act(id: "ring.open", title: "Open the radial menu", feat: .radial, usual: k(15, ctlBit | optBit)) { RadialMenu.shared.toggle() },
         Act(id: "notes.open", title: "Show the scratchpad", feat: .scratchpad, usual: k(45, ctlBit | optBit)) { Scratchpad.shared.toggle() },
         Act(id: "color.pick", title: "Pick a color", feat: .colorPick, usual: k(35, ctlBit | optBit)) { ColorPick.start() },

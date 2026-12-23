@@ -23,7 +23,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let main = NSMenu(), a = NSMenuItem(); main.addItem(a); a.submenu = NSMenu()
         a.submenu!.addItem(withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"); a.submenu!.addItem(withTitle: "Quit Onset", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         let e = NSMenuItem(), em = NSMenu(title: "Edit"); main.addItem(e); e.submenu = em
-        em.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x"); em.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c"); em.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        em.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z"); em.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "Z"); em.addItem(.separator())
+        em.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x"); em.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c"); em.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v"); em.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         NSApp.mainMenu = main
         Footprint.start(); Stats.shared.start(); Battery.shared.start(); Volume.shared.start(); Media.shared.start(); Power.shared.start(); CalendarStore.shared.start()
         Inbox.shared.start(); Online.shared.start(); Clipboard.shared.refresh(); Switches.shared.refresh(); Bluetooth.shared.start(); Cords.shared.start(); KeyTap.shared.refresh(); NotchManager.shared.start(); Backdrops.shared.start(); Launcher.shared.start(); Tools.shared.begin()
@@ -39,6 +40,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         i.isTemplate = true; i.accessibilityDescription = "Onset"; return i
     }
     func applicationShouldHandleReopen(_ s: NSApplication, hasVisibleWindows v: Bool) -> Bool { MainWindow.shared.show(); return true }
+    /// A recording needs a moment to be finished, or the movie would be unreadable.
+    func applicationShouldTerminate(_ s: NSApplication) -> NSApplication.TerminateReply {
+        guard Recorder.shared.on else { return .terminateNow }; var told = false
+        let go = { if !told { told = true; s.reply(toApplicationShouldTerminate: true) } }
+        Recorder.shared.stop(quitting: go); DispatchQueue.main.asyncAfter(deadline: .now() + 8, execute: go); return .terminateLater
+    }
     func applicationWillTerminate(_ n: Notification) { Tools.shared.end(); MicMute.shared.release(); Awake.shared.end(); Power.shared.shutdown(); Media.shared.stop() }
     @objc private func notch() { NotchManager.shared.toggle() }
     @objc private func launcher() { Launcher.shared.show() }
@@ -57,6 +64,7 @@ if args.count > 2, args[1] == "--snapshots" { Snapshots.run(to: URL(fileURLWithP
 if args.count > 1, args[1] == "--live-check" { LiveCheck.run() }
 if args.count > 1, args[1] == "--idle-check" { LiveCheck.idle() }
 if args.count > 1, args[1] == "--memory-check" { LiveCheck.memory() }
+if args.count > 1, args[1] == "--two-windows" { QuitCheck.windows() }
 if args.count > 1, args[1] == "--tools-check" { exit(ToolsCheck.run() ? 0 : 1) }
 let delegate = AppDelegate()
 app.delegate = delegate

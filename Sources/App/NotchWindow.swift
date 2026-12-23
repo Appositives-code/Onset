@@ -140,13 +140,13 @@ final class NotchManager {
         started = true; rebuild()
         let move: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .leftMouseUp]
         monitors.append(NSEvent.addGlobalMonitorForEvents(matching: move) { [weak self] _ in self?.controllers.forEach { $0.mouseMoved() }; Launcher.shared.pointer(NSEvent.mouseLocation) } as Any)
-        monitors.append(NSEvent.addLocalMonitorForEvents(matching: move) { [weak self] e in self?.controllers.forEach { $0.mouseMoved() }; return e } as Any)
+        monitors.append(NSEvent.addLocalMonitorForEvents(matching: move) { [weak self] e in self?.controllers.forEach { $0.mouseMoved() }; Launcher.shared.pointer(NSEvent.mouseLocation); return e } as Any)
         monitors.append(NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp, .leftMouseDragged]) { [weak self] e in
             let b = NSPasteboard(name: .drag)
             guard e.type == .leftMouseDragged else {
                 self?.dragCount = b.changeCount
                 // Give the drop a moment to arrive before the wheel goes away.
-                if Wheel.shared.visible { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { if NSEvent.pressedMouseButtons == 0 { Wheel.shared.hide() } } }
+                if e.type == .leftMouseDown { Wheel.shared.reset() } else { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { if NSEvent.pressedMouseButtons == 0 { Wheel.shared.reset() } } }
                 return
             }
             if let self, b.changeCount != self.dragCount, b.types?.contains(.fileURL) == true { Wheel.shared.dragged(e.modifierFlags); if !Wheel.shared.visible { self.controllers.forEach { $0.fileDragged() } } }

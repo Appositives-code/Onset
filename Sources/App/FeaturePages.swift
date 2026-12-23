@@ -42,7 +42,7 @@ struct FeaturesPage: View {
                 Divider()
                 VStack(alignment: .leading, spacing: 9) {
                     FeatureOptions(f: f)
-                    ForEach(acts) { a in HStack { Text(a.title).font(.system(size: 12.5)); if t.taken.contains(a.id) { warn("Used by another app") } else if let c = t.clash(a.id) { warn("Same as \(c)") }; Spacer(); ShortcutField(value: Binding(get: { t.shortcuts[a.id] }, set: { t.shortcuts[a.id] = $0 })).controlSize(.small) } }
+                    ForEach(acts) { a in HStack { Text(a.title).font(.system(size: 12.5)); if let c = t.clash(a.id) { warn("Same as \(c)") } else if t.taken.contains(a.id) { warn("Used by another app") }; Spacer(); ShortcutField(value: Binding(get: { t.shortcuts[a.id] }, set: { t.shortcuts[a.id] = $0 })).controlSize(.small) } }
                 }.padding(.leading, 35).toggleStyle(Trailing())
             }
         }
@@ -90,7 +90,10 @@ private struct Apps: View {
     }
 }
 private struct Words: View { let t: String, hint: String; @Binding var v: [String]; init(_ t: String, _ v: Binding<[String]>, _ hint: String) { self.t = t; _v = v; self.hint = hint }
-    var body: some View { Field(t, Binding(get: { v.joined(separator: ", ") }, set: { v = $0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } }), hint) } }
+    /// What is being typed, kept as it is so a comma can be entered.
+    @State private var text: String?
+    static func split(_ s: String) -> [String] { s.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } }
+    var body: some View { Field(t, Binding(get: { text ?? v.joined(separator: ", ") }, set: { text = $0; v = Self.split($0) }), hint) } }
 /// Devices in order of preference.
 private struct Order: View {
     let t: String, input: Bool; @Binding var v: [String]; @State private var there: [Audio.Device] = []

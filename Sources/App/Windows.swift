@@ -252,12 +252,12 @@ final class Switcher: ObservableObject {
     @Published var index = 0
     @Published var query = ""
     @Published var searching = false
-    private var panel: NSPanel?, holding: CGEventFlags = .maskAlternate, all: [WinItem] = [], shownAt = 0.0, mouseAt = CGPoint.zero
-    var cols: Int { max(1, min(Tools.shared.windows.columns, items.count)) }
+    private var panel: NSPanel?, holding: CGEventFlags = .maskAlternate, all: [WinItem] = [], shownAt = 0.0, mouseAt = CGPoint.zero, only: pid_t?, room = CGFloat(10_000)
+    var cols: Int { SwitcherView.columns(items.count, Tools.shared.windows, room) }
 
     func step(_ n: Int, all everything: Bool, holding h: CGEventFlags? = nil) {
         if panel != nil || !items.isEmpty { move(n); return }
-        let p = Tools.shared.windows; all = WinItem.all(p, only: everything ? nil : NSWorkspace.shared.frontmostApplication?.processIdentifier)
+        let p = Tools.shared.windows; only = everything ? nil : NSWorkspace.shared.frontmostApplication?.processIdentifier; all = WinItem.all(p, only: only)
         guard !all.isEmpty else { Self.open = false; return }
         items = all; query = ""; searching = false; index = min(items.count - 1, n < 0 ? items.count - 1 : 1); Self.open = true
         let s = Tools.shared.shortcuts[everything ? "switch.windows" : "switch.app"]
@@ -271,10 +271,11 @@ final class Switcher: ObservableObject {
         if p.previews { Thumbs.shared.load(items.map(\.windowID).filter { $0 != 0 }, width: p.preview) }
         let w = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         w.isOpaque = false; w.backgroundColor = .clear; w.level = .popUpMenu; w.hasShadow = true; w.isReleasedWhenClosed = false; w.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]; w.appearance = NSAppearance(named: .darkAqua)
-        w.contentView = NSHostingView(rootView: SwitcherView()); panel = w; mouseAt = NSEvent.mouseLocation; place(); w.orderFrontRegardless()
+        room = Self.screen?.visibleFrame.width ?? room; w.contentView = NSHostingView(rootView: SwitcherView()); panel = w; mouseAt = NSEvent.mouseLocation; place(); w.orderFrontRegardless()
     }
+    private static var screen: NSScreen? { NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main }
     private func place() {
-        guard let w = panel, let s = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) }) ?? NSScreen.main else { return }
+        guard let w = panel, let s = Self.screen else { return }; room = s.visibleFrame.width
         let z = SwitcherView.size(items.count, Tools.shared.windows, s.visibleFrame.size); w.setFrame(NSRect(x: s.frame.midX - z.width / 2, y: s.frame.midY - z.height / 2, width: z.width, height: z.height), display: true)
     }
     func move(_ n: Int) { guard !items.isEmpty else { return }; index = ((index + n) % items.count + items.count) % items.count }
@@ -305,7 +306,7 @@ final class Switcher: ObservableObject {
     private func filter() { items = query.isEmpty ? all : all.compactMap { i in max(Fuzzy.score(query, i.title) ?? -1, Fuzzy.score(query, i.app.localizedName ?? "") ?? -1) >= 0 ? i : nil }; index = 0; place() }
     private func drop(_ i: WinItem?) { items.removeAll { $0.id == i?.id }; all.removeAll { $0.id == i?.id }; settle() }
     private func settle() { if items.isEmpty { close() } else { index = min(index, items.count - 1); place() } }
-    private func again() { DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { guard Self.open else { return }; let k = self.items.indices.contains(self.index) ? self.items[self.index].id : ""; self.all = WinItem.all(Tools.shared.windows); self.filter(); self.index = self.items.firstIndex { $0.id == k } ?? 0 } }
+    private func again() { DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { guard Self.open else { return }; let k = self.items.indices.contains(self.index) ? self.items[self.index].id : "", i = self.index; self.all = WinItem.all(Tools.shared.windows, only: self.only); if self.all.isEmpty { self.close(); return }; self.filter(); self.index = self.items.firstIndex { $0.id == k } ?? max(0, min(i, self.items.count - 1)) } }
     func choose() { let i = items.indices.contains(index) ? items[index] : nil; close(); if let i { if let w = i.win { w.focus() } else { i.app.activate() } } }
     func close() { Self.open = false; items = []; all = []; panel?.orderOut(nil); panel = nil; Thumbs.shared.clear() }
 }
@@ -314,8 +315,9 @@ struct SwitcherView: View {
     @ObservedObject var t = Thumbs.shared
     @ObservedObject var prefs = Prefs.shared
     static func cell(_ p: WindowPrefs) -> CGSize { let pics = p.previews && Thumbs.allowed; return pics ? CGSize(width: p.preview + 20, height: p.preview * 0.62 + 52) : CGSize(width: 118, height: 112) }
+    static func columns(_ n: Int, _ p: WindowPrefs, _ width: CGFloat) -> Int { max(1, min(p.columns, n, Int((width - 60) / cell(p).width))) }
     static func size(_ n: Int, _ p: WindowPrefs, _ screen: CGSize) -> CGSize {
-        let c = cell(p), cols = max(1, min(p.columns, n, Int((screen.width - 60) / c.width))), rows = max(1, Int(ceil(Double(max(1, n)) / Double(cols))))
+        let c = cell(p), cols = columns(n, p, screen.width), rows = max(1, Int(ceil(Double(max(1, n)) / Double(cols))))
         return CGSize(width: max(320, CGFloat(cols) * c.width + 32), height: min(screen.height - 60, CGFloat(rows) * c.height + 66))
     }
     var body: some View {
@@ -409,28 +411,60 @@ struct DockPeekView: View {
 
 // MARK: Quit on close and Space order
 
-/// Quits an app once its last window has really gone. Apps that never had a window are left alone.
+/// Quits an app when the red button closes its last window. Command-W, hiding, minimizing, changing desktops and windows an app closes by itself never count.
 final class QuitOnClose {
     static let shared = QuitOnClose()
-    private var timer: Timer?, had: Set<pid_t> = [], empty: [pid_t: Int] = [:], watch: Any?
-    func start() { guard timer == nil else { return }; timer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in self?.check() }; timer?.tolerance = 0.5
-        // After a swipe to another desktop, only apps seen there count. The ones left behind haven't closed anything.
-        watch = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in self?.had = []; self?.empty = [:] }
+    private struct Press { let win: AXWin, id: CGWindowID, button: CGRect, app: NSRunningApplication; var at = 0.0, gone = 0 }
+    /// What to do about a window whose red button was clicked.
+    enum Step { case wait, forget, quit }
+    private var monitor: Any?, down: Press?, closing: [pid_t: Press] = [:], timer: Timer?
+    func start() {
+        guard monitor == nil else { return }
+        monitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp]) { [weak self] e in
+            guard let self, AXIsProcessTrusted() else { return }; let p = CGEvent(source: nil)?.location ?? .zero
+            if e.type == .leftMouseDown { self.pressed(p) } else { self.released(p) }
+        }
     }
-    func stop() { timer?.invalidate(); timer = nil; if let w = watch { NSWorkspace.shared.notificationCenter.removeObserver(w) }; watch = nil; had = []; empty = [:] }
+    func pressed(_ p: CGPoint) { down = press(p) }
+    /// Letting go somewhere else cancels the click, as it does for any button.
+    func released(_ p: CGPoint) {
+        guard var d = down else { return }; down = nil; guard d.button.insetBy(dx: -3, dy: -3).contains(p) else { return }
+        d.at = CACurrentMediaTime(); closing[d.win.pid] = d; watch()
+    }
+    /// Whether an app is about to be quit or watched for it.
+    func watching(_ q: pid_t) -> Bool { closing[q] != nil }
+    func stop() { if let m = monitor { NSEvent.removeMonitor(m) }; monitor = nil; timer?.invalidate(); timer = nil; down = nil; closing = [:] }
+    /// The window whose red button is at a point, if its app may be quit.
+    private func press(_ p: CGPoint) -> Press? {
+        let o = Tools.shared.windows
+        guard let e = AX.at(p), AX.string(e, kAXSubroleAttribute) == kAXCloseButtonSubrole, let f = AXWin(e)?.frame, let w = AX.element(e, kAXWindowAttribute).flatMap(AXWin.init), w.id != 0, w.pid != getpid(),
+              let a = NSRunningApplication(processIdentifier: w.pid), a.activationPolicy == .regular, let b = a.bundleIdentifier, !o.quitSkip.contains(b), o.quitOnly.isEmpty || o.quitOnly.contains(b) else { return nil }
+        return Press(win: w, id: w.id, button: f, app: a)
+    }
+    private func watch() { guard timer == nil else { return }; timer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: true) { [weak self] _ in self?.check() } }
     private func check() {
-        guard AXIsProcessTrusted() else { return }; let p = Tools.shared.windows
+        for (q, c) in closing {
+            var c = c; let e = AXUIElementCreateApplication(q); AXUIElementSetMessagingTimeout(e, 0.3); var v: CFTypeRef?, wins: [AXUIElement]?
+            if AXUIElementCopyAttributeValue(e, kAXWindowsAttribute as CFString, &v) == .success { wins = v as? [AXUIElement] }
+            let there = wins?.contains { onset_window_id($0) == c.id } ?? true, others = (wins?.contains { onset_window_id($0) != c.id } ?? false) || Self.elsewhere(q, but: c.id)
+            let asking = wins?.contains { AX.bool($0, kAXModalAttribute) || AX.elements($0, kAXChildrenAttribute).contains { AX.string($0, kAXRoleAttribute) == kAXSheetRole } } ?? false
+            c.gone = there ? 0 : c.gone + 1; closing[q] = c
+            switch c.app.isTerminated ? .forget : Self.next(there: there, others: others, asking: asking, gone: c.gone, after: CACurrentMediaTime() - c.at) { case .wait: break; case .forget: closing[q] = nil; case .quit: closing[q] = nil; c.app.terminate() }
+        }
+        if closing.isEmpty { timer?.invalidate(); timer = nil }
+    }
+    /// A window that stays open was kept, unless the app is still asking whether to save.
+    static func next(there: Bool, others: Bool, asking: Bool, gone: Int, after: Double) -> Step {
+        if after > 300 { return .forget }; if asking { return .wait }
+        if there { return after < 2 ? .wait : .forget }; if others { return .forget }; return gone >= 2 ? .quit : .wait
+    }
+    /// Whether an app has a window on another desktop, which Accessibility may leave out.
+    private static func elsewhere(_ q: pid_t, but id: CGWindowID) -> Bool {
         let l = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
-        let on = Set(l.filter { $0[kCGWindowLayer as String] as? Int == 0 && $0[kCGWindowIsOnscreen as String] as? Bool == true }.compactMap { $0[kCGWindowOwnerPID as String] as? pid_t }); had.formUnion(on)
-        for a in NSWorkspace.shared.runningApplications where had.contains(a.processIdentifier) {
-            let q = a.processIdentifier; guard a.activationPolicy == .regular, !a.isHidden, !on.contains(q), q != getpid(), let b = a.bundleIdentifier, !p.quitSkip.contains(b), p.quitOnly.isEmpty || p.quitOnly.contains(b) else { empty[q] = nil; continue }
-            // Accessibility leaves out windows on other desktops, so ask macOS about every window the app has.
-            let ids = l.filter { $0[kCGWindowLayer as String] as? Int == 0 && $0[kCGWindowOwnerPID as String] as? pid_t == q }.compactMap { $0[kCGWindowNumber as String] as? NSNumber }
-            guard !onset_windows_open(ids as CFArray) else { empty[q] = nil; continue }
-            // Windows in the Dock still count.
-            let e = AXUIElementCreateApplication(q); AXUIElementSetMessagingTimeout(e, 0.3); var v: CFTypeRef?
-            guard AXUIElementCopyAttributeValue(e, kAXWindowsAttribute as CFString, &v) == .success, (v as? [AXUIElement])?.isEmpty == true else { empty[q] = nil; continue }
-            empty[q, default: 0] += 1; if empty[q]! >= 2 { empty[q] = nil; had.remove(q); a.terminate() }
+        return l.contains { w in
+            guard w[kCGWindowOwnerPID as String] as? pid_t == q, w[kCGWindowLayer as String] as? Int == 0, w[kCGWindowIsOnscreen as String] as? Bool != true, let n = w[kCGWindowNumber as String] as? CGWindowID, n != id,
+                  let d = w[kCGWindowBounds as String] as? [String: Any], let b = CGRect(dictionaryRepresentation: d as CFDictionary), b.width >= 100, b.height >= 100 else { return false }
+            return onset_windows_open([NSNumber(value: n)] as CFArray)
         }
     }
 }

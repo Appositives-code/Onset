@@ -18,6 +18,9 @@ enum SelfTest {
         let u = Tools(d); check("tool settings are saved", u.has(.layouts) && u.windows.gap == 12 && u.keys.snippets.first?.text == "b" && u.shortcuts["snap.left"] != nil)
         let v = Tools(UserDefaults(suiteName: name + "b")!); check("settings files are checked", !v.load(Data("{}".utf8)) && !v.load(Data("no".utf8)) && v.on.isEmpty)
         check("every tool is described", Feat.allCases.allSatisfy { !$0.title.isEmpty && !$0.blurb.isEmpty && NSImage(systemSymbolName: $0.symbol, accessibilityDescription: nil) != nil }, Feat.allCases.filter { NSImage(systemSymbolName: $0.symbol, accessibilityDescription: nil) == nil }.map { $0.symbol }.joined(separator: " "))
+        let keep = Prefs.shared.launch.shortcut, usualBar = Act.all.first { $0.id == "bar.open" }?.usual; check("no tool starts on the launcher's keys", !Act.all.compactMap(\.usual).contains(LaunchPrefs().shortcut!), keep?.text ?? "none")
+        let w = Tools(UserDefaults(suiteName: name + "c")!); w.shortcuts["bar.open"] = Tools.launcherKeys.first ?? usualBar; w.set(.commandBar, true); check("a tool on the launcher's keys says so", Tools.launcherKeys.isEmpty || w.clash("bar.open") == "the launcher"); UserDefaults().removePersistentDomain(forName: name + "c")
+        var wp = WindowPrefs(); wp.preview = 300; wp.columns = 8; check("the switcher's grid fits its window", CGFloat(SwitcherView.columns(12, wp, 1000)) * SwitcherView.cell(wp).width <= 1000 && SwitcherView.columns(3, wp, 5000) == 3)
         check("no two actions share a name", Set(Act.all.map(\.id)).count == Act.all.count); let keys = Act.all.compactMap(\.usual).map(\.text); check("no two actions share usual keys", Set(keys).count == keys.count, Dictionary(grouping: keys, by: { $0 }).filter { $0.value.count > 1 }.keys.joined(separator: " "))
         let mine = [["a": 1, "b": 2]], on = SuperKey.mapping(mine, on: true); check("Caps Lock mapping keeps other mappings", on.count == 2 && on.contains(mine[0]) && SuperKey.mapping(on, on: true).count == 2 && SuperKey.mapping(on, on: false) == mine)
         let r = DragWindow.result(CGRect(x: 100, y: 100, width: 400, height: 300), dx: 20, dy: -10, corner: nil); check("windows move with the pointer", r == CGRect(x: 120, y: 90, width: 400, height: 300))
@@ -123,6 +126,7 @@ extension SelfTest {
         LogicTests.run { check($0, $1, $2) }
         tools()
         let t = Countdown(); t.start(60); t.toggle(); let held = t.left; Snapshots.pump(0.3); check("timer pauses", t.left == held && t.active); t.add(60); check("timer adds a minute", abs(t.left - held - 60) < 0.01); t.toggle(); check("timer resumes", t.paused == nil && t.end != nil)
+        t.start(0.2); Thread.sleep(forTimeInterval: 0.3); let late = t.active; t.catchUp(); check("a timer that ran out during sleep ends on waking", late && !t.active); Activities.shared.dismiss()
         t.cancel(); check("timer formats", Countdown.clock(65) == "1:05" && Countdown.clock(3661) == "1:01:01")
 
         // Updating in place
@@ -204,6 +208,8 @@ extension SelfTest {
         var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "UTC")!; c.firstWeekday = 2
         let d = c.date(from: DateComponents(year: 2027, month: 2, day: 14))!, m = Month.days(d, c)
         check("month grid starts on the right day", m.count == 42 && c.component(.day, from: m[0]) == 1 && c.component(.month, from: m[0]) == 2 && c.component(.month, from: m[28]) == 3)
+        let feb = { (n: Int, h: Int) in c.date(from: DateComponents(year: 2027, month: 2, day: n, hour: h))! }
+        check("long events mark every day", Month.covered(feb(3, 9), feb(5, 0), feb(1, 0), feb(28, 0), c) == [feb(3, 0), feb(4, 0)] && Month.covered(feb(3, 9), feb(3, 9), feb(1, 0), feb(28, 0), c) == [feb(3, 0)] && Month.covered(feb(1, 0).addingTimeInterval(-90000), feb(2, 5), feb(1, 0), feb(28, 0), c) == [feb(1, 0), feb(2, 0)])
         check("finds meeting links", Meeting.link(["Room 4", "Join https://us02web.zoom.us/j/123?pwd=x now"])?.host == "us02web.zoom.us" && Meeting.link(["https://example.com", "https://notzoom.us/j/1", nil]) == nil && Meeting.link(["http://zoom.us/j/1"]) == nil)
 
         // Waveform
@@ -214,6 +220,17 @@ extension SelfTest {
         // Wheel
         let s = { (x: Double, y: Double) in Wheel.slice(CGPoint(x: x, y: y), count: 4) }
         check("wheel reads the pointer", s(0, 100) == 0 && s(100, 0) == 1 && s(0, -100) == 2 && s(-100, 0) == 3 && s(0, 10) == nil && s(0, 400) == nil && Wheel.slice(.zero, count: 0) == nil)
+        check("wheel stays while the pointer is near it", !Wheel.left(CGPoint(x: 0, y: 55)) && !Wheel.left(CGPoint(x: 180, y: 0)) && !Wheel.left(CGPoint(x: 170, y: 170)) && Wheel.left(CGPoint(x: 300, y: 0)))
+        let q = QuitOnClose.next
+        check("the red button quits an app after its last window", q(false, false, false, 1, 0.4) == .wait && q(false, false, false, 2, 0.8) == .quit)
+        check("quitting on close leaves other windows alone", q(false, true, false, 2, 0.8) == .forget && q(true, false, false, 0, 2.5) == .forget)
+        check("quitting on close waits for a save question", q(true, false, true, 0, 60) == .wait && q(false, false, true, 5, 60) == .wait && q(true, false, false, 0, 60) == .forget)
+        for n in [1, 2, 8, 12, 13, 20, 30] {
+            let g = AppRing(n), pts = (0..<n).map(g.point), near = (0..<n).flatMap { i in (0..<i).map { j in hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y) } }.min() ?? 99
+            check("app wheel of \(n) finds each app and keeps them apart", g.total == n && (0..<n).allSatisfy { g.hit(pts[$0]) == $0 } && near >= 60 && g.hit(.zero) == nil && g.hit(CGPoint(x: g.edge + 40, y: 0)) == nil, "closest \(near), size \(g.size)")
+        }
+        check("app wheel starts at the top and goes clockwise", AppRing(4).hit(CGPoint(x: 0, y: 104)) == 0 && AppRing(4).hit(CGPoint(x: 104, y: 0)) == 1 && AppRing(0).hit(CGPoint(x: 0, y: 104)) == nil && AppRing(99).total == AppRing.most)
+        check("older settings get the wheel and keep the rest", { let l = Saved.merge(Data(#"{"compact":true,"columns":5}"#.utf8), LaunchPrefs()); return l.wheel && l.ring == nil && l.compact && l.columns == 5 }())
         check("wheel keys", { if case .convert? = Wheel.Mode.from(.shift), case .tools? = Wheel.Mode.from(.command), case .actions? = Wheel.Mode.from(.control), Wheel.Mode.from([]) == nil { return true }; return false }())
     }
     static func layouts(_ base: URL) {
@@ -270,7 +287,9 @@ extension SelfTest {
             ok("merges and splits PDFs") { try PDFDocument(url: tool("merge", [pdf, pdf])[0])?.pageCount == n * 2 && tool("split", [pdf]).count == n }
             ok("extracts and turns pages") { var o = ToolOptions(); o.pages = "2, 1"; let x = PDFDocument(url: try tool("extract", [pdf], o)[0]), y = PDFDocument(url: try e.assemble(pdf, [(0, 90)])); return x?.pageCount == 2 && x?.page(at: 1)?.string?.contains("Line 1 ") == true && y?.page(at: 0)?.rotation == 90 }
         }
-        check("reads page lists", Engine.pageList("1-3, 6", count: 8) == [1, 2, 3, 6] && Engine.pageList("7-", count: 8) == [7, 8] && Engine.pageList("5-2, 0, 99, x", count: 8).isEmpty)
+        check("reads page lists", Engine.pageList("1-3, 6", count: 8) == [1, 2, 3, 6] && Engine.pageList("7-", count: 8) == [7, 8] && Engine.pageList("5-2, 0, 99, x, abc-3, 2-y", count: 8).isEmpty)
+        check("long names fit on the disk", Engine.short(String(repeating: "é", count: 300)).utf8.count == 200 && Engine.short("photo") == "photo")
+        let jobs = (0..<20).map { n in var j = Jobs.Job(title: "\(n)", total: 1); j.state = n == 19 ? .running : .done; return j }; check("running conversions stay listed", Jobs.trim(jobs).map(\.title) == (0..<12).map(String.init) + ["19"])
         ok("reads text in an image") {
             let k = Engine.canvas(900, 220)!; k.setFillColor(.white); k.fill(CGRect(x: 0, y: 0, width: 900, height: 220)); NSGraphicsContext.saveGraphicsState(); NSGraphicsContext.current = NSGraphicsContext(cgContext: k, flipped: false)
             ("Horizon 2047" as NSString).draw(at: NSPoint(x: 60, y: 60), withAttributes: [.font: NSFont.systemFont(ofSize: 90), .foregroundColor: NSColor.black]); NSGraphicsContext.restoreGraphicsState()
@@ -343,6 +362,9 @@ enum Snapshots {
         shot(LockView().background(Color(red: 0.1, green: 0.2, blue: 0.4)), CGSize(width: 380, height: 260), dir.appendingPathComponent("l1-lock.png"), dark: true); song(false)
         Wheel.shared.set(.convert, files: [URL(fileURLWithPath: "/tmp/photo.png")]); shot(WheelView().background(Color.gray), CGSize(width: 340, height: 340), dir.appendingPathComponent("l2-wheel.png"), dark: true)
         Launcher.shared.apps = AppEntry.scan(["/System/Applications"]); Launcher.shared.layout.sync(Launcher.shared.apps.map(\.id)); let skin = Prefs.shared.launch.skin; Prefs.shared.launch.skin = Skin.presets[1].1
+        let ring = Prefs.shared.launch.ring, sys = Launcher.shared.apps.map(\.id); Prefs.shared.launch.ring = Array(sys.prefix(8)); Launcher.shared.cursor = 2; shot(AppWheelView().background(Color.gray), CGSize(width: 400, height: 400), dir.appendingPathComponent("l5-appwheel.png"), dark: true)
+        shot(LauncherPage().background(Color(nsColor: .windowBackgroundColor)), CGSize(width: 670, height: 1000), dir.appendingPathComponent("l7-settings.png"), dark: true)
+        Prefs.shared.launch.skin = skin; Prefs.shared.launch.ring = Array(sys.prefix(24)); Launcher.shared.cursor = 14; shot(AppWheelView().background(Color.white), CGSize(width: 560, height: 560), dir.appendingPathComponent("l6-appwheel-24.png"), dark: true); Prefs.shared.launch.ring = ring; Prefs.shared.launch.skin = Skin.presets[1].1
         shot(LauncherView(compact: false), CGSize(width: 1280, height: 800), dir.appendingPathComponent("l3-launcher.png"), dark: true); Launcher.shared.query = "cal"; shot(LauncherView(compact: true), CGSize(width: 860, height: 600), dir.appendingPathComponent("l4-search.png"), dark: true); Launcher.shared.query = ""; Prefs.shared.launch.skin = skin
         for x in AppearancePage.Part.allCases { shot(AppearancePage(part: x).background(Color(nsColor: .windowBackgroundColor)), CGSize(width: 670, height: 900), dir.appendingPathComponent("a-\(x.rawValue).png"), dark: true) }
         for g in Feat.Group.allCases { shot(FeaturesPage(group: g).background(Color(nsColor: .windowBackgroundColor)), CGSize(width: 670, height: 1000), dir.appendingPathComponent("f-\(g).png"), dark: true) }
@@ -443,9 +465,35 @@ enum LiveCheck {
         Activities.shared.present(.message(Note(app: "Test", bundle: nil, title: "Hi", body: "There"))); pump(0.6); ck("message card drops down", c.model.shape.height > c.model.notch.height + 30, "\(c.model.shape)")
         Activities.shared.dismiss(); pump(0.3)
         let bar = Prefs.shared.bar; Prefs.shared.bar.on = true; Backdrops.shared.start(); pump(0.4)
-        ck("menu bar layer sits behind the menu bar", Backdrops.shared.windows.first.map { onscreen($0) && $0.level.rawValue < NSWindow.Level.mainMenu.rawValue && $0.ignoresMouseEvents } ?? false); Prefs.shared.bar = bar; pump(0.2); ck("menu bar layer goes away", Backdrops.shared.windows.isEmpty || bar.on)
-        Launcher.shared.start(); pump(1.2); ck("launcher finds apps", Launcher.shared.apps.count > 10, "\(Launcher.shared.apps.count)"); Launcher.shared.show(); pump(0.6); ck("launcher opens", Launcher.shared.panel.map(onscreen) ?? false)
-        Launcher.shared.query = "notes"; ck("launcher search finds Notes", Launcher.shared.results.first?.file == "Notes"); Launcher.shared.back(); ck("Escape clears the search first", Launcher.shared.visible && Launcher.shared.query.isEmpty); Launcher.shared.back(); ck("Escape then closes it", !Launcher.shared.visible)
+        let full = (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []).contains { w in w[kCGWindowLayer as String] as? Int == 0 && (w[kCGWindowBounds as String] as? NSDictionary).flatMap { CGRect(dictionaryRepresentation: $0) } == NSScreen.screens.first.map { CGRect(origin: .zero, size: $0.frame.size) } }
+        if full { print("SKIP menu bar layer behind the menu bar: a full-screen app hides the menu bar"); ck("menu bar layer stays away from a full-screen app", Backdrops.shared.windows.first.map { !onscreen($0) } ?? false) } else { ck("menu bar layer sits behind the menu bar", Backdrops.shared.windows.first.map { onscreen($0) && $0.level.rawValue < NSWindow.Level.mainMenu.rawValue && $0.ignoresMouseEvents } ?? false) }; Prefs.shared.bar = bar; pump(0.2); ck("menu bar layer goes away", Backdrops.shared.windows.isEmpty || bar.on)
+        Launcher.shared.start(); pump(1.2); ck("launcher finds apps", Launcher.shared.apps.count > 10, "\(Launcher.shared.apps.count)"); let style = Prefs.shared.launch
+        do {
+            let l = Launcher.shared; Prefs.shared.launch.on = true; Prefs.shared.launch.wheel = true; Prefs.shared.launch.ring = ["com.apple.Notes", "com.apple.calculator", "com.apple.Chess"]; let front = NSWorkspace.shared.frontmostApplication; l.show(); pump(0.6)
+            ck("app wheel opens with only the chosen apps", l.panel.map(onscreen) ?? false && l.ringApps.map(\.file) == ["Notes", "Calculator", "Chess"], "\(l.ringApps.map(\.file))"); ck("app wheel leaves the app in front alone", NSWorkspace.shared.frontmostApplication == front)
+            l.aim(CGPoint(x: 0, y: 104)); let a = l.cursor; l.aim(CGPoint(x: 90, y: -52)); let b = l.cursor; l.aim(.zero); ck("app wheel follows the pointer", a == 0 && b == 1 && l.cursor == nil)
+            l.wheelKey(8, "c"); let c = l.cursor; l.wheelKey(8, "c"); let d = l.cursor; l.wheelKey(124, ""); ck("letters and arrows move around the wheel", c == 1 && d == 2 && l.cursor == 0)
+            l.aim(.zero); l.choose(); ck("clicking the middle closes the wheel", !l.visible)
+            Prefs.shared.launch.wheel = false
+        }
+        Launcher.shared.show(); pump(0.6); ck("launcher opens", Launcher.shared.panel.map(onscreen) ?? false)
+        Launcher.shared.query = "notes"; ck("launcher search finds Notes", Launcher.shared.results.first?.file == "Notes"); Launcher.shared.back(); ck("Escape clears the search first", Launcher.shared.visible && Launcher.shared.query.isEmpty); Launcher.shared.back(); ck("Escape then closes it", !Launcher.shared.visible); Prefs.shared.launch = style
+        QuitCheck.run(ck)
+        // The wheel, with files on a private board and a made-up pointer, so nothing real is dragged.
+        let board = NSPasteboard(name: .init("onset-check-\(getpid())")), photo = URL(fileURLWithPath: "/tmp/photo.png"); board.clearContents(); board.writeObjects([photo as NSURL]); let wheel = Prefs.shared.convert.wheel; Prefs.shared.convert.wheel = true
+        let mid = NSPoint(x: f.midX, y: f.midY); var hand = mid; Wheel.pointer = { hand }; Wheel.board = { board }
+        Wheel.shared.dragged(.shift); pump(0.8)
+        if let w = Wheel.shared.panel {
+            let home = w.frame, n = max(1, Wheel.shared.choices.count), edge = 2 * Double.pi / Double(n) / 2
+            // The ring between middle and slices, the gap between two slices, just past the edge, and a corner: all were holes.
+            let holes = [CGPoint(x: 0, y: 55), CGPoint(x: sin(edge) * 110, y: cos(edge) * 110), CGPoint(x: 165, y: 0), CGPoint(x: 160, y: 160), CGPoint(x: 0, y: -190)]
+            let lost = holes.filter { NSWindow.windowNumber(at: NSPoint(x: mid.x + $0.x, y: mid.y + $0.y), belowWindowWithWindowNumber: 0) != w.windowNumber }
+            ck("wheel has no holes a file can fall through", lost.isEmpty, "\(lost)")
+            for a in stride(from: 0.0, to: 2 * .pi, by: 0.1) { hand = NSPoint(x: mid.x + sin(a) * 180, y: mid.y + cos(a) * 180); Wheel.shared.dragged(.shift) }
+            ck("wheel stays put while files go around it", Wheel.shared.panel === w && w.frame == home)
+        } else { ck("wheel opens", false) }
+        hand = NSPoint(x: mid.x + 320, y: mid.y); Wheel.shared.dragged(.shift); let away = !Wheel.shared.visible; Wheel.shared.dragged(.shift); ck("wheel closes when files are taken away, and stays closed", away && !Wheel.shared.visible)
+        Wheel.shared.dragged([]); Wheel.shared.dragged(.shift); ck("pressing the key again brings it back", Wheel.shared.visible); Wheel.shared.reset(); board.releaseGlobally(); Prefs.shared.convert.wheel = wheel; Wheel.pointer = { NSEvent.mouseLocation }; Wheel.board = { NSPasteboard(name: .drag) }
         Outputs.shared.refresh(); print("INFO outputs \(Outputs.shared.list.map(\.name)), launcher shortcut taken \(Launcher.shared.shortcutFailed), real glass \(Glass.native != nil)")
         NotchManager.shared.locked(); pump(0.6)
         ck("lock layer accepts the notch", onscreen(c.panel))
@@ -482,6 +530,32 @@ enum LiveCheck {
     }
 }
 
+/// Closes the windows of a throwaway app in different ways. No real clicks, so the pointer stays yours.
+enum QuitCheck {
+    /// The throwaway app itself.
+    static func windows() -> Never {
+        NSApp.setActivationPolicy(.accessory); let f = NSScreen.main!.visibleFrame; var ws: [NSWindow] = []
+        for i in 0..<2 { let w = NSWindow(contentRect: NSRect(x: f.midX - 380 + CGFloat(i) * 400, y: f.midY - 100, width: 360, height: 200), styleMask: [.titled, .closable], backing: .buffered, defer: false); w.title = "Onset check"; w.level = .floating; w.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]; w.isReleasedWhenClosed = false; w.orderFrontRegardless(); ws.append(w) }
+        // Its windows show over a full-screen app only if they open before it becomes a regular app, the only kind Onset quits.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { NSApp.setActivationPolicy(.regular) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 30) { exit(0) }; NSApp.run(); exit(0)
+    }
+    static func run(_ ck: (String, Bool, String) -> Void) {
+        let pump = Snapshots.pump, k = QuitOnClose.shared; guard AXIsProcessTrusted() else { print("SKIP quit on close: needs Accessibility"); return }
+        func open() -> Process? { let p = Process(); p.executableURL = Bundle.main.executableURL; p.arguments = ["--two-windows"]; p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice; guard (try? p.run()) != nil else { return nil }; pump(2.5); return p }
+        func close(_ p: Process, click: Bool, off: CGFloat = 0) -> Bool {
+            guard let w = AX.windows(p.processIdentifier).first, let b = AX.element(w.element, kAXCloseButtonAttribute), let f = AXWin(b)?.frame else { return false }
+            if click { k.pressed(CGPoint(x: f.midX, y: f.midY)); k.released(CGPoint(x: f.midX + off, y: f.midY)) }
+            if off == 0 { w.close() }; return true
+        }
+        guard let a = open(), AX.windows(a.processIdentifier).count == 2 else { ck("quit on close check app opens", false, ""); return }
+        let q = a.processIdentifier
+        _ = close(a, click: true, off: 90); ck("letting go off the red button does nothing", !k.watching(q), "")
+        let one = close(a, click: true), saw = k.watching(q); pump(1.2); ck("closing one of two windows keeps the app", one && saw && !k.watching(q) && a.isRunning, "saw the click \(saw)")
+        let two = close(a, click: true); pump(1.4); ck("the red button on the last window quits the app", two && !a.isRunning, ""); if a.isRunning { a.terminate() }
+        guard let b = open() else { return }; _ = close(b, click: false); _ = close(b, click: false); pump(0.3); ck("windows closed any other way do not quit the app", AX.windows(b.processIdentifier).isEmpty && !k.watching(b.processIdentifier) && b.isRunning, ""); b.terminate()
+    }
+}
 /// `Onset --tools-check` switches every optional tool on and off and opens its windows. It puts this Mac's settings back when it ends.
 enum ToolsCheck {
     static func run() -> Bool {

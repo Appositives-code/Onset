@@ -30,7 +30,12 @@ final class Power: ObservableObject {
         if !lowPower, let f = fanPercent, f >= 60 { return .boost }
         return nil
     }
-    func start() { refresh(); beat = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in self?.heartbeat() } }
+    func start() {
+        // macOS only sends this once the setting has been read. It keeps the page right when Low Power Mode changes elsewhere.
+        _ = ProcessInfo.processInfo.isLowPowerModeEnabled
+        NotificationCenter.default.addObserver(forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { [weak self] _ in self?.refresh() }
+        refresh(); beat = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in self?.heartbeat() }
+    }
     func refresh() {
         q.async {
             let up = Self.ask("ping") != nil
@@ -92,7 +97,7 @@ final class Power: ObservableObject {
     func setAwake(_ on: Bool) {
         if on, assertion == 0 {
             awake = IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleDisplaySleep as CFString, IOPMAssertionLevel(kIOPMAssertionLevelOn), "Onset is keeping this Mac awake" as CFString, &assertion) == kIOReturnSuccess
-        } else if !on, assertion != 0 { IOPMAssertionRelease(assertion); assertion = 0; awake = false }
+        } else if !on, assertion != 0 { IOPMAssertionRelease(assertion); assertion = 0; awake = false; Awake.shared.ended() }
     }
     func shutdown() { if fanPercent != nil { _ = Self.ask("fan auto") }; setAwake(false) }
 

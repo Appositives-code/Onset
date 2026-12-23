@@ -22,6 +22,8 @@ final class Awake: ObservableObject {
     func start(minutes: Int) { until = minutes > 0 ? Date().addingTimeInterval(Double(minutes) * 60) : nil; Power.shared.setAwake(true); tick() }
     func start(untilHour h: Int, minute m: Int) { until = Calendar.current.nextDate(after: Date(), matching: DateComponents(hour: h, minute: m), matchingPolicy: .nextTime); Power.shared.setAwake(true); tick() }
     func stop() { until = nil; byRule = false; Power.shared.setAwake(false); setLid(false) }
+    /// Keep awake was turned off, here or on another page, so its timer goes too.
+    func ended() { if until != nil { until = nil }; if byRule { byRule = false } }
     private func tick() {
         let e = Tools.shared.energy, p = Power.shared
         if let u = until, u <= Date() { until = nil; p.setAwake(false); Banner.shared.show("Your Mac can sleep again", symbol: "moon.zzz") }

@@ -190,7 +190,7 @@ final class CalendarStore: ObservableObject {
     @Published var agenda: [Item] = []
     @Published var busy: Set<Date> = []
     private let store = EKEventStore()
-    private var alerted = Set<String>()
+    private var alerted = Set<String>(), loaded = Date.distantPast
     func start() {
         authorized = EKEventStore.authorizationStatus(for: .event) == .fullAccess
         NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: store, queue: .main) { [weak self] _ in self?.reload() }
@@ -203,7 +203,7 @@ final class CalendarStore: ObservableObject {
         } }
     }
     func reload() {
-        guard authorized else { return }
+        guard authorized else { return }; loaded = Date()
         let now = Date(), end = Calendar.current.date(byAdding: .day, value: 2, to: Calendar.current.startOfDay(for: now))!
         items = store.events(matching: store.predicateForEvents(withStart: now, end: end, calendars: nil))
             .filter { !$0.isAllDay && $0.endDate > now }.sorted { $0.startDate < $1.startDate }.prefix(4)
@@ -220,11 +220,11 @@ final class CalendarStore: ObservableObject {
         let c = Calendar.current, d = c.startOfDay(for: day), days = Month.days(month, c)
         guard let next = c.date(byAdding: .day, value: 1, to: d), let from = days.first, let to = days.last.flatMap({ c.date(byAdding: .day, value: 1, to: $0) }) else { return }
         agenda = store.events(matching: store.predicateForEvents(withStart: d, end: next, calendars: nil)).sorted { ($0.isAllDay ? 0 : 1, $0.startDate) < ($1.isAllDay ? 0 : 1, $1.startDate) }.prefix(30).map(Self.item)
-        busy = Set(store.events(matching: store.predicateForEvents(withStart: from, end: to, calendars: nil)).map { c.startOfDay(for: $0.startDate) })
+        busy = store.events(matching: store.predicateForEvents(withStart: from, end: to, calendars: nil)).reduce(into: Set<Date>()) { $0.formUnion(Month.covered($1.startDate, $1.endDate, from, to, c)) }
     }
     func tick() {
         guard authorized, Prefs.shared.showCalendar else { return }
-        if items.contains(where: { $0.end < Date() }) { reload() }
+        if items.contains(where: { $0.end < Date() }) || Date().timeIntervalSince(loaded) > 900 { reload() } // later events come into range as time passes
         for i in items {
             let s = i.start.timeIntervalSinceNow
             if s > 0, s <= 600, alerted.insert(i.id).inserted {
