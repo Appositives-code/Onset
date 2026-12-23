@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.2.1
+
+- The CPU and graphics temperatures now come from the same sensors as Apple's `powermetrics`, so the numbers match. The CPU used to come from a sensor that jumps around from one moment to the next.
+- A sleeping Radeon shows 35°, as it does in `powermetrics`.
+
 ## 2.2
 
 - Keep the CPU between two temperatures you choose, such as 80° and 85°. The fans speed up as it warms through the range, and macOS takes them back if it stays above it. Find it on the Performance page under Fans.
