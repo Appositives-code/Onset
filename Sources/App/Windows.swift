@@ -412,16 +412,22 @@ struct DockPeekView: View {
 /// Quits an app once its last window has really gone. Apps that never had a window are left alone.
 final class QuitOnClose {
     static let shared = QuitOnClose()
-    private var timer: Timer?, had: Set<pid_t> = [], empty: [pid_t: Int] = [:]
-    func start() { guard timer == nil else { return }; timer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in self?.check() }; timer?.tolerance = 0.5 }
-    func stop() { timer?.invalidate(); timer = nil; had = []; empty = [:] }
+    private var timer: Timer?, had: Set<pid_t> = [], empty: [pid_t: Int] = [:], watch: Any?
+    func start() { guard timer == nil else { return }; timer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in self?.check() }; timer?.tolerance = 0.5
+        // After a swipe to another desktop, only apps seen there count. The ones left behind haven't closed anything.
+        watch = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in self?.had = []; self?.empty = [:] }
+    }
+    func stop() { timer?.invalidate(); timer = nil; if let w = watch { NSWorkspace.shared.notificationCenter.removeObserver(w) }; watch = nil; had = []; empty = [:] }
     private func check() {
         guard AXIsProcessTrusted() else { return }; let p = Tools.shared.windows
         let l = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
         let on = Set(l.filter { $0[kCGWindowLayer as String] as? Int == 0 && $0[kCGWindowIsOnscreen as String] as? Bool == true }.compactMap { $0[kCGWindowOwnerPID as String] as? pid_t }); had.formUnion(on)
         for a in NSWorkspace.shared.runningApplications where had.contains(a.processIdentifier) {
             let q = a.processIdentifier; guard a.activationPolicy == .regular, !a.isHidden, !on.contains(q), q != getpid(), let b = a.bundleIdentifier, !p.quitSkip.contains(b), p.quitOnly.isEmpty || p.quitOnly.contains(b) else { empty[q] = nil; continue }
-            // Windows on other desktops or in the Dock still count.
+            // Accessibility leaves out windows on other desktops, so ask macOS about every window the app has.
+            let ids = l.filter { $0[kCGWindowLayer as String] as? Int == 0 && $0[kCGWindowOwnerPID as String] as? pid_t == q }.compactMap { $0[kCGWindowNumber as String] as? NSNumber }
+            guard !onset_windows_open(ids as CFArray) else { empty[q] = nil; continue }
+            // Windows in the Dock still count.
             let e = AXUIElementCreateApplication(q); AXUIElementSetMessagingTimeout(e, 0.3); var v: CFTypeRef?
             guard AXUIElementCopyAttributeValue(e, kAXWindowsAttribute as CFString, &v) == .success, (v as? [AXUIElement])?.isEmpty == true else { empty[q] = nil; continue }
             empty[q, default: 0] += 1; if empty[q]! >= 2 { empty[q] = nil; had.remove(q); a.terminate() }

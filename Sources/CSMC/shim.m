@@ -61,6 +61,13 @@ bool onset_raise_above_lock(int win) {
     return add(c, space, (__bridge CFArrayRef)@[@(win)], 7) == 0;
 }
 
+bool onset_windows_open(CFArrayRef wins) {
+    CFArrayRef (*f)(int, int, CFArrayRef) = sl("SLSCopySpacesForWindows");
+    if (!f) return true;
+    if (!wins || !CFArrayGetCount(wins)) return false;
+    CFArrayRef a = f(cid(), 7, wins); if (!a) return true;
+    bool on = CFArrayGetCount(a) > 0; CFRelease(a); return on;
+}
 CGWindowID onset_window_id(AXUIElementRef w) {
     static AXError (*f)(AXUIElementRef, CGWindowID *); static dispatch_once_t once;
     dispatch_once(&once, ^{ f = dlsym(RTLD_DEFAULT, "_AXUIElementGetWindow"); });

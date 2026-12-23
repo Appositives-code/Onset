@@ -14,6 +14,8 @@ bool  onset_dark_get(void);
 void  onset_dark_set(bool on);
 /// Puts a window in a space drawn above the Lock Screen. Returns false if unsupported.
 bool  onset_raise_above_lock(int windowNumber);
+/// Whether any of these windows is open on some desktop, in view or not. Closed windows are on none. Says yes when macOS can't tell.
+bool  onset_windows_open(CFArrayRef windowNumbers);
 /// The number macOS uses for a window, or 0.
 CGWindowID onset_window_id(AXUIElementRef w);
 /// Reports how many fingers rest on any trackpad, with the average position of the first few.
