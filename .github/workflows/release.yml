@@ -2,6 +2,7 @@ name: Release
 # Builds the downloads and puts them in a draft release with its notes. Someone still has to publish the draft.
 # Runs when the notes change. The checks are in the Check and Windows workflows.
 on:
+  workflow_dispatch:
   push:
     branches-ignore: [main]
     paths: ['.github/release-notes.md', '.github/workflows/release.yml']
