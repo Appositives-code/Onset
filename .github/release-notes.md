@@ -1,20 +1,16 @@
-The launcher is now a clean wheel with the apps you choose. For the Mac app; the Windows app has not changed.
-
-## Install
-
-**Mac** (macOS 14 or later, Intel or Apple silicon)
-1. Download `Onset.dmg` below and open it.
-2. Drag Onset to Applications.
-3. Open it. Apple has not notarized Onset, so macOS blocks the first launch. If you trust it, allow it in System Settings, Privacy & Security.
-
-**Windows**: this update is only for the Mac. Get the Windows app from [Onset 2.0](https://github.com/Appositives-code/Onset/releases/tag/v2.0).
-
-**Using 2.0 or later?** Onset offers this update in Settings. It keeps your settings. macOS asks for Accessibility access again.
-
-**Using 1.1?** Download 2.1 here, because 1.1 cannot find it by itself. It replaces the older copy and keeps your settings. macOS asks for Accessibility access again. From 2.0 on, Onset tells you about new versions and installs them when you agree.
+Onset can now keep your CPU between two temperatures you choose. For the Mac app; the Windows app has not changed.
 
 ## What's new
 
-- The launcher is now a wheel around the pointer with only the apps you choose. Point at one and click, or use the arrow keys, a number or the first letter of its name. Clicking the middle closes it.
-- Choose up to 30 apps and drag them into order on the Launcher page. Until you do, the wheel shows the first apps in your Dock.
-- The full screen and compact grids are still there under Style.
+- Keep the CPU between two temperatures you choose, such as 80° and 85°. The fans speed up as it warms through the range, and macOS takes them back if it stays above it. Find it on the Performance page under Fans.
+- The graphics temperature now comes from the graphics chip itself. It used to come from a sensor beside the chip, which read about 10° too low.
+- The launcher opens when you press Control and Command together and let go. A shortcut you chose yourself stays as it is.
+- Any Onset shortcut can now be two or more modifier keys with no other key.
+
+## Install
+
+**Using 2.0 or later?** Onset offers this update in Settings. It keeps your settings. macOS asks for Accessibility access again, which the new shortcut needs. Until you allow it, Command, Shift and Space opens the launcher.
+
+**Using 1.1?** Download 2.2 here, because 1.1 cannot find it by itself. It replaces the older copy and keeps your settings.
+
+**Windows**: this update is only for the Mac. Get the Windows app from [Onset 2.0](https://github.com/Appositives-code/Onset/releases/tag/v2.0).
