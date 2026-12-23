@@ -10,7 +10,7 @@ for ((r = 1; r <= N; r++)); do P=()
   "$C" --memory-check > build/f-memory-check-$r.log 2>&1; echo "memory-check exit $?" >> build/f-memory-check-$r.log
   [ -n "$TOOLS" ] && { "$C" --tools-check > build/f-tools-check-$r.log 2>&1; echo "tools-check exit $?" >> build/f-tools-check-$r.log; }
   echo "round $r of $N: $(cat build/f-*-$r.log | grep -c '^PASS') passed, $(cat build/f-*-$r.log | grep -c '^FAIL') failed"
-  cat build/f-*-$r.log | grep -E "FAIL|exit|assertion|CPU use|battery details|INFO|ALL"
+  cat build/f-*-$r.log | grep -E "FAIL|SKIP|exit|assertion|CPU use|battery details|INFO|ALL"
   cat build/f-*-$r.log | grep -qE "^FAIL|exit [1-9]" && BAD=1
 done
 exit $BAD

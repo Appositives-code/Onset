@@ -394,6 +394,20 @@ enum LiveCheck {
         print("INFO memory: at rest \(mb(rest)), highest while in use \(mb(peak)), after each round \(after.map(mb).joined(separator: ", "))")
         SelfTest.check("memory after use", after.last! < limit, mb(after.last!))
         SelfTest.check("memory does not keep growing", after.last! - after[1] < 20, "from \(mb(after[1])) to \(mb(after.last!))")
+        if SelfTest.failed > 0 { // say which part keeps memory
+            func part(_ n: String, _ f: () -> Void) { let a = Footprint.now; for _ in 0..<3 { f(); Footprint.release(); pump(0.4) }; pump(1.5); print(String(format: "INFO memory kept by %@: %.1f MB each time", n, (Footprint.now - a) / 3)) }
+            part("an empty window") { MainWindow.shared.show(nil); pump(0.3); MainWindow.shared.close() }
+            for p in Page.allCases { part("page \(p.rawValue)") { MainWindow.shared.show(p); pump(0.3); MainWindow.shared.close() } }
+            part("launcher") { Launcher.shared.show(); pump(0.8); Launcher.shared.hide() }
+            part("notch") { NotchManager.shared.toggle(); pump(0.5); NotchManager.shared.toggle() }
+            for k in EarKind.allCases { part("3D \(k.rawValue)") { Activities.shared.present(.ears(name: "Test", k, EarPower(), connected: true)); pump(0.7); Activities.shared.dismiss(); pump(0.4) } }
+            print(NSApp.windows.map { "window \(type(of: $0)) \(Int($0.frame.width))x\(Int($0.frame.height)) shown \($0.isVisible)" }.joined(separator: "\n"))
+            for (tool, a) in [("/usr/bin/vmmap", ["-summary"]), ("/usr/bin/heap", ["-s"])] {
+                let p = Process(), u = FileManager.default.temporaryDirectory.appendingPathComponent("onset-\(UUID().uuidString)"); FileManager.default.createFile(atPath: u.path, contents: nil)
+                p.executableURL = URL(fileURLWithPath: tool); p.arguments = a + ["\(getpid())"]; p.standardOutput = try? FileHandle(forWritingTo: u); p.standardError = FileHandle.nullDevice
+                guard (try? p.run()) != nil else { continue }; p.waitUntilExit(); print(((try? String(contentsOf: u, encoding: .utf8)) ?? "").split(separator: "\n").prefix(110).joined(separator: "\n")); try? FileManager.default.removeItem(at: u)
+            }
+        }
         exit(SelfTest.failed == 0 ? 0 : 1)
     }
     static func run() -> Never {
@@ -415,14 +429,15 @@ enum LiveCheck {
         ck("hover opens and accepts clicks", c.model.open && !c.panel.ignoresMouseEvents, "\(c.model.shape)")
         at = NSPoint(x: f.midX, y: f.midY); c.mouseMoved(); pump(1)
         ck("leaving closes it", !c.model.open && c.panel.ignoresMouseEvents)
-        ck("media bridge", Media.shared.track != nil, "track found \(Media.shared.track != nil), art \(Media.shared.art != nil)")
+        ck("media bridge running", Media.shared.listening)
+        if Effects.virtual, Media.shared.track == nil { print("SKIP media bridge track: nothing is playing on this virtual Mac") } else { ck("media bridge", Media.shared.track != nil, "track found \(Media.shared.track != nil), art \(Media.shared.art != nil)") }
         if let v = Volume.shared.level { ck("volume read and set (unchanged)", Volume.shared.set(v), "\(v)") } else { print("SKIP volume: output has no volume control") }
         var x: Float = 0
-        ck("brightness read", KeyTap.builtInDisplay.map { onset_display_get($0, &x) } ?? false, "\(x)")
-        ck("keyboard light read", onset_kbd_get(&x), "\(x)")
+        if Effects.virtual { print("SKIP brightness read: a virtual Mac has no built-in display") } else { ck("brightness read", KeyTap.builtInDisplay.map { onset_display_get($0, &x) } ?? false, "\(x)") }
+        if Effects.virtual { print("SKIP keyboard light read: a virtual Mac has no keyboard light") } else { ck("keyboard light read", onset_kbd_get(&x), "\(x)") }
         let was = Switches.micIsMuted(); Switches.shared.setMic(was); ck("microphone switch (unchanged)", Switches.micIsMuted() == was, "muted \(was)")
         let d = onset_dark_get(); onset_dark_set(d); ck("dark mode switch (unchanged)", onset_dark_get() == d, "dark \(d)")
-        Battery.shared.loadDetails(); pump(0.1); let b = Battery.shared; ck("battery details", b.present && b.percent > 0, "\(b.percent)%, \(b.status), \(b.watts ?? 0) W, health \(b.health ?? 0), cycles \(b.cycles ?? 0)")
+        Battery.shared.loadDetails(); pump(0.1); let b = Battery.shared; if Effects.virtual { print("SKIP battery details: a virtual Mac has no battery") } else { ck("battery details", b.present && b.percent > 0, "\(b.percent)%, \(b.status), \(b.watts ?? 0) W, health \(b.health ?? 0), cycles \(b.cycles ?? 0)") }
         Activities.shared.present(.message(Note(app: "Test", bundle: nil, title: "Hi", body: "There"))); pump(0.6); ck("message card drops down", c.model.shape.height > c.model.notch.height + 30, "\(c.model.shape)")
         Activities.shared.dismiss(); pump(0.3)
         let bar = Prefs.shared.bar; Prefs.shared.bar.on = true; Backdrops.shared.start(); pump(0.4)

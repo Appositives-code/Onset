@@ -97,8 +97,11 @@ enum EarScene {
 struct EarSpin: NSViewRepresentable {
     let kind: EarKind
     final class Keeper { var kind: EarKind? }
+    private static var spare: [SCNView] = []
     func makeCoordinator() -> Keeper { Keeper() }
     func makeNSView(context: Context) -> SCNView {
+        // SceneKit keeps a renderer for every view it has ever made, so finished views are used again.
+        if let v = Self.spare.popLast() { fill(v, context); return v }
         let v = SCNView(frame: .zero); v.backgroundColor = .clear; v.antialiasingMode = .multisampling4X; v.allowsCameraControl = false; v.preferredFramesPerSecond = 60; v.setAccessibilityElement(false)
         fill(v, context); return v
     }
@@ -108,7 +111,7 @@ struct EarSpin: NSViewRepresentable {
         DispatchQueue.global(qos: .userInitiated).async { let s = EarScene.scene(k, spin: spin); DispatchQueue.main.async { guard keeper.kind == k else { return }; v.scene = s; v.isPlaying = spin } }
     }
     /// Stops drawing as soon as the alert is gone.
-    static func dismantleNSView(_ v: SCNView, coordinator: Keeper) { coordinator.kind = nil; v.isPlaying = false; v.scene = nil }
+    static func dismantleNSView(_ v: SCNView, coordinator: Keeper) { coordinator.kind = nil; v.isPlaying = false; v.scene = nil; if spare.count < 2 { spare.append(v) } }
 }
 
 /// A small ring that fills with the battery.

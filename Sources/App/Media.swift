@@ -40,6 +40,8 @@ final class Media: ObservableObject {
         }
         try? p.run(); proc = p
     }
+    /// Whether the helper that reads the current song is alive.
+    var listening: Bool { proc?.isRunning == true }
     func stop() { stopping = true; proc?.terminate() }
 
     private func consume(_ d: Data) {

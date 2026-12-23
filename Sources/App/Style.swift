@@ -199,14 +199,15 @@ struct BarLook: Codable, Equatable {
 
 /// The blur and symbol animations need a full graphics driver. Intel Macs running as a virtual machine don't have one, and macOS stops the app there, so they get a plain fade.
 enum Effects {
+    /// Whether this Mac is a virtual machine.
+    static let virtual: Bool = { var v: Int32 = 0, n = MemoryLayout<Int32>.size; return sysctlbyname("kern.hv_vmm_present", &v, &n, nil, 0) == 0 && v != 0 }()
     static let plain: Bool = {
         #if arch(x86_64)
-        var v: Int32 = 0, n = MemoryLayout<Int32>.size
-        return sysctlbyname("kern.hv_vmm_present", &v, &n, nil, 0) == 0 && v != 0
+        return virtual
         #else
         return false
         #endif
     }()
     static let swap: AnyTransition = plain ? .opacity : AnyTransition(.blurReplace)
-    static let symbol: ContentTransition = plain ? .opacity : .symbolEffect(.replace)
+    static let symbol: ContentTransition = plain ? .identity : .symbolEffect(.replace)
 }
