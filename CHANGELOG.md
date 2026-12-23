@@ -1,5 +1,29 @@
 # Changelog
 
+## 2.1
+
+- The launcher is now a wheel around the pointer with only the apps you choose. Point at one and click, or use the arrow keys, a number or the first letter of its name. Clicking the middle closes it.
+- Choose up to 30 apps and drag them into order on the Launcher page. Until you do, the wheel shows the first apps in your Dock.
+- The full screen and compact grids are still there under Style.
+
+## 2.0.1
+
+- Fixed the conversion wheel flickering and jumping while you moved files around it. It now stays where it opened until you drop the files, let go of the key or move well away.
+- Fixed Quit on close quitting apps you had not closed. An app now quits only when you click the red button on its last window.
+- Fixed the Performance page not following Low Power Mode when you change it in System Settings.
+- Fixed the launcher's hot corner not closing it, arrow keys moving behind an open folder, and the launcher staying open after a drag that ended outside it.
+- Fixed the command bar using the launcher's shortcut. It now starts with Control, Option and B. Also fixed trading keys between two shortcuts.
+- Fixed Undo, Redo and Select All in Onset's text fields, and typing commas in lists.
+- Fixed Organize Pages leaving out everything after page 500, and running conversions dropping off the list.
+- Fixed page ranges with a typing mistake being read as page 1, and very long file names with accents failing to save.
+- Fixed timers finishing late after the Mac sleeps, and an old keep-awake timer ending a newer one.
+- Fixed the app switcher showing every app after you minimize or hide a window of one app, and its arrow keys on smaller screens.
+- Fixed screen recordings being lost if Onset quits while recording, and the recording clock counting paused time.
+- Fixed hidden apps in the volume mixer having no way back, and device priority missing a new microphone.
+- Fixed upcoming events going stale when the calendar was empty, and long events marking only their first day.
+- Fixed lyrics not being looked up again after a connection problem.
+- Fixed Onset using more power than needed after its window had been minimized, and pinned pictures staying in memory once closed.
+
 ## 2.0
 
 - Added a new name and icon. Settings from 1.1 carry over.

@@ -24,8 +24,9 @@ Onset turns the top of your Mac's screen into a place for music, messages, files
 - WebP, more video formats, Crop video and Sound to video need FFmpeg, which you install yourself
 
 **Launcher**
-- Command, Shift and Space opens every app, with search, pages and folders
-- Your own grid, background, shortcut and hot corner, plus layout backups
+- Command, Shift and Space opens a wheel around the pointer with the apps you choose
+- Or a grid of every app, with search, pages, folders and layout backups
+- Your own background, shortcut and hot corner
 
 **Appearance**
 - Solid, gradient, clear glass or frosted looks for the notch, launcher, menu bar layer, Dock layer and Onset's window
