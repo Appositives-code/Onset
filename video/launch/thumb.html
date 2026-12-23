@@ -1,0 +1,14 @@
+<!doctype html><meta charset=utf-8><style>@font-face{font-family:Inter;src:url(Inter.woff2);font-weight:100 900}*{box-sizing:border-box;margin:0}body{width:1280px;height:720px;overflow:hidden;position:relative;background:linear-gradient(#13213a,#0a1428 55%,#0a1222);color:#fff;font-family:Inter}
+svg{fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;display:block}
+.a{position:absolute}.ic{position:absolute;border-radius:24.5%;display:grid;place-items:center;box-shadow:0 14px 30px #0009,inset 0 2px 0 #ffffff40}.ic svg{width:56%;height:56%}
+h1{position:absolute;font-weight:800;letter-spacing:-.055em;line-height:.9;white-space:pre}</style><script src=icons.js></script><script>
+const v=location.hash.slice(1)||"a",G=p=>`<svg viewBox="0 0 16 16">${p}</svg>`,C=[["swap","#ff9a45"],["apps","#5e7cff"],["disp","#22b39d"],["page","#f0bb1f"],["vol","#f0588a"],["shot","#8f64f5"],["bolt","#6d7c96"],["spark","#38b0f5"],["bin","#ee5f3f"],["temp","#4cc274"],["note","#f573b4"],["cup","#b5835a"]]
+const ic=(i,x,y,s,r)=>`<div class=ic style="left:${x-s/2}px;top:${y-s/2}px;width:${s}px;height:${s}px;transform:rotate(${r}deg);background:linear-gradient(${C[i][1]},color-mix(in srgb,${C[i][1]} 70%,#000))">${G(F[C[i][0]])}</div>`
+const sun=(top,w=2700)=>`<div class=a style="left:${640-w*.42}px;width:${w*.84}px;top:${top-430}px;height:900px;background:radial-gradient(closest-side,#4c97ff,#2f6fe0a0 40%,#0000)"></div><div class=a style="left:${640-w/2}px;top:${top}px;width:${w}px;height:${w}px;border-radius:50%;background:#04060a;box-shadow:0 -5px 0 #fff,0 -12px 60px #9cc8ff"></div>`
+const notch=(w,h)=>`<div class=a style="left:${640-w/2}px;top:0;width:${w}px;height:${h}px;background:#000;border-radius:0 0 34px 34px;box-shadow:0 0 0 3px #7db8ff66,0 10px 70px #5aa9ffaa"></div>`
+let h="";if(v=="a"){ // a funnel of apps going up into the notch
+ const P=[[0,115,250,148,-14],[1,300,165,120,-9],[8,250,395,150,8],[3,435,300,122,12],[9,1165,250,148,14],[4,980,165,120,9],[5,1030,395,150,-8],[7,845,300,122,-12],[2,480,140,84,-16],[10,800,140,84,16],[6,640,300,124,3],[11,640,160,78,-6]]
+ h=sun(668)+notch(420,84)+P.map(p=>ic(...p)).join("")+`<h1 style="left:0;right:0;text-align:center;top:470px;font-size:196px;text-shadow:0 8px 40px #000c">Delete these</h1>`
+}else{ // twelve against one
+ h=sun(640)+C.map((_,i)=>ic(i,125+(i%4)*135,150+(i/4|0)*135,112,0)).join("")+`<svg class=a style="left:612px;top:205px;width:150px;height:150px;stroke-width:2.2" viewBox="0 0 16 16"><path d="M2 8h11M9 3.500 13.500 8 9 12.500"/></svg><div class=a style="left:810px;top:95px;width:370px;height:370px;background:url(icon.svg) center/100%;border-radius:85px;box-shadow:0 0 0 4px #ffffff40,0 0 110px #5aa9ffcc"></div><h1 style="left:58px;top:505px;font-size:176px;text-shadow:0 8px 40px #000c">12 apps, gone</h1>`}
+document.write("<body>"+h)</script>
