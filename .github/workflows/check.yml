@@ -57,7 +57,7 @@ jobs:
   bench:
     # Compares Onset with other free apps on one Mac. A slow rival is not a failed check, so nothing here decides whether a build is good.
     needs: build
-    if: always()
+    if: needs.build.result == 'success'
     runs-on: macos-26
     timeout-minutes: 30
     steps:
