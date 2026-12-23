@@ -176,7 +176,7 @@ struct NotchView: View {
             guard !act.locked else { return false }
             if model.open, model.tab == .convert { return ConvertDesk.shared.drop(p) }
             model.tab = .shelf; return Shelf.shared.take(p) }
-        .animation(Theme.spring, value: s)
+        .animation(Theme.spring, value: s).steadyIfNeeded()
         .onAppear { model.shape = s }.onChange(of: s) { _, n in model.shape = n }
         .onChange(of: act.bump) { _, _ in
             guard look.overshoot, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }

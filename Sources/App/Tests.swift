@@ -354,7 +354,7 @@ enum Snapshots {
             shot(Shell(nav: nav), CGSize(width: 860, height: 580), dir.appendingPathComponent("w-\(p.rawValue).png"), dark: p == .temperature || p == .uninstaller) }
     }
     /// Runs the app for a while. Finished objects are let go after each step, as they are after each event in the running app.
-    static func pump(_ s: Double) { let end = Date().addingTimeInterval(s); repeat { autoreleasepool { _ = RunLoop.main.run(until: min(end, Date().addingTimeInterval(0.05))) } } while Date() < end }
+    static func pump(_ s: Double) { let end = Date().addingTimeInterval(s); repeat { autoreleasepool { _ = RunLoop.main.run(until: min(end, Date().addingTimeInterval(0.25))) } } while Date() < end }
     static func shot<V: View>(_ v: V, _ s: CGSize, _ u: URL, dark: Bool) {
         let w = NSWindow(contentRect: NSRect(origin: NSPoint(x: -5000, y: -5000), size: s), styleMask: .borderless, backing: .buffered, defer: false)
         w.isReleasedWhenClosed = false; w.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
@@ -453,7 +453,7 @@ enum LiveCheck {
         Activities.shared.present(.device(name: "Private", symbol: "x", battery: nil, connected: true)); pump(0.2)
         ck("device names hidden while locked", Activities.shared.current?.kind != "device")
         Activities.shared.present(.message(Note(app: "P", bundle: nil, title: "P", body: "P"))); pump(0.2); ck("messages hidden while locked", Activities.shared.current?.kind != "message")
-        NotchManager.shared.unlocked(); pump(0.6)
+        print("INFO unlocking"); NotchManager.shared.unlocked(); pump(0.6)
         ck("returns after unlock", onscreen(NotchManager.shared.controllers[0].panel) && !Activities.shared.locked)
         for (n, t) in Snapshots.alerts { print("INFO showing the \(n) alert"); Activities.shared.present(t, for: 0.4); pump(0.35); if Activities.shared.current == nil { print("note  the \(n) alert is switched off or waits its turn") }; pump(0.4) }
         ck("every alert comes and goes", onscreen(NotchManager.shared.controllers[0].panel))

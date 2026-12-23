@@ -211,6 +211,8 @@ enum Effects {
     static let swap: AnyTransition = plain ? .opacity : AnyTransition(.blurReplace)
 }
 extension View {
+    /// Changes at once where the graphics driver can't animate one symbol or number into another.
+    func steadyIfNeeded() -> some View { transaction { if Effects.plain { $0.animation = nil; $0.disablesAnimations = true } } }
     /// Lets one symbol turn into another.
     @ViewBuilder func morphs() -> some View { if Effects.plain { self } else { contentTransition(.symbolEffect(.replace)) } }
 }
