@@ -47,10 +47,11 @@ final class Cords {
     }
 }
 
-/// The spinning models. Each is sculpted once, away from the main thread, and kept.
+/// The spinning models. Each is sculpted once, away from the main thread, and kept as plain numbers.
+/// Every scene gets its own SceneKit geometry: each view draws on its own thread, and two that share a mesh can prepare it at the same moment and crash.
 enum EarScene {
     private static let lock = NSLock()
-    private static var made: [EarKind: SCNNode] = [:]
+    private static var made: [EarKind: [EarPart]] = [:]
     static let turn = 4.2
 
     private static func paint(_ f: EarPart.Finish) -> SCNMaterial {
@@ -60,16 +61,15 @@ enum EarScene {
         return m
     }
     static func model(_ k: EarKind) -> SCNNode {
-        lock.lock(); defer { lock.unlock() }
-        if let n = made[k] { return n.clone() }
+        lock.lock(); let parts = made[k] ?? EarModel.build(k); made[k] = parts; lock.unlock()
         let n = SCNNode()
-        for p in EarModel.build(k) {
+        for p in parts {
             let v = p.mesh.points.map { SCNVector3(CGFloat($0.x), CGFloat($0.y), CGFloat($0.z)) }, w = p.mesh.normals.map { SCNVector3(CGFloat($0.x), CGFloat($0.y), CGFloat($0.z)) }
             let g = SCNGeometry(sources: [SCNGeometrySource(vertices: v), SCNGeometrySource(normals: w)], elements: [SCNGeometryElement(indices: p.mesh.faces, primitiveType: .triangles)])
             g.materials = [paint(p.finish)]; n.addChildNode(SCNNode(geometry: g))
         }
         let (a, b) = n.boundingBox; n.position = SCNVector3(-(a.x + b.x) / 2, -(a.y + b.y) / 2, -(a.z + b.z) / 2)
-        made[k] = n; return n.clone()
+        return n
     }
     /// A small studio: a bright ceiling and two soft panels for the plastic to reflect.
     private static let studio: CGImage? = {
@@ -108,7 +108,7 @@ struct EarSpin: NSViewRepresentable {
     func updateNSView(_ v: SCNView, context: Context) { fill(v, context) }
     private func fill(_ v: SCNView, _ c: Context) {
         guard c.coordinator.kind != kind else { return }; c.coordinator.kind = kind; let k = kind, spin = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, keeper = c.coordinator
-        DispatchQueue.global(qos: .userInitiated).async { let s = EarScene.scene(k, spin: spin); DispatchQueue.main.async { guard keeper.kind == k else { return }; v.scene = s; v.isPlaying = spin } }
+        DispatchQueue.global(qos: .userInitiated).async { let s = EarScene.scene(k, spin: spin); SCNTransaction.flush(); DispatchQueue.main.async { guard keeper.kind == k else { return }; v.scene = s; v.isPlaying = spin } }
     }
     /// Stops drawing as soon as the alert is gone.
     static func dismantleNSView(_ v: SCNView, coordinator: Keeper) { coordinator.kind = nil; v.isPlaying = false; v.scene = nil; if spare.count < 2 { spare.append(v) } }

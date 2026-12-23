@@ -455,8 +455,14 @@ enum LiveCheck {
         Activities.shared.present(.message(Note(app: "P", bundle: nil, title: "P", body: "P"))); pump(0.2); ck("messages hidden while locked", Activities.shared.current?.kind != "message")
         print("INFO unlocking"); NotchManager.shared.unlocked(); pump(0.6)
         ck("returns after unlock", onscreen(NotchManager.shared.controllers[0].panel) && !Activities.shared.locked)
-        for (n, t) in Snapshots.alerts { print("INFO showing the \(n) alert"); Activities.shared.present(t, for: 0.4); pump(0.35); if Activities.shared.current == nil { print("note  the \(n) alert is switched off or waits its turn") }; pump(0.4) }
-        ck("every alert comes and goes", onscreen(NotchManager.shared.controllers[0].panel))
+        var missing: [String] = []
+        for (n, t) in Snapshots.alerts { print("INFO showing the \(n) alert"); Activities.shared.present(t, for: 2); pump(0.5); if Activities.shared.current?.kind != t.kind { missing.append(n) } }
+        Activities.shared.dismiss(); pump(0.5)
+        ck("every alert comes and goes", missing.isEmpty && Activities.shared.current == nil && onscreen(NotchManager.shared.controllers[0].panel), missing.joined(separator: " "))
+        // Several models drawing at once, replaced over and over, as when headphones reconnect.
+        print("INFO spinning many models"); let stage = NSWindow(contentRect: NSRect(x: 40, y: 40, width: 400, height: 80), styleMask: .borderless, backing: .buffered, defer: false); stage.isReleasedWhenClosed = false; stage.orderFrontRegardless()
+        for i in 0..<30 { stage.contentView = NSHostingView(rootView: HStack { ForEach(0..<4, id: \.self) { n in EarSpin(kind: EarKind.allCases[(i + n / 2) % EarKind.allCases.count]).frame(width: 66, height: 66) } }); pump(0.25) }
+        stage.contentView = nil; stage.close(); ck("many models spin at once", true)
         print("INFO accessibility \(KeyTap.trusted), helper \(Power.shared.installed), gpuswitch \(Power.shared.gpuMode.map(String.init) ?? "none")")
 
         // Uninstall a throwaway app through the real folders and the real Trash.
