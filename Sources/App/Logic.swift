@@ -548,3 +548,11 @@ enum LogicTests {
         let o = Rounds(focus: 25, short: 5, long: 15, every: 2, total: 3); check("focus rounds", (0...5).map(o.step) == [.focus(1), .short, .focus(2), .long, .focus(3), .done], "")
     }
 }
+
+/// Decides which items stay when their sizes, newest first, share a budget. The newest always stays.
+enum Budget {
+    static func keep(_ sizes: [Int], most: Int) -> [Bool] {
+        var used = 0, first = true
+        return sizes.map { n in guard n > 0 else { return true }; used += n; defer { first = false }; return first || used <= most }
+    }
+}

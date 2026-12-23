@@ -12,7 +12,7 @@ final class Nav: ObservableObject { @Published var page: Page = .activity }
 
 final class MainWindow: NSObject, NSWindowDelegate {
     static let shared = MainWindow()
-    let nav = Nav(); private var win: NSWindow?
+    let nav = Nav(); private var win: NSWindow?, closedAt = Date.distantPast
     func show(_ p: Page? = nil) {
         if let p { nav.page = p }
         if win == nil {
@@ -20,6 +20,7 @@ final class MainWindow: NSObject, NSWindowDelegate {
             w.title = "Onset"; w.titlebarAppearsTransparent = true; w.titleVisibility = .hidden; w.isReleasedWhenClosed = false
             w.contentMinSize = NSSize(width: 760, height: 500); w.delegate = self; w.contentView = NSHostingView(rootView: Shell(nav: nav)); w.center(); win = w; restyle()
         }
+        if let w = win, !(w.contentView is NSHostingView<Shell>) { w.contentView = NSHostingView(rootView: Shell(nav: nav)) }
         if win?.isVisible != true { Stats.shared.watchers += 1 }
         NSApp.setActivationPolicy(.regular); win?.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true)
     }
@@ -29,7 +30,12 @@ final class MainWindow: NSObject, NSWindowDelegate {
         w.isOpaque = !f.glass; w.backgroundColor = f.glass ? .clear : .windowBackgroundColor
         w.appearance = f == .system ? nil : NSAppearance(named: .darkAqua)
     }
-    func windowWillClose(_ n: Notification) { Stats.shared.watchers -= 1; NSApp.setActivationPolicy(.accessory) }
+    func windowWillClose(_ n: Notification) { Stats.shared.watchers -= 1; NSApp.setActivationPolicy(.accessory); closedAt = Date()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 60) { [weak self] in guard let self, Date().timeIntervalSince(self.closedAt) > 55 else { return }; self.letGo(); Footprint.trim() }
+    }
+    func close() { win?.close() }
+    /// The window stays, so it opens where it was. Its pages are built again when needed.
+    func letGo() { guard let w = win, !w.isVisible, !w.isMiniaturized else { return }; w.contentView = NSView() }
 }
 
 struct Shell: View {

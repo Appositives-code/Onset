@@ -66,7 +66,7 @@ final class Media: ObservableObject {
             if t != track { track = t }
             if isOn != playing { playing = isOn }
             if let b = o["art"] as? String, let data = Data(base64Encoded: b), let img = NSImage(data: data) {
-                art = img; tint = img.vividColor() ?? Theme.accent
+                art = img.compact(512); tint = img.vividColor() ?? Theme.accent
             } else if changed { art = nil; tint = Theme.accent }
         }
     }

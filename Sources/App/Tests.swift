@@ -171,6 +171,7 @@ extension SelfTest {
         let raw: [[String: Any]] = [["Mouse": ["device_address": "A", "device_batteryLevelMain": "18%"]], ["Buds": ["device_address": "B", "device_minorType": "Headphones", "device_batteryLevelLeft": "70%", "device_batteryLevelRight": "64%"]], ["Phone": ["device_address": "C"]]]
         let gs = Gadget.read(raw) { _ in "x" }; check("connected devices show their battery, headphones first", gs.map(\.name) == ["Buds", "Mouse"] && gs.map(\.percent) == [64, 18], "\(gs.map(\.percent))")
         func at(_ v: Int) -> [Gadget] { Gadget.read([["Mouse": ["device_address": "A", "device_batteryLevelMain": "\(v)%"]]]) { _ in "x" } }
+        check("copied pictures share a limit", Budget.keep([30, 0, 20, 5, 0], most: 40) == [true, true, false, false, true] && Budget.keep([90, 10], most: 40) == [true, false] && Budget.keep([], most: 1) == [])
         var w = LowWatch(); check("low devices warn once at 20 and once at 10", [50, 20, 19, 10, 9, 60, 15].map { w.check(at($0)).count } == [0, 1, 0, 1, 0, 0, 1])
         for k in EarKind.allCases { let l = EarModel.build(k); check("the \(k.title) model is whole", l.count > 3 && l.allSatisfy { m in !m.mesh.faces.isEmpty && m.mesh.points.count == m.mesh.normals.count && m.mesh.faces.allSatisfy { Int($0) < m.mesh.points.count } }) }
         guard let gpu = MTLCreateSystemDefaultDevice() else { print("note  this Mac has no graphics device, so the 3D models weren't drawn"); return }
@@ -372,6 +373,27 @@ enum LiveCheck {
             let p = (s(b) - s(a)) / Date().timeIntervalSince(t) * 100; SelfTest.check(n, p < 5, String(format: "%.2f%% of one core", p)) }
         use("CPU use, idle")
         Media.shared.apply(["title": "Test", "track": "t", "playing": true, "duration": 100.0]); Snapshots.pump(1); use("CPU use, music showing")
+        exit(SelfTest.failed == 0 ? 0 : 1)
+    }
+    /// Memory at rest, then after every page, the launcher, the notch and a connected device have been opened and closed five times.
+    static func memory() -> Never {
+        let pump = Snapshots.pump, limit = Footprint.limit
+        func mb(_ v: Double) -> String { String(format: "%.0f MB", v) }
+        NSApp.setActivationPolicy(.accessory); NotchController.showEverywhere = true; NotchController.pointer = { NSPoint(x: -9999, y: -9999) }
+        Stats.shared.start(); Battery.shared.start(); Media.shared.start(); Power.shared.start(); NotchManager.shared.start(); Launcher.shared.start(); pump(8)
+        let rest = Footprint.now; SelfTest.check("memory at rest", rest > 0 && rest < limit, mb(rest))
+        let song: [String: Any] = ["title": "Test", "track": "t", "playing": true, "duration": 100.0]
+        var peak = rest, after: [Double] = []
+        for _ in 0..<5 {
+            for p in Page.allCases { MainWindow.shared.show(p); pump(0.3); peak = max(peak, Footprint.now) }
+            MainWindow.shared.close(); Launcher.shared.show(); pump(0.8); peak = max(peak, Footprint.now); Launcher.shared.hide()
+            Media.shared.apply(song); NotchManager.shared.toggle(); pump(0.5); NotchManager.shared.toggle()
+            for k in EarKind.allCases { Activities.shared.present(.ears(name: "Test", k, EarPower(), connected: true)); pump(0.7) }; peak = max(peak, Footprint.now); Activities.shared.dismiss()
+            Footprint.release(); pump(2); after.append(Footprint.now)
+        }
+        print("INFO memory: at rest \(mb(rest)), highest while in use \(mb(peak)), after each round \(after.map(mb).joined(separator: ", "))")
+        SelfTest.check("memory after use", after.last! < limit, mb(after.last!))
+        SelfTest.check("memory does not keep growing", after.last! - after[1] < 20, "from \(mb(after[1])) to \(mb(after.last!))")
         exit(SelfTest.failed == 0 ? 0 : 1)
     }
     static func run() -> Never {

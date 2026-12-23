@@ -20,6 +20,7 @@
   - Everyday tools: a command bar, radial menu, scratchpad, screenshots with markup, screen recording, and text and colors from the screen.
   - Monitoring: menu bar readings, alerts, lyrics, downloads and AI agents in the notch, and a companion.
 - Added a Utilities page for app updates, Homebrew, processes, ports and wallpaper.
+- Made Onset lighter: its window and launcher give their memory back after you close them, and copied pictures share a limit of 40 MB, oldest first. Pinned ones stay.
 - Added focus rounds to the timer, a connection speed test, and export and import of settings.
 
 ## 1.1
