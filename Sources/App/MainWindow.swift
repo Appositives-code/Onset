@@ -157,7 +157,7 @@ struct TemperaturePage: View {
             Head(t: "Temperature", d: "Read directly from \(s.sensors.count) sensors inside this Mac, updated every 2 seconds")
             Panel {
                 HStack(alignment: .firstTextBaseline, spacing: 28) {
-                    big("CPU package", s.cpuTemp); big("Graphics", s.gpuTemp); Spacer()
+                    big("CPU", s.cpuTemp); big("Graphics", s.gpuTemp); Spacer()
                     VStack(alignment: .trailing, spacing: 3) { ForEach(s.fans) { f in Text("Fan \(f.id + 1): \(Int(f.rpm)) rpm").font(.system(size: 12)).foregroundStyle(.secondary).monospacedDigit() } }
                 }
                 Spark(values: s.tempHistory, range: 30...105, tint: Theme.heat(s.cpuTemp ?? 0)).frame(height: 60)

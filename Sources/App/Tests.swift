@@ -244,7 +244,8 @@ extension SelfTest {
             var k = FanKeeper(); _ = k.step(82, r); check("one short spike does not hand the fans over", k.step(91, r) != .auto && k.step(82, r) != .auto); check("no reading hands the fans over", k.step(nil, r) == .auto && k.away)
             for _ in 0..<30 { _ = k.step(70, r) }; check("the range starts again once it cools down", !k.away && k.step(70, r) == .fan(0))
             var h = FanKeeper(); check("hot graphics speed up the fans, and very hot ones go to macOS", h.step(60, gpu: 91, r) == .fan(50) && h.step(60, gpu: 80, r) == .fan(0) && [98, 98, 98].map { h.step(60, gpu: $0, r) }.last == .auto && (0..<9).map { _ in h.step(60, gpu: 95, r) }.last == .auto && h.step(60, gpu: 85, r) == .fan(0))
-            let hot = ["TG0P": 78.0, "TGDD": 89, "TCGC": 86], nap = ["TG0P": 50.0, "TCGC": 61]; check("the graphics temperature is the chip's own", SMC.graphics { hot[$0] } == 89 && SMC.graphics { nap[$0] } == 61 && SMC.graphics { ["TG0P": 50.0][$0] } == 50); let off = ["TG0P": 52.0, "TGDD": 35, "TGDE": 35, "TGDF": 55, "TCGC": 57]; check("a sleeping graphics chip is not shown as cold", SMC.graphics { off[$0] } == 57 && SMC.asleep { off[$0] } && !SMC.asleep { hot[$0] })
+            let all = ["TC0F": 48.0, "TCXC": 57, "TCMX": 60, "TGDD": 35, "TG0P": 52, "TCGC": 57], intel = ["TCXC": 57.0, "TCGC": 61, "TG0P": 50]
+            check("temperatures are the ones powermetrics prints", SMC.processor { all[$0] } == 48 && SMC.graphics { all[$0] } == 35); check("other Macs still get a temperature", SMC.processor { intel[$0] } == 57 && SMC.graphics { intel[$0] } == 61 && SMC.graphics { ["TG0P": 50.0][$0] } == 50)
             var g = KeepRange(); g.setHigh(200); let top = g; g.setLow(200); let push = g; g.setHigh(0); check("the range stays safe", top.high == 90 && push.low == 87 && push.high == 90 && g.high == 53 && g.low == 50, "\(top) \(push) \(g)")
         }
         do {

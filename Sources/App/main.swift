@@ -65,6 +65,8 @@ if args.count > 1, args[1] == "--live-check" { LiveCheck.run() }
 if args.count > 1, args[1] == "--idle-check" { LiveCheck.idle() }
 if args.count > 1, args[1] == "--memory-check" { LiveCheck.memory() }
 if args.count > 1, args[1] == "--two-windows" { QuitCheck.windows() }
+// The same lines as "sudo powermetrics --samplers smc", to compare the two.
+if args.count > 1, args[1] == "--temps" { let r = SMC.shared.read(); print(String(format: "Fan: %g rpm\nCPU die temperature: %.2f C\nGPU die temperature: %.2f C", r.fans.first?.rpm ?? 0, r.cpu ?? 0, r.gpu ?? 0)); exit(0) }
 if args.count > 1, args[1] == "--fan-check" { exit(FanCheck.run() ? 0 : 1) }
 if args.count > 1, args[1] == "--tools-check" { exit(ToolsCheck.run() ? 0 : 1) }
 let delegate = AppDelegate()

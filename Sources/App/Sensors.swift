@@ -17,9 +17,9 @@ final class SMC {
     private var scanned = false
 
     static let names: [String: (String, Sensor.Group)] = [
-        "TC0P": ("CPU, beside the chip", .cpu), "TC0E": ("CPU die, peak estimate", .cpu), "TC0F": ("CPU die, filtered peak", .cpu),
+        "TC0P": ("CPU, beside the chip", .cpu), "TC0E": ("CPU die, peak estimate", .cpu), "TC0F": ("CPU die", .cpu),
         "TCXC": ("CPU package", .cpu), "TCMX": ("Hottest spot in the CPU", .cpu), "TCSA": ("CPU system agent", .cpu),
-        "TCGC": ("Built-in Intel graphics", .gpu), "TGDD": ("Radeon chip", .gpu), "TG0P": ("Radeon, beside the chip", .gpu), "TG1P": ("Radeon, second sensor", .gpu),
+        "TCGC": ("Built-in Intel graphics", .gpu), "TGDD": ("Radeon chip", .gpu), "TG0D": ("Graphics chip", .gpu), "TG0P": ("Radeon, beside the chip", .gpu), "TG1P": ("Radeon, second sensor", .gpu),
         "TGDE": ("Radeon chip, edge", .gpu), "TGDF": ("Radeon chip, filtered", .gpu), "TGVF": ("Radeon power stage, filtered", .gpu), "TGVP": ("Radeon power stage", .gpu),
         "TM0P": ("Memory", .memory), "TH0F": ("SSD, filtered", .memory), "TH0X": ("SSD, hottest", .memory),
         "TH0a": ("SSD bank A1", .memory), "TH0b": ("SSD bank A2", .memory), "TH1a": ("SSD bank B1", .memory), "TH1b": ("SSD bank B2", .memory),
@@ -50,20 +50,19 @@ final class SMC {
         }
         temps.sort { $0.group.order != $1.group.order ? $0.group.order < $1.group.order : $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
-    /// A sleeping Radeon reports a fixed 35° while the metal beside it is warmer. A chip that is on is never the cooler of the two.
-    static func asleep(_ at: (String) -> Double?) -> Bool { guard let chip = at("TGDD"), let near = at("TG0P") else { return false }; return chip < near - 3 || chip == 35 && at("TGDE") == 35 }
-    /// The graphics chip itself. The sensor beside it reads about 10° lower, so that one is the last resort. With the Radeon asleep, the Intel graphics are the ones working.
-    static func graphics(_ at: (String) -> Double?) -> Double? { asleep(at) ? at("TCGC") ?? at("TG0P") : at("TGDD") ?? at("TGDF") ?? at("TCGC") ?? at("TG0P") }
+    /// The same two sensors Apple's powermetrics prints as "CPU die temperature" and "GPU die temperature", so both always agree. The rest are for Macs without them.
+    static func processor(_ at: (String) -> Double?) -> Double? { at("TC0F") ?? at("TCXC") }
+    /// A sleeping Radeon reads 35°, in powermetrics too.
+    static func graphics(_ at: (String) -> Double?) -> Double? { at("TGDD") ?? at("TG0D") ?? at("TGDF") ?? at("TCGC") ?? at("TG0P") }
     func read() -> (sensors: [Sensor], cpu: Double?, gpu: Double?, fans: [Fan], watts: Double?) {
         lock.lock(); defer { lock.unlock() }
         if !scanned { scan() }
         var out: [Sensor] = [], v = 0.0
         for t in temps where onset_smc_read(t.key, &v, nil) == 0 && v > 5 && v < 130 { out.append(Sensor(id: t.key, name: t.name, group: t.group, value: v)) }
         func at(_ k: String) -> Double? { out.first { $0.id == k }?.value }
-        if Self.asleep(at) { out.removeAll { ["TGDD", "TGDE", "TGDF"].contains($0.id) } }
         let cores = out.filter { $0.group == .cpu && $0.name.hasPrefix("Core ") }.map(\.value)
         let armCPU = out.filter { $0.name.hasPrefix("CPU sensor") }.map(\.value), armGPU = out.filter { $0.group == .gpu }.map(\.value)
-        let cpu = at("TCXC") ?? cores.max() ?? armCPU.max() ?? at("TC0P")
+        let cpu = Self.processor(at) ?? cores.max() ?? armCPU.max() ?? at("TC0P")
         let gpu = Self.graphics(at) ?? armGPU.max()
         var fans: [Fan] = []
         if onset_smc_read("FNum", &v, nil) == 0 {
