@@ -2,7 +2,7 @@
 
 Onset turns the top of your Mac's screen into a place for music, messages, files and quick controls. It also converts files, launches apps, shows real temperatures, cleans up and uninstalls apps completely. It works on Macs with or without a notch.
 
-![Onset open, showing music, the date and battery](docs/now.png)
+![Onset open, showing music and the date](docs/now.png)
 
 ## What it does
 
@@ -49,7 +49,7 @@ Onset turns the top of your Mac's screen into a place for music, messages, files
 - A cleaner for caches, logs, developer files, old installers and the Trash
 - An uninstaller that finds an app's leftover files and moves everything to the Trash
 
-![Activity](docs/activity.png)
+![The Moonlight look](docs/moonlight.png)
 ![A message](docs/message.png)
 
 ## Install

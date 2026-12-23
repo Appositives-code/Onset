@@ -14,7 +14,7 @@ struct FeaturesPage: View {
     var body: some View {
         Scroll {
             HStack(alignment: .top) {
-                Head(t: "Features", d: "\(t.on.count) of \(Feat.allCases.count) on. Anything off uses no memory or battery."); Spacer()
+                Head(t: "Features", d: "\(t.on.isEmpty ? "None" : "\(t.on.count)") on. Anything off uses no memory or battery."); Spacer()
                 Menu("Settings file") { Button("Export…") { export() }; Button("Import…") { load() } }.fixedSize()
             }
             TextField("Search features", text: $find).textFieldStyle(.roundedBorder)
