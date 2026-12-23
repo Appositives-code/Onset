@@ -62,8 +62,8 @@ bool onset_raise_above_lock(int win) {
 }
 
 bool onset_windows_open(CFArrayRef wins) {
-    CFArrayRef (*f)(int, int, CFArrayRef) = sl("SLSCopySpacesForWindows");
-    if (!f) return true;
+    int (*cid)(void) = sl("SLSMainConnectionID"); CFArrayRef (*f)(int, int, CFArrayRef) = sl("SLSCopySpacesForWindows");
+    if (!cid || !f) return true;
     if (!wins || !CFArrayGetCount(wins)) return false;
     CFArrayRef a = f(cid(), 7, wins); if (!a) return true;
     bool on = CFArrayGetCount(a) > 0; CFRelease(a); return on;
