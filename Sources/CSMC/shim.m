@@ -116,15 +116,15 @@ static CFTypeRef monitorService(CGDirectDisplayID d) {
     }
     IOObjectRelease(it); return found;
 }
-static bool send(CFTypeRef s, uint8_t *b, uint32_t n) { IOReturn (*w)(CFTypeRef, uint32_t, uint32_t, void *, uint32_t) = dlsym(RTLD_DEFAULT, "IOAVServiceWriteI2C"); bool ok = false; for (int i = 0; w && i < 2; i++) { usleep(10000); ok = w(s, 0x37, 0x51, b, n) == 0 || ok; } return ok; }
+static bool ddc_send(CFTypeRef s, uint8_t *b, uint32_t n) { IOReturn (*w)(CFTypeRef, uint32_t, uint32_t, void *, uint32_t) = dlsym(RTLD_DEFAULT, "IOAVServiceWriteI2C"); bool ok = false; for (int i = 0; w && i < 2; i++) { usleep(10000); ok = w(s, 0x37, 0x51, b, n) == 0 || ok; } return ok; }
 bool onset_monitor_set(CGDirectDisplayID d, uint8_t code, uint16_t v) {
     CFTypeRef s = monitorService(d); if (!s) return false;
-    uint8_t b[6] = { 0x84, 0x03, code, v >> 8, v & 255, 0 }; b[5] = 0x6E ^ 0x51 ^ b[0] ^ b[1] ^ b[2] ^ b[3] ^ b[4]; bool ok = send(s, b, 6); CFRelease(s); return ok;
+    uint8_t b[6] = { 0x84, 0x03, code, v >> 8, v & 255, 0 }; b[5] = 0x6E ^ 0x51 ^ b[0] ^ b[1] ^ b[2] ^ b[3] ^ b[4]; bool ok = ddc_send(s, b, 6); CFRelease(s); return ok;
 }
 bool onset_monitor_get(CGDirectDisplayID d, uint8_t code, uint16_t *v, uint16_t *top) {
     CFTypeRef s = monitorService(d); if (!s) return false; IOReturn (*r)(CFTypeRef, uint32_t, uint32_t, void *, uint32_t) = dlsym(RTLD_DEFAULT, "IOAVServiceReadI2C");
     uint8_t b[4] = { 0x82, 0x01, code, 0 }, a[11] = { 0 }; b[3] = 0x6E ^ b[0] ^ b[1] ^ b[2]; bool ok = false;
-    for (int i = 0; r && i < 3 && !ok; i++) { if (!send(s, b, 4)) continue; usleep(50000); if (r(s, 0x37, 0, a, 11) != 0) continue; uint8_t c = 0x50; for (int j = 0; j < 10; j++) c ^= a[j]; ok = c == a[10] && a[4] == code; }
+    for (int i = 0; r && i < 3 && !ok; i++) { if (!ddc_send(s, b, 4)) continue; usleep(50000); if (r(s, 0x37, 0, a, 11) != 0) continue; uint8_t c = 0x50; for (int j = 0; j < 10; j++) c ^= a[j]; ok = c == a[10] && a[4] == code; }
     CFRelease(s); if (ok) { *top = a[6] << 8 | a[7]; *v = a[8] << 8 | a[9]; } return ok;
 }
 #else

@@ -266,7 +266,10 @@ enum Painter {
             switch m.kind {
             case .line: g.move(to: a); g.addLine(to: b); g.strokePath()
             case .arrow:
-                let l = hypot(b.x - a.x, b.y - a.y), t = atan2(b.y - a.y, b.x - a.x), h = min(l, m.size * 4.2), e = CGPoint(x: b.x - cos(t) * h * 0.8, y: b.y - sin(t) * h * 0.8); if l > 2 { g.move(to: a); g.addLine(to: e); g.strokePath(); g.move(to: b); for s in [CGFloat(0.44), CGFloat(-0.44)] { g.addLine(to: CGPoint(x: b.x - cos(t + s) * h, y: b.y - sin(t + s) * h)) }; g.closePath(); g.fillPath() }
+                // The head's sides leave the tip 0.44 radians to either side of the line: cosine 0.9048, sine 0.4259.
+                let l: CGFloat = max(0.001, hypot(b.x - a.x, b.y - a.y)), dx: CGFloat = (b.x - a.x) / l, dy: CGFloat = (b.y - a.y) / l, h: CGFloat = min(l, CGFloat(m.size) * 4.2)
+                func back(_ far: CGFloat, _ side: CGFloat) -> CGPoint { CGPoint(x: b.x - (dx * far - dy * side), y: b.y - (dy * far + dx * side)) }
+                if l > 2 { g.move(to: a); g.addLine(to: back(h * 0.8, 0)); g.strokePath(); g.move(to: b); g.addLine(to: back(h * 0.9048, h * 0.4259)); g.addLine(to: back(h * 0.9048, h * -0.4259)); g.closePath(); g.fillPath() }
             case .box: g.stroke(m.rect)
             case .oval: g.strokeEllipse(in: m.rect)
             case .pen, .marker: if m.kind == .marker { g.setBlendMode(.multiply); g.setLineWidth(m.size * 4); g.setAlpha(0.55) }; g.move(to: a); if m.points.count == 1 { g.addLine(to: CGPoint(x: a.x + 0.1, y: a.y)) }; for p in m.points.dropFirst() { g.addLine(to: p) }; g.strokePath()
