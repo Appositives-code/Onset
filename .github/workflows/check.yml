@@ -30,7 +30,7 @@ jobs:
           for a in build/*.app; do ROUNDS=5 TOOLS=1 bash check.sh "$a" shots 2>&1 | tee check.log; done
       - name: Pack
         run: |
-          bash make-dmg.sh; mkdir -p dmg; mv ../Onset.dmg ../Onset.dmg dmg/; shasum -a 256 dmg/*
+          bash make-dmg.sh; mkdir -p dmg; mv ../Onset.dmg dmg/; shasum -a 256 dmg/*
       - uses: actions/upload-artifact@v4
         with:
           name: dmg-${{ matrix.os }}
@@ -99,4 +99,4 @@ jobs:
           for d in got/result-*/; do n=$(basename "$d"); (cd "$d" && zip -qr "$OLDPWD/$n.zip" .); done
           ls result-*.zip > /dev/null 2>&1 && bash .github/draft.sh check-mac "Mac check results" result-*.zip || true
       - if: needs.build.result == 'success'
-        run: bash .github/draft.sh v2.0 "Onset 2.0" got/dmg-macos-26/Onset.dmg got/dmg-macos-26/Onset.dmg
+        run: bash .github/draft.sh v2.0 "Onset 2.0" got/dmg-macos-26/Onset.dmg

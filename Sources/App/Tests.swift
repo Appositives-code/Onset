@@ -130,7 +130,7 @@ extension SelfTest {
         func install(_ v: String, _ b: String) { try? FileManager.default.removeItem(at: old); try! FileManager.default.createDirectory(at: old.appendingPathComponent("Contents"), withIntermediateDirectories: true)
             NSDictionary(dictionary: ["CFBundleIdentifier": "app.cove.Cove", "CFBundleShortVersionString": v, "CFBundleVersion": b]).write(to: old.appendingPathComponent("Contents/Info.plist"), atomically: true); FileManager.default.createFile(atPath: old.appendingPathComponent("Contents/old").path, contents: Data()) }
         try! FileManager.default.createDirectory(at: apps, withIntermediateDirectories: true)
-        let was = apps.appendingPathComponent("Cove.app"); var u = Updater(target: old, legacy: [apps.appendingPathComponent("Onset.app"), was]); u.trash = { try FileManager.default.removeItem(at: $0) }; check("offers a first install", u.plan(for: me) == .install)
+        let was = apps.appendingPathComponent("Cove.app"); var u = Updater(target: old); u.trash = { try FileManager.default.removeItem(at: $0) }; check("offers a first install", u.plan(for: me) == .install)
         install("99.0", "9999"); check("never downgrades", u.plan(for: me) == .openInstalled)
         install("1.0", "1"); check("offers an update", u.plan(for: me) == .update(from: "1.0"))
         do { try u.apply(from: me); check("update replaces the old app", Updater.info(old)?.build == Updater.info(me)?.build && !FileManager.default.fileExists(atPath: old.appendingPathComponent("Contents/old").path) && Onset.run("/usr/bin/codesign", ["--verify", "--strict", old.path]).code == 0)
@@ -138,13 +138,13 @@ extension SelfTest {
         check("no leftovers after updating", (try? FileManager.default.contentsOfDirectory(atPath: apps.path)) == ["Onset.app"])
         check("an installed copy does not update itself", u.plan(for: old) == .none)
         install("1.0", "1"); try! FileManager.default.moveItem(at: old, to: was)
-        check("offers to update from Cove", u.plan(for: me) == .update(from: "1.0"))
-        try? u.apply(from: me); check("Onset replaces Cove", (try? FileManager.default.contentsOfDirectory(atPath: apps.path)) == ["Onset.app"] && Updater.info(old)?.build == Updater.info(me)?.build)
+        check("offers to update from the first name", u.plan(for: me) == .update(from: "1.0"))
+        try? u.apply(from: me); check("Onset replaces the first name", (try? FileManager.default.contentsOfDirectory(atPath: apps.path)) == ["Onset.app"] && Updater.info(old)?.build == Updater.info(me)?.build)
 
-        install("1.1", "2"); let onset = apps.appendingPathComponent("Onset.app"); try! FileManager.default.moveItem(at: old, to: onset)
-        check("offers to update from Onset", u.plan(for: me) == .update(from: "1.1"))
-        check("a Onset updated in place takes the new name", u.renameLegacy(onset) && Updater.info(old)?.build == 2 && !FileManager.default.fileExists(atPath: onset.path))
-        try! FileManager.default.copyItem(at: old, to: onset); check("renaming never replaces an installed Onset", !u.renameLegacy(onset)); try? FileManager.default.removeItem(at: onset)
+        install("1.1", "2"); let older = apps.appendingPathComponent("Older.app"); try! FileManager.default.moveItem(at: old, to: older)
+        check("offers to update from an older name", u.plan(for: me) == .update(from: "1.1"))
+        check("an older copy updated in place takes the new name", u.renameLegacy(older) && Updater.info(old)?.build == 2 && !FileManager.default.fileExists(atPath: older.path))
+        try! FileManager.default.copyItem(at: old, to: older); check("renaming never replaces an installed Onset", !u.renameLegacy(older)); try? FileManager.default.removeItem(at: older)
 
         // Online updates, without the network
         let sha = String(repeating: "a", count: 64)

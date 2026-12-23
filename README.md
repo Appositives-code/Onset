@@ -1,6 +1,6 @@
 # Onset
 
-Onset turns the top of your Mac's screen into a place for music, messages, files and quick controls. It also converts files, launches apps, shows real temperatures, cleans up and uninstalls apps completely. It was called Onset before version 2.0. It works on Macs with or without a notch.
+Onset turns the top of your Mac's screen into a place for music, messages, files and quick controls. It also converts files, launches apps, shows real temperatures, cleans up and uninstalls apps completely. It works on Macs with or without a notch.
 
 ![Onset open, showing music, the date and battery](docs/now.png)
 
@@ -106,7 +106,7 @@ bash make-dmg.sh               # packs Onset.dmg into the folder above
 
 1. Raise both `CFBundleShortVersionString` and `CFBundleVersion` in `Info.plist`.
 2. Build, check and pack.
-3. Create a GitHub release tagged with the version, such as `v2.0`, and attach `Onset.dmg`. Attach `Onset.dmg` too, because copies of Onset 1.1 look for that name to update themselves.
+3. Create a GitHub release tagged with the version, such as `v2.0`, and attach `Onset.dmg`.
 
 Installed copies find it, verify its checksum and replace themselves, keeping all settings. If you fork Onset, put your own `owner/name` in `.repository`.
 

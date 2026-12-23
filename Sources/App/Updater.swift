@@ -7,8 +7,11 @@ import ServiceManagement
 struct Updater {
     enum Step: Equatable { case none, install, update(from: String), openInstalled }
     var target = URL(fileURLWithPath: "/Applications/Onset.app")
-    /// Onset was called Cove in version 1.0 and Onset in 1.1. Its internal identifier is unchanged, so settings carry over.
-    var legacy = ["Onset", "Cove"].map { URL(fileURLWithPath: "/Applications/\($0).app") }
+    /// Copies under any other file name. Every version shares one internal identifier, so settings carry over.
+    var legacy: [URL] {
+        let all = (try? FileManager.default.contentsOfDirectory(at: target.deletingLastPathComponent(), includingPropertiesForKeys: nil, options: .skipsHiddenFiles)) ?? []
+        return all.filter { $0.pathExtension == "app" && $0.lastPathComponent != target.lastPathComponent && Self.info($0)?.id == "app.cove.Cove" }
+    }
     var trash: (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }
     static func info(_ u: URL) -> (id: String, version: String, build: Int)? {
         guard let i = NSDictionary(contentsOf: u.appendingPathComponent("Contents/Info.plist")), let id = i["CFBundleIdentifier"] as? String else { return nil }
@@ -34,10 +37,11 @@ struct Updater {
         if fm.fileExists(atPath: target.path) { _ = try fm.replaceItemAt(target, withItemAt: tmp) } else { try fm.moveItem(at: tmp, to: target) }
         for l in legacy where l.path != me.path && Self.info(l)?.id == Self.info(target)?.id { try? trash(l) }
     }
-    /// Onset 1.1 updates itself in place, which leaves this version inside a bundle still named Onset.app. Gives it its own name.
+    /// An older copy that updates itself in place leaves this version inside a bundle with the old file name. Gives it its own name.
     func renameLegacy(_ me: URL) -> Bool {
         let fm = FileManager.default
-        guard legacy.contains(where: { $0.standardizedFileURL.path == me.standardizedFileURL.path }), !fm.fileExists(atPath: target.path) else { return false }
+        guard me.deletingLastPathComponent().standardizedFileURL.path == target.deletingLastPathComponent().standardizedFileURL.path,
+              !fm.fileExists(atPath: target.path), Self.info(me)?.id == "app.cove.Cove" else { return false }
         return (try? fm.moveItem(at: me, to: target)) != nil
     }
 

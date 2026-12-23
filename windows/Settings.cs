@@ -63,7 +63,7 @@ sealed class Settings : Window {
     StackPanel About() {
         void Web(string u) { try { Process.Start(new ProcessStartInfo(u) { UseShellExecute = true }); } catch (System.ComponentModel.Win32Exception) { } }
         var v = typeof(App).Assembly.GetName().Version!; TextBlock P(string s) { var t = T(s, 14, Soft); t.TextWrapping = TextWrapping.Wrap; return t; }
-        return Pages_(Group("Onset for Windows", T($"Version {v.Major}.{v.Minor}.{v.Build}", 14), P("Free and open source, under the MIT license."), Row(8, Btn(T("All versions", 13), () => Web("https://github.com/Appositives-code/Onset/releases"), "All versions", new(15, 8, 15, 8), 16, Tile), Btn(T("Report a problem", 13), () => Web("https://github.com/Appositives-code/Onset/issues"), "Report a problem", new(15, 8, 15, 8), 16, Tile))),
+        return Pages_(Group("Onset for Windows", T($"Version {v.Major}.{v.Minor}.{v.Build}", 14), P("Free and open source, under the MIT license."), Row(8, Btn(T("All versions", 13), () => Web("https://github.com/Appositives-code/onset/releases"), "All versions", new(15, 8, 15, 8), 16, Tile), Btn(T("Report a problem", 13), () => Web("https://github.com/Appositives-code/onset/issues"), "Report a problem", new(15, 8, 15, 8), 16, Tile))),
             Group("Privacy", P("Onset for Windows makes no network requests. Clipboard history stays in memory, and copies that a password manager marks as private are skipped.")));
     }
 }
