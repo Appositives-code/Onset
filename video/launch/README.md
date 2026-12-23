@@ -17,4 +17,4 @@ Needs Playwright, ffmpeg, ImageMagick, and Python with numpy, scipy and soundfil
 - `python say.py .95 am_michael` speaks every line, and reports late or misheard ones
 - `bash go.sh am_michael onset-launch-voice` mixes it over the music and joins it to the film (`g.mp4`, the grained encode from step 4)
 
-The British version is `say.py .92 bm_daniel`.
+The other versions: `say.py .92` with `bm_daniel` (British), `af_heart` (American, female) or `bf_emma` (British, female). Emma's last line is clearer without its second comma, at speed .9.
