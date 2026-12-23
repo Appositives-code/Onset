@@ -188,7 +188,9 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
         let roots = ["/Applications", "/System/Applications", "/System/Cryptexes/App/System/Applications"] + (p.scanHome ? [NSHomeDirectory() + "/Applications"] : [])
         DispatchQueue.global(qos: .userInitiated).async { let a = AppEntry.scan(roots); DispatchQueue.main.async { if a != self.apps { self.apps = a }; if !a.isEmpty { var l = self.layout; l.sync(a.map(\.id)); self.layout = l } } }
     }
-    func icon(_ a: AppEntry) -> NSImage { if let i = icons[a.path] { return i }; let i = NSWorkspace.shared.icon(forFile: a.path); i.size = NSSize(width: 128, height: 128); icons[a.path] = i; return i }
+    func icon(_ a: AppEntry) -> NSImage { if let i = icons[a.path] { return i }; let f = NSWorkspace.shared.icon(forFile: a.path); f.size = NSSize(width: 128, height: 128); let i = f.compact(256); icons[a.path] = i; return i }
+    /// The icons are drawn again the next time the launcher opens.
+    func letGo() { if !visible { icons = [:] } }
     func title(_ id: String) -> String { p.names[id] ?? byID[id]?.name ?? id }
 
     // MARK: What is on screen
@@ -230,6 +232,7 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
         guard let w = panel else { return }
         panel = nil; monitors.forEach(NSEvent.removeMonitor); monitors = []; closedAt = Date(); dragging = nil; if !keep { renaming = nil }
         w.delegate = nil; w.orderOut(nil); w.close()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 180) { [weak self] in guard let self, !self.visible, Date().timeIntervalSince(self.closedAt) > 175 else { return }; self.letGo(); Footprint.trim() }
     }
     func windowDidResignKey(_ n: Notification) { if dragging == nil { hide() } }
     func flip() { Prefs.shared.launch.compact.toggle() }

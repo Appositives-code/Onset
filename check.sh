@@ -7,6 +7,7 @@ if [ -n "$2" ]; then rm -rf build/shots; "$C" --snapshots "$PWD/build/shots" > b
 for ((r = 1; r <= N; r++)); do P=()
   for k in self-test live-check idle-check; do ( "$C" --$k > build/f-$k-$r.log 2>&1; echo "$k exit $?" >> build/f-$k-$r.log ) & P+=($!); done
   wait "${P[@]}"
+  "$C" --memory-check > build/f-memory-check-$r.log 2>&1; echo "memory-check exit $?" >> build/f-memory-check-$r.log
   [ -n "$TOOLS" ] && { "$C" --tools-check > build/f-tools-check-$r.log 2>&1; echo "tools-check exit $?" >> build/f-tools-check-$r.log; }
   echo "round $r of $N: $(cat build/f-*-$r.log | grep -c '^PASS') passed, $(cat build/f-*-$r.log | grep -c '^FAIL') failed"
   cat build/f-*-$r.log | grep -E "FAIL|exit|CPU use|battery details|INFO|ALL"
