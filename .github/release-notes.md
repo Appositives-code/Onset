@@ -128,7 +128,7 @@ Each is off until you turn it on in Features, and a tool that is off never loads
 - **System alerts.** Heat, load, memory, disk space and battery.
 - **Lyrics.** In time with the music, in the notch.
 - **Downloads in the notch.** Progress, and a notice when one finishes.
-- **AI agents.** What Claude, Codex and others are using and doing.
+- **AI agents.** What your AI coding tools are using and doing.
 - **Watch part of the screen.** Tells you when it changes.
 - **Companion.** A small friend who lives beside the notch.
 

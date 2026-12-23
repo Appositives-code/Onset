@@ -82,7 +82,7 @@ enum Feat: String, Codable, CaseIterable, Identifiable {
         case .alerts: return (.monitor, "System alerts", "exclamationmark.bubble", "Heat, load, memory, disk space and battery", [])
         case .lyrics: return (.monitor, "Lyrics", "quote.bubble", "In time with the music, in the notch", [])
         case .downloads: return (.monitor, "Downloads in the notch", "arrow.down.circle", "Progress, and a notice when one finishes", [])
-        case .agents: return (.monitor, "AI agents", "brain", "What Claude, Codex and others are using and doing", [])
+        case .agents: return (.monitor, "AI agents", "brain", "What your AI coding tools are using and doing", [])
         case .watchArea: return (.monitor, "Watch part of the screen", "eye", "Tells you when it changes", [.screen])
         case .companion: return (.monitor, "Companion", "face.smiling", "A small friend who lives beside the notch", [])
         }
