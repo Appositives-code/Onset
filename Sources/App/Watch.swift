@@ -22,7 +22,7 @@ final class Readings: NSObject {
         case .cpu: return pc(s.cpu); case .gpu: return pc(s.gpu ?? 0); case .memory: return pc(s.memPressure)
         case .heat: return s.cpuTemp.map { ($0 / 105, Prefs.shared.temp($0, digits: 0)) } ?? (0, "n/a"); case .gpuHeat: return s.gpuTemp.map { ($0 / 105, Prefs.shared.temp($0, digits: 0)) } ?? (0, "n/a")
         case .netDown: return speed(s.netIn); case .netUp: return speed(s.netOut); case .disk: return pc(s.diskTotal > 0 ? 1 - Double(s.diskFree) / Double(s.diskTotal) : 0)
-        case .battery: return (Double(b.percent) / 100, "\(b.percent)%"); case .watts: return s.watts.map { ($0 / 100, String(format: "%.0f W", $0)) } ?? (0, "n/a"); case .fan: return s.fans.first.map { ($0.rpm / 6000, "\(Int($0.rpm))") } ?? (0, "0")
+        case .battery: return b.present ? (Double(b.percent) / 100, "\(b.percent)%") : (0, "n/a"); case .watts: return s.watts.map { ($0 / 100, String(format: "%.0f W", $0)) } ?? (0, "n/a"); case .fan: return s.fans.first.map { ($0.rpm / 6000, "\(Int($0.rpm))") } ?? (0, "0")
         }
     }
     private func draw() {

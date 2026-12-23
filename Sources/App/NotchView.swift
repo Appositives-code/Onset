@@ -116,7 +116,9 @@ struct NotchView: View {
 
     private var showsMedia: Bool { prefs.showMedia && media.track != nil && media.playing && (!act.locked || prefs.lockScreen) }
     private var showsTimer: Bool { timer.active && !act.locked }
-    private var idle: (Readout, Readout) { act.locked ? (.nothing, .nothing) : (prefs.idleLeft, prefs.idleRight) }
+    private var idle: (Readout, Readout) { act.locked ? (.nothing, .nothing) : (has(prefs.idleLeft), has(prefs.idleRight)) }
+    /// Desktop Macs have no battery to show.
+    private func has(_ r: Readout) -> Readout { r == .battery && !bat.present ? .nothing : r }
     private var load: Downloads.Item? { act.locked ? nil : down.list.first }
     private var thinking: Bool { !act.locked && agents.bots.contains { $0.working } }
     /// The line being sung, shown under the closed notch.
