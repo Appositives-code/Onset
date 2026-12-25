@@ -1,5 +1,43 @@
 # Changelog
 
+## 3.0
+
+**The island**
+- One piece of clear glass that stretches, splits and merges. It rests at 99 by 25 points, or at the exact size of a real notch, and turns from black to glass as it opens.
+- Two things at once, a thin line of light along the lower edge, and glass, light and dark styles with a size slider.
+- The first launch happens inside the island. You choose what to turn on, and Onset asks only for the permissions that needs.
+- Words in time from your own files or lrclib.net, what plays next in Apple Music, a sound output picker and an equalizer for each app.
+- Weather with the sun's path, hours and UV. Coding assistants: Claude Code, Codex, Gemini and Copilot, and a note when one needs you. How long the Mac stays awake.
+- New Lock Screen scenes, clock styles, and covers that can stand in front of the clock.
+
+**Your phone**
+- Phones are now paired, and everything they send or receive is encrypted. Scan the new code once.
+- Photos as JPEG, copying what arrives, four arrival animations, and a drop spot whose side, height and reach you choose.
+
+**New tools**
+- Recordings can zoom in where you clicked, or hold only sound. Screenshots can carry a watermark.
+- Your own scripts in the command bar, an emoji grid, and files you can drag out of the results.
+- New files in Finder in eight kinds, and from your own templates.
+- Groups on the radial menu, descriptions for clipboard items, open UDP ports, and trackpad-style pinching with a mouse.
+- The cleaner finds old downloads from chat apps.
+
+**Things macOS doesn't offer**
+- Turn off one display while the others stay on. It comes back by itself after 15 seconds unless you keep it off, and a small guard process brings it back if Onset ever stops.
+- Links that expire. Files go straight from your Mac to anyone on your Wi-Fi, encrypted, or through storage of your own to anyone at all. Choose ten minutes, an hour, a day or a week, and how many downloads.
+- AirPlay for one app. Send Music to a speaker and keep everything else on the Mac. It needs macOS 14.2.
+- Album covers that move, in the island and on the Lock Screen. Onset finds who is on the cover and moves them apart from the background. Apple's own moving covers are a switch.
+- A face curtain. It covers every display and opens when it sees you blink, or with Touch ID. Your password stays with macOS, and the Mac locks if Onset stops.
+
+**The window**
+- New design for every page, a Home page, one search for every page and setting, and a page for permissions.
+- Settings has a live island, a reset with undo, and an import and export that now include every switch.
+
+**Fixed**
+- The cleaner moves everything to the Trash. It used to delete caches and logs for good.
+- The fans go back to macOS before the Mac sleeps.
+- A group of settings no longer goes back to its defaults when a new version adds something to it.
+- Onset can now be signed with a certificate of its own, so macOS keeps its permissions after an update. This version isn't signed that way yet.
+
 ## 2.2.1
 
 - The CPU and graphics temperatures now come from the same sensors as Apple's `powermetrics`, so the numbers match. The CPU used to come from a sensor that jumps around from one moment to the next.

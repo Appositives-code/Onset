@@ -11,6 +11,8 @@ final class Clipboard: ObservableObject {
         var id = UUID(), kind = Kind.text, text = "", app = "", at = Date(), pinned = false
         /// Pictures only.
         var data: Data?
+        /// The user's own words for it, to find it by.
+        var label: String?
         var line: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
         var files: [URL] { kind == .files ? text.split(separator: "\n").map { URL(fileURLWithPath: String($0)) } : [] }
         var isLink: Bool { kind == .text && !line.contains(where: \.isWhitespace) && (line.hasPrefix("https://") || line.hasPrefix("http://")) }
@@ -78,6 +80,12 @@ final class Clipboard: ObservableObject {
     func copy(_ c: Clip) { write(c); var n = c; n.at = Date(); clips.removeAll { $0.id == c.id }; clips.insert(n, at: 0); save() }
     func pin(_ c: Clip) { if let i = clips.firstIndex(where: { $0.id == c.id }) { clips[i].pinned.toggle(); save() } }
     func remove(_ c: Clip) { clips.removeAll { $0.id == c.id }; save() }
+    func describe(_ c: Clip, _ s: String) { let t = s.trimmingCharacters(in: .whitespacesAndNewlines); if let i = clips.firstIndex(where: { $0.id == c.id }) { clips[i].label = t.isEmpty ? nil : String(t.prefix(80)); save() } }
+    /// Asks for the words. The clipboard window closes first, since it goes away when another window is in front.
+    func askLabel(_ c: Clip) {
+        ClipWindow.shared.hide(); let a = NSAlert(), f = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24)); f.stringValue = c.label ?? ""; f.placeholderString = "Delivery address"; a.messageText = "Describe this item"; a.informativeText = "You can then find it by these words."; a.accessoryView = f; a.addButton(withTitle: "Save"); a.addButton(withTitle: "Cancel"); a.window.initialFirstResponder = f
+        NSApp.activate(ignoringOtherApps: true); if a.runModal() == .alertFirstButtonReturn { describe(c, f.stringValue) }
+    }
     /// Pinned items stay.
     func clear() { clips.removeAll { !$0.pinned }; save() }
     func preview(_ c: [Clip]) { clips = c }
@@ -95,11 +103,13 @@ final class Clipboard: ObservableObject {
             self.board.clearContents(); self.board.writeObjects(old.filter { !$0.isEmpty }.map { d in let i = NSPasteboardItem(); d.forEach { i.setData($1, forType: $0) }; return i }); self.seen = self.board.changeCount
         }
     }
-    func pastePlain() { guard AXIsProcessTrusted() else { KeyTap.ask(); return }; guard let s = board.string(forType: .string) else { NSSound.beep(); return }; paste { board.clearContents(); board.setString(s, forType: .string) } }
+    func pastePlain() { guard AXIsProcessTrusted() else { KeyTap.ask(); return }; guard let s = board.string(forType: .string) else { Chime.refuse(); return }; paste { board.clearContents(); board.setString(s, forType: .string) } }
+    /// Pastes only the words and puts back what was on the clipboard.
+    func pasteWords(_ s: String) { guard AXIsProcessTrusted() else { KeyTap.ask(); return }; paste { board.clearContents(); board.setString(s, forType: .string) } }
     func insert(_ s: Snippet) {
         let f = Snippet.fill(s.text, clipboard: board.string(forType: .string) ?? ""); paste { board.clearContents(); board.setString(f.text, forType: .string) }
         if f.back > 0, f.back < 2000 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { for _ in 0..<f.back { Keyboard.press(CGKeyCode(kVK_LeftArrow), [.maskSecondaryFn, .maskNumericPad]) } } }
-        if Tools.shared.keys.snippetSound { NSSound(named: "Pop")?.play() }
+        if Tools.shared.keys.snippetSound { Chime.play("Pop") }
     }
     func cleanNow(quiet: Bool = false) {
         guard board.types?.contains(.fileURL) != true, let s = board.string(forType: .string), let c = Links.cleanText(s, extra: p.linkRemove, keep: p.linkKeep) else { if !quiet { Banner.shared.show("No tracking found", symbol: "link") }; return }
@@ -147,7 +157,7 @@ final class KeyPanel: NSPanel {
 /// The shared look of Onset's floating panels.
 struct PanelBack: ViewModifier {
     @ObservedObject var prefs = Prefs.shared; var corner: CGFloat = 20
-    func body(content: Content) -> some View { content.foregroundStyle(.white).tint(Theme.accent).background { SkinFill(skin: prefs.launch.skin, corner: corner) }.clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous)).overlay(RoundedRectangle(cornerRadius: corner, style: .continuous).strokeBorder(.white.opacity(0.12))) }
+    func body(content: Content) -> some View { content.foregroundStyle(.white).tint(Theme.accent).background { SkinFill(skin: prefs.launch.skin, corner: corner) }.clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous)).overlay { if !(prefs.launch.skin.finish.glass && Glass.native != nil) { RoundedRectangle(cornerRadius: corner, style: .continuous).strokeBorder(.white.opacity(0.12)) } } }
 }
 final class ClipWindow: ObservableObject {
     static let shared = ClipWindow()
@@ -157,7 +167,7 @@ final class ClipWindow: ObservableObject {
     private var panel: KeyPanel?
     var list: [Clipboard.Clip] {
         let all = Clipboard.shared.clips.filter { kind == nil || $0.kind == kind }, q = query.trimmingCharacters(in: .whitespaces)
-        let hit = q.isEmpty ? all : all.filter { $0.text.localizedStandardContains(q) || (NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0.app)?.deletingPathExtension().lastPathComponent ?? "").localizedStandardContains(q) }
+        let hit = q.isEmpty ? all : all.filter { $0.text.localizedStandardContains(q) || $0.label?.localizedStandardContains(q) == true || (NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0.app)?.deletingPathExtension().lastPathComponent ?? "").localizedStandardContains(q) }
         return hit.filter(\.pinned) + hit.filter { !$0.pinned }
     }
     func toggle() { panel == nil ? show() : hide() }
@@ -213,10 +223,10 @@ struct ClipView: View {
         HStack(spacing: 9) {
             if x.kind == .picture, let d = x.data, let m = NSImage(data: d) { Image(nsImage: m).resizable().aspectRatio(contentMode: .fill).frame(width: 40, height: 28).clipShape(RoundedRectangle(cornerRadius: 5)) }
             else if let m = icon(x.app) { Image(nsImage: m).resizable().frame(width: 20, height: 20) } else { Image(systemName: x.isLink ? "link" : x.kind == .files ? "doc" : "text.alignleft").frame(width: 20).foregroundStyle(Theme.dim) }
-            Text(x.kind == .picture ? "Picture" : x.kind == .files ? x.files.count == 1 ? x.files[0].lastPathComponent : "\(x.files.count) files" : x.line).lineLimit(1).truncationMode(.tail)
+            Text(x.label ?? (x.kind == .picture ? "Picture" : x.kind == .files ? x.files.count == 1 ? x.files[0].lastPathComponent : "\(x.files.count) files" : x.line)).lineLimit(1).truncationMode(.tail)
             Spacer(minLength: 0); if x.pinned { Image(systemName: "pin.fill").font(.system(size: 9)).foregroundStyle(Theme.accent) }
         }.font(.system(size: 13)).padding(.horizontal, 9).frame(height: 36).background(i == w.index ? Theme.accent.opacity(0.28) : .clear, in: RoundedRectangle(cornerRadius: 9, style: .continuous)).contentShape(Rectangle()).onTapGesture(count: 2) { w.use(x) }.simultaneousGesture(TapGesture().onEnded { w.index = i })
-            .contextMenu { Button("Paste") { w.use(x) }; Button(x.pinned ? "Unpin" : "Pin") { c.pin(x) }; Button("Copy") { c.copy(x); w.hide() }; Divider(); Button("Remove") { c.remove(x) } }
+            .contextMenu { Button("Paste") { w.use(x) }; if x.kind == .text { Button("Paste as plain text") { w.hide(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { c.pasteWords(x.text) } } }; Button("Describe…") { c.askLabel(x) }; Button(x.pinned ? "Unpin" : "Pin") { c.pin(x) }; Button("Copy") { c.copy(x); w.hide() }; Divider(); Button("Remove") { c.remove(x) } }
     }
     private func detail(_ x: Clipboard.Clip) -> some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -273,7 +283,7 @@ enum FinderHelp {
         let b = (name as NSString).deletingPathExtension, e = (name as NSString).pathExtension; var u = dir.appendingPathComponent(name), n = 2
         while FileManager.default.fileExists(atPath: u.path) { u = dir.appendingPathComponent(e.isEmpty ? "\(b) \(n)" : "\(b) \(n).\(e)"); n += 1 }; return u
     }
-    private static func put(_ d: Data, _ name: String) {
+    static func put(_ d: Data, _ name: String) {
         folder { f in guard let f else { return }; let u = free(name, in: f); do { try d.write(to: u, options: .withoutOverwriting); NSWorkspace.shared.activateFileViewerSelecting([u]) } catch { Banner.shared.show("That folder can't be written to", symbol: "lock") } }
     }
     static func newFile() { let n = Tools.shared.clip.newName.replacingOccurrences(of: "/", with: "-").trimmingCharacters(in: .whitespaces); put(Data(), n.isEmpty ? "Untitled.txt" : n) }
@@ -289,8 +299,9 @@ final class ShelfNear {
         monitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDragged, .leftMouseUp, .leftMouseDown]) { [weak self] e in
             guard let self else { return }; let b = NSPasteboard(name: .drag)
             if e.type != .leftMouseDragged { self.count = b.changeCount; self.turns = []; self.dir = 0; self.lastX = 0; if e.type == .leftMouseUp { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { if Shelf.shared.files.isEmpty { self.hide() } } }; return }
-            guard Tools.shared.clip.shake, self.panel == nil, !Wheel.shared.visible, b.changeCount != self.count, b.types?.contains(.fileURL) == true else { return }
-            if self.shook(x: NSEvent.mouseLocation.x, at: CACurrentMediaTime()) { self.show() }
+            guard self.panel == nil, !Wheel.shared.visible, b.changeCount != self.count, b.types?.contains(.fileURL) == true else { return }
+            if Tools.shared.clip.shiftShelf, NSEvent.modifierFlags.contains(.shift) { self.show(); return }
+            if Tools.shared.clip.shake, self.shook(x: NSEvent.mouseLocation.x, at: CACurrentMediaTime()) { self.show() }
         }
     }
     func stop() { if let m = monitor { NSEvent.removeMonitor(m) }; monitor = nil; hide() }
@@ -311,7 +322,7 @@ struct NearShelf: View {
     var body: some View {
         VStack(spacing: 8) {
             HStack { Text(s.files.isEmpty ? "Drop files here" : s.files.count == 1 ? "1 file" : "\(s.files.count) files").font(.system(size: 12.5, weight: .semibold)); Spacer(); Button { ShelfNear.shared.hide() } label: { Image(systemName: "xmark") }.buttonStyle(.plain).foregroundStyle(Theme.dim).accessibilityLabel("Close") }
-            ScrollView { LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 3), spacing: 8) { ForEach(s.files, id: \.self) { u in VStack(spacing: 3) { Image(nsImage: NSWorkspace.shared.icon(forFile: u.path)).resizable().frame(width: 40, height: 40); Text(u.lastPathComponent).font(.system(size: 10)).lineLimit(1).truncationMode(.middle) }.onDrag { NSItemProvider(object: u as NSURL) }.contextMenu { Button("Remove") { s.remove(u) }; Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([u]) } } } } }
+            ScrollView { LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 3), spacing: 8) { ForEach(s.files, id: \.self) { u in VStack(spacing: 3) { Image(nsImage: NSWorkspace.shared.icon(forFile: u.path)).resizable().frame(width: 40, height: 40); Text(u.lastPathComponent).font(.system(size: 10)).lineLimit(1).truncationMode(.middle) }.contentShape(Rectangle()).onTapGesture(count: 2) { NSWorkspace.shared.open(u) }.onDrag { NSItemProvider(object: u as NSURL) }.contextMenu { Button("Open") { NSWorkspace.shared.open(u) }; Button("Remove") { s.remove(u) }; Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([u]) } } } } }
             if !s.files.isEmpty { HStack { Button("AirDrop") { s.airDrop() }; Spacer(); Button("Clear") { s.clear() } }.buttonStyle(.plain).font(.system(size: 11.5)).foregroundStyle(Theme.accent) }
         }.padding(14).frame(width: 250, height: 210).background(over ? Theme.accent.opacity(0.2) : .clear).modifier(PanelBack(corner: 18)).onDrop(of: [.fileURL], isTargeted: $over) { s.take($0) }
     }

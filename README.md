@@ -2,12 +2,12 @@
 
 Onset turns the top of your Mac's screen into a place for music, messages, files and quick controls. It also converts files, launches apps, shows real temperatures, cleans up and uninstalls apps completely. It works on Macs with or without a notch.
 
-![Onset open, showing music and the date](docs/now.png)
+![The island open, playing music](docs/now.png)
 
 ## What it does
 
 **In the notch**
-- Music from any app, with artwork, scrubbing and track controls
+- Music from any app, with artwork, scrubbing, track controls, words in time and what plays next
 - Notifications from Mail, Messages and other apps, plus unread counts
 - Battery percentage, time left, charging and low battery
 - Volume, brightness and keyboard light indicators
@@ -16,6 +16,9 @@ Onset turns the top of your Mac's screen into a place for music, messages, files
 - Bluetooth devices, Focus changes, and cards on the Lock Screen
 - A shelf for files, clipboard history and a timer
 - Switches for dark mode, microphone, keep awake, screenshot and display
+- Weather, coding assistants, focus rounds, and two things at once
+- Album covers that move, with whoever is on them standing in front
+- Files, photos and links to and from your phone, paired and encrypted over your own Wi-Fi
 
 **Converter**
 - Hold Shift while dragging a file to convert it, Command for tools, or Control for file actions
@@ -33,14 +36,18 @@ Onset turns the top of your Mac's screen into a place for music, messages, files
 - Size, corners, outline, motion, volume style, waveform and tab order
 - Dock size, position and hiding, and menu bar spacing
 
-**Optional tools**, each off until you turn it on
+**Optional tools**, 75 in all, each off until you turn it on
 - Windows: layouts, edge snapping, drag from anywhere, a window switcher and Dock previews
 - Input: smooth or reversed scrolling, mouse buttons, a Super key, snippets, and filters for worn keys and buttons
 - Clipboard: a searchable window with pins, plain paste, clean links, cut and paste in Finder
+- Links that expire: share a file by link for ten minutes, an hour, a day or a week, on your own Wi-Fi or through your own storage
 - Sound: volume, boost and output for each app, output switching, device priority, microphone mute
+- AirPlay for one app, while everything else keeps playing on the Mac
 - Displays and energy: brightness for external monitors, extra XDR brightness, keep awake rules
-- Capture: screenshots, scrolling pages, markup, backgrounds, recording to video or GIF, text and QR codes, colors
-- Everyday: a command bar, radial menu, scratchpad, cleaning mode, camera check, app updates, Homebrew, ports and processes
+- An off switch for each display, while the others stay on
+- A face curtain that covers your screens until it sees you, or you use Touch ID
+- Capture: screenshots, scrolling pages, markup, backgrounds, watermarks, recording to video, GIF or sound, zoom on clicks, text and QR codes, colors
+- Everyday: a command bar with your own scripts, radial menu, scratchpad, new files in Finder, cleaning mode, camera check, app updates, Homebrew, ports and processes
 - Notch and menu bar: live readings, alerts, lyrics, downloads, AI agent usage and a small companion
 
 **In the window**
@@ -48,7 +55,7 @@ Onset turns the top of your Mac's screen into a place for music, messages, files
 - Every temperature sensor the Mac reports, to a tenth of a degree
 - Quiet, Balanced and Full power modes, with fan and graphics control
 - Fans that keep the CPU between two temperatures you choose
-- A cleaner for caches, logs, developer files, old installers and the Trash
+- A cleaner for caches, logs, developer files, old installers, old files from chats and the Trash. It moves everything to the Trash first
 - An uninstaller that finds an app's leftover files and moves everything to the Trash
 
 ![The Moonlight look](docs/moonlight.png)
@@ -56,9 +63,17 @@ Onset turns the top of your Mac's screen into a place for music, messages, files
 
 ## Install
 
-1. Download `Onset.dmg` from Releases and open it.
-2. Drag Onset to Applications.
-3. Open it. Onset is not notarized by Apple, so macOS blocks the first launch. If you trust it, allow it in System Settings, Privacy & Security.
+Open Terminal, paste this and press Return:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Appositives-code/Onset/main/install.sh | bash
+```
+
+It downloads the newest `Onset.dmg` from Releases, checks it against GitHub's checksum, puts Onset in Applications and opens it. You can read [install.sh](install.sh) first.
+
+You can also download `Onset.dmg` yourself and drag Onset to Applications. Onset is not notarized by Apple, so after a browser download macOS blocks the first launch. If you trust it, allow it in System Settings, Privacy & Security.
+
+Later versions install from inside Onset and keep your settings.
 
 Requires macOS 14 or later.
 
@@ -68,29 +83,36 @@ Each one is optional and only affects the feature beside it.
 
 | Permission | Used for |
 | --- | --- |
-| Accessibility | Notifications, unread counts, the volume and brightness keys, the layer behind the Dock, and the window, mouse and keyboard tools |
+| Accessibility | Notifications, unread counts, the volume and brightness keys, the layer behind the Dock, the window, mouse and keyboard tools, and the face curtain |
 | Screen Recording | Screenshots, recording, window previews, text from the screen and watching an area |
-| Camera and microphone | The camera check, and recording your voice if you turn that on |
+| Camera and microphone | The camera check, the face curtain, and recording your voice if you turn that on |
 | Calendar | Upcoming events |
-| Automation | New files in Finder and emptying the Trash |
-| System audio | The live waveform, the volume mixer, and the Mac's sound in screen recordings |
+| Automation | Controlling Music and Spotify, new files in Finder and emptying the Trash |
+| Bluetooth | Headphones and other devices, and their batteries |
+| Location | The weather where you are, if you choose that over a town |
+| Local network | Files to and from your phone, and links that expire |
+| Notifications | Onset's own alerts while the island can't be seen |
+| System audio | The live waveform, the volume mixer, AirPlay for one app, and the Mac's sound in screen recordings |
 | Full Disk Access | Focus changes, the Trash, and removing protected leftovers |
 | Administrator password | Installing the performance helper, and removing system-wide files |
 
-macOS asks for Accessibility access again after each update, because builds are not signed with an Apple developer certificate.
+macOS ties these to who signed an app. 3.0 isn't signed with a certificate yet, so macOS asks for them again after you update. Once a version is, they stay.
 
 ## Privacy
 
-Onset has no analytics and no account. Notifications stay in memory. Clipboard history does too, unless you choose to keep it between launches, which stores it encrypted.
+Onset has no analytics and no account. Notifications stay in memory. Clipboard history does too, unless you choose to keep it between launches, which stores it encrypted. If you add your face, Onset keeps numbers that describe it in this Mac's keychain, and no picture.
 
 By default the only network request is the update check, which asks GitHub for the latest release once a day. You can turn it off in Settings. These connect only when you use them:
 
 | Tool | Contacts | Sends |
 | --- | --- | --- |
 | Lyrics | lrclib.net | The song's title, artist, album and length |
+| Weather | open-meteo.com | The town you choose, or your approximate or exact location |
 | App updates | Each app's own update address and the App Store | The app's identifier, for App Store apps |
 | Homebrew | Homebrew's servers | The packages you search or install |
 | Speed test | Apple | Test data |
+| Apple's moving covers | Apple Music's website | The artist and album |
+| Links through your storage | The storage you set up | The files you share, deleted when the link ends |
 
 ## Build it yourself
 
@@ -104,13 +126,25 @@ bash make-dmg.sh               # packs Onset.dmg into the folder above
 
 `ARCHS=x86_64 OPT=-Onone bash build.sh` makes a quicker build for testing.
 
+## Sign it
+
+macOS remembers permissions by who signed an app. Run this once:
+
+```bash
+bash certificate.sh            # makes a free certificate in your keychain, and offers a backup
+```
+
+`build.sh` uses it from then on, and macOS keeps Onset's permissions through every update. Without it, each version counts as a new app. Keep the backup safe and out of the repository: `bash certificate.sh restore <file>` brings it back on another Mac.
+
+To let GitHub build releases, add two repository secrets: `ONSET_P12` (the backup file, from `base64 -i <file>`) and `ONSET_P12_PASSWORD`. Without them GitHub still builds the release, unsigned.
+
 ## Publish an update
 
 1. Raise both `CFBundleShortVersionString` and `CFBundleVersion` in `Info.plist`.
 2. Build, check and pack.
 3. Create a GitHub release tagged with the version, such as `v2.0`, and attach `Onset.dmg`.
 
-Installed copies find it, verify its checksum and replace themselves, keeping all settings. If you fork Onset, put your own `owner/name` in `.repository`.
+Installed copies find it, verify its checksum and its signature, and replace themselves, keeping all settings. If you fork Onset, put your own `owner/name` in `.repository`.
 
 ## How the parts fit
 
@@ -123,8 +157,10 @@ Installed copies find it, verify its checksum and replace themselves, keeping al
 
 ## Good to know
 
-- Onset uses some private macOS interfaces, for media, brightness, dark mode and the Lock Screen. A macOS update could break them, and they rule out the Mac App Store.
-- Fan control is Intel only. Fans return to automatic if Onset quits, or if the CPU reaches 92°C.
+- Onset uses some private macOS interfaces: what is playing, brightness, dark mode, the Lock Screen, trackpad touches, sensors and fans, Bluetooth power, headphone modes, pinching with a mouse, the clearest glass, disconnecting a display, telling faces apart, and Apple's own moving covers. Each has a switch or a plainer fallback. A macOS update could break them, and they rule out the Mac App Store.
+- The face curtain is for short breaks. It is not the Mac's own lock, and an ordinary camera sees no depth. macOS lets no app open its Lock Screen without your password, so Onset never asks for it: the password button hands you to the real Lock Screen.
+- If Onset stops while a display is off or the curtain is closed, a small guard process turns the display back on, or locks the Mac.
+- Fan control is Intel only. Fans return to automatic if Onset quits or crashes, if the Mac sleeps, or if the CPU reaches 92°C.
 - Development and testing happened on an Intel MacBook Pro. The Apple silicon build is untested.
 - The internal identifier is `app.cove.Cove`, from the app's first name. It stays that way so updates keep people's settings.
 

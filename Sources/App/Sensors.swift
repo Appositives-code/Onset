@@ -54,16 +54,19 @@ final class SMC {
     static func processor(_ at: (String) -> Double?) -> Double? { at("TC0F") ?? at("TCXC") }
     /// A sleeping Radeon reads 35°, in powermetrics too.
     static func graphics(_ at: (String) -> Double?) -> Double? { at("TGDD") ?? at("TG0D") ?? at("TGDF") ?? at("TCGC") ?? at("TG0P") }
-    func read() -> (sensors: [Sensor], cpu: Double?, gpu: Double?, fans: [Fan], watts: Double?) {
+    /// Without `all`, only the two temperatures and the fans are read, which is all the island needs while no window is open.
+    func read(all: Bool = true) -> (sensors: [Sensor], cpu: Double?, gpu: Double?, fans: [Fan], watts: Double?) {
         lock.lock(); defer { lock.unlock() }
         if !scanned { scan() }
         var out: [Sensor] = [], v = 0.0
-        for t in temps where onset_smc_read(t.key, &v, nil) == 0 && v > 5 && v < 130 { out.append(Sensor(id: t.key, name: t.name, group: t.group, value: v)) }
+        func now(_ k: String) -> Double? { var x = 0.0; return temps.contains { $0.key == k } && onset_smc_read(k, &x, nil) == 0 && x > 5 && x < 130 ? x : nil }
+        let quick = all ? nil : Self.processor(now), quickGPU = quick == nil ? nil : Self.graphics(now)
+        if quick == nil { for t in temps where onset_smc_read(t.key, &v, nil) == 0 && v > 5 && v < 130 { out.append(Sensor(id: t.key, name: t.name, group: t.group, value: v)) } }
         func at(_ k: String) -> Double? { out.first { $0.id == k }?.value }
         let cores = out.filter { $0.group == .cpu && $0.name.hasPrefix("Core ") }.map(\.value)
         let armCPU = out.filter { $0.name.hasPrefix("CPU sensor") }.map(\.value), armGPU = out.filter { $0.group == .gpu }.map(\.value)
-        let cpu = Self.processor(at) ?? cores.max() ?? armCPU.max() ?? at("TC0P")
-        let gpu = Self.graphics(at) ?? armGPU.max()
+        let cpu = quick ?? Self.processor(at) ?? cores.max() ?? armCPU.max() ?? at("TC0P")
+        let gpu = quickGPU ?? Self.graphics(at) ?? armGPU.max()
         var fans: [Fan] = []
         if onset_smc_read("FNum", &v, nil) == 0 {
             for i in 0..<Int(v) {

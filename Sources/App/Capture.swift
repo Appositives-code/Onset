@@ -88,7 +88,7 @@ final class Capture: ObservableObject {
     static func toClipboard(_ i: CGImage, scale: CGFloat) { guard let d = png(i, scale: scale) else { return }; let b = NSPasteboard.general; b.clearContents(); b.setData(d, forType: .png) }
     func done(_ image: CGImage, scale: CGFloat) {
         let t = Tools.shared.tools, small = t.shotHalf && scale > 1 ? Self.half(image) : nil, i = small ?? image, k = small == nil ? scale : scale / 2
-        NSSound(contentsOfFile: "/System/Library/Components/CoreAudio.component/Contents/SharedSupport/SystemSounds/system/Screen Capture.aif", byReference: true)?.play()
+        Chime.shutter()
         if t.shotEdit { ShotEditor.open(i, scale: k); return }
         if t.shotCopy { Self.toClipboard(i, scale: k) }; let u = t.shotSave ? save(i, scale: k) : nil; if t.shotShelf, let u { Shelf.shared.add([u]) }
         if t.shotPreview > 0 { ShotPreview.shared.show(i, scale: k, file: u) }
@@ -106,7 +106,7 @@ private struct SelectBar: View {
         VStack { Spacer(); HStack(spacing: 4) {
             ForEach(Capture.Mode.allCases, id: \.self) { m in Button { c.mode = m } label: { Label(m.title, systemImage: m.symbol).font(.system(size: 12, weight: c.mode == m ? .semibold : .regular)).padding(.horizontal, 10).padding(.vertical, 7).background(c.mode == m ? Theme.accent.opacity(0.35) : .clear, in: Capsule()).contentShape(Capsule()) }.buttonStyle(.plain) }
             Button { c.cancel() } label: { Image(systemName: "xmark").padding(8) }.buttonStyle(.plain).accessibilityLabel("Cancel")
-        }.foregroundStyle(.white).padding(5).background(Color(white: 0.07).opacity(0.94), in: Capsule()).overlay(Capsule().strokeBorder(.white.opacity(0.14))).padding(.bottom, 34) }.frame(maxWidth: .infinity, maxHeight: .infinity)
+        }.foregroundStyle(.white).padding(5).background(Color(white: 0.07).opacity(0.94), in: Capsule()).overlay(Capsule().strokeBorder(.white.opacity(0.14))).padding(.bottom, 34) }.frame(maxWidth: .infinity, maxHeight: .infinity).environment(\.colorScheme, .dark)
     }
 }
 /// Draws the still picture, the chosen area and a magnifier.
@@ -245,8 +245,12 @@ enum Pins {
 struct Mark: Identifiable { enum Kind: String, CaseIterable { case arrow, line, box, oval, pen, marker, text, number, hide, spotlight, crop
         var symbol: String { ["arrow": "arrow.up.right", "line": "line.diagonal", "box": "rectangle", "oval": "oval", "pen": "scribble", "marker": "highlighter", "text": "character", "number": "1.circle", "hide": "checkerboard.rectangle", "spotlight": "flashlight.on.fill", "crop": "crop"][rawValue]! }
         var title: String { ["arrow": "Arrow", "line": "Line", "box": "Rectangle", "oval": "Oval", "pen": "Pen", "marker": "Highlighter", "text": "Text", "number": "Number", "hide": "Hide details", "spotlight": "Spotlight", "crop": "Crop"][rawValue]! } }
-    let id = UUID(), kind: Kind; var points: [CGPoint], color: RGB, size: Double, text = "", number = 0
+    let id = UUID(); let kind: Kind; var points: [CGPoint], color: RGB, size: Double, text = "", number = 0
     var rect: CGRect { guard let a = points.first, let b = points.last else { return .zero }; return CGRect(x: min(a.x, b.x), y: min(a.y, b.y), width: abs(a.x - b.x), height: abs(a.y - b.y)) } }
+/// Where the user's own words go on a picture.
+enum MarkSpot: String, Codable, CaseIterable, Identifiable { case topLeft, topRight, center, bottomLeft, bottomRight, tiled; var id: String { rawValue }
+    var title: String { ["topLeft": "Top left", "topRight": "Top right", "center": "Middle", "bottomLeft": "Bottom left", "bottomRight": "Bottom right", "tiled": "All over"][rawValue]! } }
+struct Watermark: Equatable { var on = false, text = "", spot = MarkSpot.bottomRight, pale = 0.55; var shown: Bool { on && !text.trimmingCharacters(in: .whitespaces).isEmpty } }
 struct Backdrop: Equatable { var on = false, pad = 60.0, corner = 14.0, shadow = true, skin = Skin.presets[1].1 }
 /// Draws a picture with its marks. The window and the saved file both use this, so they always match.
 enum Painter {
@@ -281,6 +285,27 @@ enum Painter {
         }
     }
     private static func words(_ s: String, _ p: CGPoint, _ size: Double, _ c: RGB, _ g: CGContext) { let n = NSGraphicsContext(cgContext: g, flipped: true); NSGraphicsContext.saveGraphicsState(); NSGraphicsContext.current = n; (s as NSString).draw(at: p, withAttributes: [.font: NSFont.systemFont(ofSize: size, weight: .bold), .foregroundColor: c.ns]); NSGraphicsContext.restoreGraphicsState() }
+    /// Writes the words over a finished picture, light with a dark edge so they show on anything.
+    static func stamp(_ i: CGImage, _ w: Watermark, scale: CGFloat) -> CGImage? {
+        guard w.shown, let g = CGContext(data: nil, width: i.width, height: i.height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return i }
+        let z = CGSize(width: i.width, height: i.height); g.draw(i, in: CGRect(origin: .zero, size: z)); g.translateBy(x: 0, y: z.height); g.scaleBy(x: 1, y: -1); words(w, z, scale: scale, in: g); return g.makeImage()
+    }
+    /// The words themselves, in a space that counts from the top left.
+    static func words(_ w: Watermark, _ z: CGSize, scale: CGFloat, in g: CGContext) {
+        let size = max(11 * scale, min(z.width, z.height) * 0.04), shade = NSShadow(); shade.shadowColor = NSColor.black.withAlphaComponent(0.6); shade.shadowBlurRadius = size * 0.18; shade.shadowOffset = .zero
+        let a: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: size, weight: .semibold), .foregroundColor: NSColor.white.withAlphaComponent(w.pale), .shadow: shade], s = w.text as NSString, t = s.size(withAttributes: a), m = size * 0.9
+        NSGraphicsContext.saveGraphicsState(); NSGraphicsContext.current = NSGraphicsContext(cgContext: g, flipped: true); defer { NSGraphicsContext.restoreGraphicsState() }
+        switch w.spot {
+        case .topLeft: s.draw(at: CGPoint(x: m, y: m), withAttributes: a)
+        case .topRight: s.draw(at: CGPoint(x: z.width - t.width - m, y: m), withAttributes: a)
+        case .center: s.draw(at: CGPoint(x: (z.width - t.width) / 2, y: (z.height - t.height) / 2), withAttributes: a)
+        case .bottomLeft: s.draw(at: CGPoint(x: m, y: z.height - t.height - m), withAttributes: a)
+        case .bottomRight: s.draw(at: CGPoint(x: z.width - t.width - m, y: z.height - t.height - m), withAttributes: a)
+        case .tiled:
+            g.translateBy(x: z.width / 2, y: z.height / 2); g.rotate(by: -.pi / 7); let far = hypot(z.width, z.height) / 2, step = CGSize(width: t.width + size * 3.5, height: t.height + size * 3.2); var y = -far, odd = false
+            while y < far { var x = -far - (odd ? step.width / 2 : 0); while x < far { s.draw(at: CGPoint(x: x, y: y), withAttributes: a); x += step.width }; y += step.height; odd.toggle() }
+        }
+    }
     static func finish(_ base: CGImage, _ marks: [Mark], crop: CGRect?, back: Backdrop, scale: CGFloat) -> CGImage? {
         let full = CGRect(x: 0, y: 0, width: base.width, height: base.height), r = (crop ?? full).integral.intersection(full), pad = back.on ? CGFloat(back.pad) * scale : 0, w = Int(r.width + pad * 2), h = Int(r.height + pad * 2); guard w > 0, h > 0 else { return nil }
         let space = CGColorSpace(name: CGColorSpace.sRGB)!, info = CGImageAlphaInfo.premultipliedLast.rawValue; guard let g = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: info) else { return nil }; g.translateBy(x: 0, y: CGFloat(h)); g.scaleBy(x: 1, y: -1)
@@ -293,20 +318,23 @@ enum Painter {
 }
 final class ShotEditor: ObservableObject {
     let base: CGImage, scale: CGFloat
-    @Published var marks: [Mark] = []; @Published var undone: [Mark] = []; @Published var crop: CGRect?; @Published var tool = Mark.Kind.arrow; @Published var color = RGB(hex: 0xff453a); @Published var size = 5.0; @Published var back = Backdrop(); @Published var typing: CGPoint?; @Published var words = ""
+    @Published var marks: [Mark] = []; @Published var undone: [Mark] = []; @Published var crop: CGRect?; @Published var tool = Mark.Kind.arrow; @Published var color = RGB(hex: 0xff453a); @Published var size = 5.0; @Published var back = Backdrop(); @Published var water = Watermark(); @Published var typing: CGPoint?; @Published var words = ""
     private static var open: [NSWindow] = []
-    init(_ i: CGImage, scale: CGFloat) { base = i; self.scale = scale }
+    init(_ i: CGImage, scale: CGFloat) { base = i; self.scale = scale; let t = Tools.shared.tools; water = Watermark(on: false, text: t.markText, spot: t.markSpot, pale: t.markPale) }
     static func open(_ i: CGImage, scale: CGFloat) {
         let e = ShotEditor(i, scale: scale), s = NSScreen.main?.visibleFrame.size ?? NSSize(width: 1200, height: 800), w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: min(s.width * 0.85, max(820, CGFloat(i.width) / scale + 60)), height: min(s.height * 0.85, max(460, CGFloat(i.height) / scale + 150))), styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
         w.title = "Screenshot"; w.isReleasedWhenClosed = false; w.appearance = NSAppearance(named: .darkAqua); w.contentMinSize = NSSize(width: 760, height: 380); w.contentView = NSHostingView(rootView: EditorView(e: e) { [weak w] in w?.close() }); w.center(); open.removeAll { !$0.isVisible && !$0.isMiniaturized }; open.append(w); NSApp.activate(ignoringOtherApps: true); w.makeKeyAndOrderFront(nil)
     }
-    var result: CGImage? { commit(); return Painter.finish(base, marks, crop: crop, back: back, scale: scale) }
+    var result: CGImage? {
+        commit(); if water.shown { var t = Tools.shared.tools; t.markText = water.text; t.markSpot = water.spot; t.markPale = water.pale; if t != Tools.shared.tools { Tools.shared.tools = t } }
+        return Painter.finish(base, marks, crop: crop, back: back, scale: scale).flatMap { Painter.stamp($0, water, scale: scale) }
+    }
     func add(_ m: Mark) { marks.append(m); undone = [] }
     func undo() { if let m = marks.popLast() { undone.append(m) } else if crop != nil { crop = nil } }
     func redo() { if let m = undone.popLast() { marks.append(m) } }
     func commit() { if let p = typing, !words.isEmpty { add(Mark(kind: .text, points: [p], color: color, size: size * scale, text: words)) }; typing = nil; words = "" }
 }
-private struct EditorView: View {
+struct EditorView: View {
     @ObservedObject var e: ShotEditor; let close: () -> Void
     var body: some View {
         VStack(spacing: 0) {
@@ -321,7 +349,9 @@ private struct EditorView: View {
                 ZStack(alignment: .topLeading) { PaintView(e: e, k: k, shown: r).frame(width: z.width, height: z.height); if let p = e.typing { TextField("Type here", text: $e.words).textFieldStyle(.plain).font(.system(size: e.size * 5 * e.scale * k, weight: .bold)).foregroundStyle(e.color.color).frame(width: max(120, z.width - (p.x - r.minX) * k)).offset(x: (p.x - r.minX) * k, y: (p.y - r.minY) * k).onSubmit { e.commit() } } }
                     .clipShape(RoundedRectangle(cornerRadius: e.back.on ? e.back.corner * e.scale * k : 4)).shadow(color: .black.opacity(e.back.on && e.back.shadow ? 0.5 : 0), radius: 16, y: 6).padding(e.back.on ? min(60, e.back.pad * 0.4) : 0).background { if e.back.on { e.back.skin.gradient } }.position(x: g.size.width / 2, y: g.size.height / 2) }.background(Color(white: 0.08)).clipped()
             Divider()
+            if e.water.on { HStack(spacing: 10) { TextField("Your name or site", text: $e.water.text).textFieldStyle(.roundedBorder).frame(width: 220); Picker("Place", selection: $e.water.spot) { ForEach(MarkSpot.allCases) { Text($0.title).tag($0) } }.labelsHidden().fixedSize(); Slider(value: $e.water.pale, in: 0.15...1).frame(width: 110).accessibilityLabel("Strength"); Text("\(Int(e.water.pale * 100))%").foregroundStyle(.secondary).monospacedDigit(); Spacer() }.controlSize(.small).padding(.horizontal, 14).frame(height: 38); Divider() }
             HStack(spacing: 10) {
+                Toggle("Watermark", isOn: $e.water.on).toggleStyle(.checkbox)
                 Toggle("Background", isOn: $e.back.on).toggleStyle(.checkbox)
                 if e.back.on { ForEach(Skin.presets.prefix(6), id: \.0) { n, s in Button { e.back.skin = s } label: { RoundedRectangle(cornerRadius: 5).fill(s.gradient).frame(width: 24, height: 18).overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(.white.opacity(e.back.skin == s ? 0.9 : 0.2))) }.buttonStyle(.plain).help(n).accessibilityLabel(n) }; Slider(value: $e.back.pad, in: 16...160).frame(width: 90).accessibilityLabel("Padding"); Slider(value: $e.back.corner, in: 0...40).frame(width: 70).accessibilityLabel("Corners") }
                 Spacer(); Button("Pin") { if let i = e.result { Pins.add(i, scale: e.scale); close() } }; Button("Copy") { if let i = e.result { Capture.toClipboard(i, scale: e.scale); Banner.shared.show("Copied", symbol: "doc.on.doc"); close() } }.keyboardShortcut("c"); Button("Save") { if let i = e.result, let u = Capture.shared.save(i, scale: e.scale) { Banner.shared.show("Saved in \(u.deletingLastPathComponent().lastPathComponent)", symbol: "checkmark.circle"); close() } }.keyboardShortcut("s").buttonStyle(.borderedProminent)
@@ -340,7 +370,8 @@ private struct PaintView: NSViewRepresentable {
         override func mouseUp(with v: NSEvent) { guard let m = now else { return }; now = nil; if m.kind == .crop { let r = m.rect.intersection(shown); if r.width > 10, r.height > 10 { e.crop = r } } else if m.kind == .pen || m.kind == .marker || hypot(m.rect.width, m.rect.height) > 4 { e.add(m) }; needsDisplay = true }
         override func draw(_ d: NSRect) {
             guard let g = NSGraphicsContext.current?.cgContext else { return }; g.saveGState(); g.scaleBy(x: k, y: k); g.translateBy(x: -shown.minX, y: -shown.minY); g.interpolationQuality = .high; Painter.draw(e.base, e.marks + (now.map { [$0] } ?? []), in: g)
-            if let m = now, m.kind == .crop { let p = CGMutablePath(); p.addRect(shown); p.addRect(m.rect); g.addPath(p); g.setFillColor(CGColor(gray: 0, alpha: 0.5)); g.fillPath(using: .evenOdd) }; g.restoreGState()
+            if let m = now, m.kind == .crop { let p = CGMutablePath(); p.addRect(shown); p.addRect(m.rect); g.addPath(p); g.setFillColor(CGColor(gray: 0, alpha: 0.5)); g.fillPath(using: .evenOdd) }
+            if e.water.shown { g.clip(to: shown); g.translateBy(x: shown.minX, y: shown.minY); Painter.words(e.water, shown.size, scale: e.scale, in: g) }; g.restoreGState()
         }
     }
     func makeNSView(context: Context) -> Paper { let p = Paper(); p.e = e; return p }
@@ -356,6 +387,9 @@ final class Recorder: NSObject, ObservableObject, SCStreamOutput, SCStreamDelega
     @Published private(set) var paused = false
     private var restingSince: Date?
     private var stream: SCStream?, writer: AVAssetWriter?, video: AVAssetWriterInput?, sound: AVAssetWriterInput?, voice: AVAssetWriterInput?, mic: AVCaptureSession?, url: URL?, item: NSStatusItem?, tick: Timer?, opened = false, busy = false
+    /// Clicks in each recording made since Onset opened.
+    private(set) var clicks: [URL: [AutoZoom.Click]] = [:]
+    private var watch: Any?, first = CMTime.zero, noted: [AutoZoom.Click] = [], frame = CGRect.zero
     private let q = DispatchQueue(label: "app.cove.recorder", qos: .userInitiated); private var hold = false, gap = CMTime.zero, stoppedAt: CMTime?, last = CMTime.zero
     var on: Bool { began != nil }
     func toggle() { on ? stop() : Capture.shared.begin(.record) }
@@ -380,6 +414,11 @@ final class Recorder: NSObject, ObservableObject, SCStreamOutput, SCStreamDelega
         if t.recMic, AVCaptureDevice.authorizationStatus(for: .audio) == .authorized, let d = AVCaptureDevice.default(for: .audio), let i = try? AVCaptureDeviceInput(device: d) { let n = AVCaptureSession(), o = AVCaptureAudioDataOutput(); if n.canAddInput(i), n.canAddOutput(o) { n.addInput(i); n.addOutput(o); o.setSampleBufferDelegate(self, queue: q); let a = AVAssetWriterInput(mediaType: .audio, outputSettings: aac); a.expectsMediaDataInRealTime = true; w.add(a); voice = a; mic = n } }
         guard w.startWriting() else { throw w.error ?? CocoaError(.fileWriteUnknown) }; writer = w; url = u; opened = false; hold = false; gap = .zero; stoppedAt = nil
         let x = SCStream(filter: f, configuration: g, delegate: self); try x.addStreamOutput(self, type: .screen, sampleHandlerQueue: q); if t.recSound { try x.addStreamOutput(self, type: .audio, sampleHandlerQueue: q) }; stream = x; try await x.startCapture(); if let m = mic { q.async { m.startRunning() } }
+        noted = []; let top = AX.flip(s.frame).origin; frame = CGRect(x: top.x + area.minX, y: top.y + area.minY, width: area.width, height: area.height); if let window, let w = c.windows.first(where: { $0.windowID == window }) { frame = w.frame }
+        if t.recZoom { watch = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDown) { [weak self] _ in
+            guard let self, let p = CGEvent(source: nil)?.location, self.frame.contains(p) else { return }; let at = CMClockGetTime(CMClockGetHostTimeClock()), x = (p.x - self.frame.minX) / self.frame.width, y = (p.y - self.frame.minY) / self.frame.height
+            self.q.async { if self.opened, !self.hold { self.noted.append(.init(at: (at - self.first - self.gap).seconds, x: x, y: y)) } }
+        } }
         began = Date(); paused = false; restingSince = nil; let i = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength); i.button?.target = self; i.button?.action = #selector(clicked); i.button?.sendAction(on: [.leftMouseUp, .rightMouseUp]); i.button?.toolTip = "Click to stop. Right-click to pause."; item = i; tick = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.title() }; title()
     }
     private func title() { guard let b = began else { return }; item?.button?.title = (paused ? "❚❚ " : "● ") + Countdown.clock((restingSince ?? Date()).timeIntervalSince(b).rounded(.down)) }
@@ -393,7 +432,7 @@ final class Recorder: NSObject, ObservableObject, SCStreamOutput, SCStreamDelega
     private func write(_ b: CMSampleBuffer, _ i: AVAssetWriterInput?, picture: Bool) {
         guard let w = writer, w.status == .writing, CMSampleBufferDataIsReady(b) else { return }; let t = b.presentationTimeStamp; if hold { return }
         if let s = stoppedAt { guard picture else { return }; gap = gap + (t - s); stoppedAt = nil }
-        guard let c = shift(b) else { return }; if !opened { guard picture else { return }; w.startSession(atSourceTime: c.presentationTimeStamp); opened = true }
+        guard let c = shift(b) else { return }; if !opened { guard picture else { return }; w.startSession(atSourceTime: c.presentationTimeStamp); opened = true; first = c.presentationTimeStamp }
         if let i, i.isReadyForMoreMediaData { i.append(c); if picture { last = t } }
     }
     func stream(_ s: SCStream, didOutputSampleBuffer b: CMSampleBuffer, of type: SCStreamOutputType) {
@@ -402,12 +441,13 @@ final class Recorder: NSObject, ObservableObject, SCStreamOutput, SCStreamDelega
     func captureOutput(_ o: AVCaptureOutput, didOutput b: CMSampleBuffer, from c: AVCaptureConnection) { write(b, voice, picture: false) }
     func stream(_ s: SCStream, didStopWithError e: Error) { DispatchQueue.main.async { if self.on { self.stop() } } }
     func stop(quitting: (() -> Void)? = nil) {
-        guard on, !busy else { quitting?(); return }; busy = true; began = nil; tick?.invalidate(); if let i = item { NSStatusBar.system.removeStatusItem(i) }; item = nil; let s = stream, m = mic, w = writer, u = url
+        guard on, !busy else { quitting?(); return }; busy = true; began = nil; tick?.invalidate(); if let w = watch { NSEvent.removeMonitor(w) }; watch = nil; if let i = item { NSStatusBar.system.removeStatusItem(i) }; item = nil; let s = stream, m = mic, w = writer, u = url
         Task { @MainActor in
             try? await s?.stopCapture(); m?.stopRunning(); q.sync { self.video?.markAsFinished(); self.sound?.markAsFinished(); self.voice?.markAsFinished() }
             if opened { await w?.finishWriting() } else { w?.cancelWriting() }; let ok = w?.status == .completed, why = w?.error?.localizedDescription; clean(); busy = false
             if let quitting { quitting(); return }
             guard ok, let u else { Banner.shared.show(why ?? "Nothing was recorded", symbol: "exclamationmark.triangle"); return }
+            if !noted.isEmpty { clicks[u] = noted }
             Tools.shared.tools.recEdit ? ClipEditor.open(u) : NSWorkspace.shared.activateFileViewerSelecting([u])
         }
     }
@@ -422,19 +462,23 @@ private struct Player: NSViewRepresentable { let player: AVPlayer; let made: (AV
     func makeNSView(context: Context) -> AVPlayerView { let v = AVPlayerView(); v.player = player; v.controlsStyle = .inline; DispatchQueue.main.async { made(v) }; return v }; func updateNSView(_ v: AVPlayerView, context: Context) {} }
 private struct ClipEditorView: View {
     let url: URL, close: () -> Void
-    @State private var player: AVPlayer; @State private var view: AVPlayerView?; @State private var busy: String?
+    @State private var player: AVPlayer; @State private var view: AVPlayerView?; @State private var busy: String?; @State private var zoom = false
+    private var clicks: [AutoZoom.Click] { Recorder.shared.clicks[url] ?? [] }
     init(url: URL, close: @escaping () -> Void) { self.url = url; self.close = close; _player = State(initialValue: AVPlayer(url: url)) }
     var body: some View {
         VStack(spacing: 0) { Player(player: player) { view = $0 }; HStack(spacing: 10) {
-            Button("Trim") { if view?.canBeginTrimming == true { view?.beginTrimming { _ in } } }; if let b = busy { ProgressView().controlSize(.small); Text(b).font(.system(size: 12)).foregroundStyle(.secondary) }; Spacer()
-            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }; Button("Share") { Sharer.show(url) }; Button("Save as GIF") { save(gif: true) }; Button("Save trimmed copy") { save(gif: false) }.buttonStyle(.borderedProminent)
+            Button("Trim") { if view?.canBeginTrimming == true { view?.beginTrimming { _ in } } }; if !clicks.isEmpty { Toggle("Zoom in on \(clicks.count == 1 ? "the click" : "\(clicks.count) clicks")", isOn: $zoom).toggleStyle(.checkbox).font(.system(size: 12)) }; if let b = busy { ProgressView().controlSize(.small); Text(b).font(.system(size: 12)).foregroundStyle(.secondary) }; Spacer()
+            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }; Button("Share") { Sharer.show(url) }; Button("Save as GIF") { save(gif: true) }; Button(zoom ? "Save with zoom" : "Save trimmed copy") { save(gif: false) }.buttonStyle(.borderedProminent)
         }.disabled(busy != nil).padding(12) }.onDisappear { player.pause() }
     }
     private func save(gif: Bool) {
         guard let i = player.currentItem else { return }; busy = gif ? "Making a GIF" : "Saving"; let a = i.reversePlaybackEndTime.isValid ? i.reversePlaybackEndTime : .zero, b = i.forwardPlaybackEndTime.isValid ? i.forwardPlaybackEndTime : i.duration, r = CMTimeRange(start: a, end: b), name = url.deletingPathExtension().lastPathComponent, dir = url.deletingLastPathComponent()
         Task { @MainActor in
-            let out = FinderHelp.free(name + (gif ? ".gif" : " trimmed.mp4"), in: dir); let ok: Bool
-            if gif { ok = await Self.gif(url, r, out) } else if let x = AVAssetExportSession(asset: AVURLAsset(url: url), presetName: AVAssetExportPresetPassthrough) { x.outputURL = out; x.outputFileType = .mp4; x.timeRange = r; await x.export(); ok = x.status == .completed } else { ok = false }
+            let out = FinderHelp.free(name + (gif ? ".gif" : zoom ? " zoomed.mp4" : " trimmed.mp4"), in: dir); let ok: Bool
+            if zoom, !clicks.isEmpty {
+                let part = gif ? FileManager.default.temporaryDirectory.appendingPathComponent("onset-zoom-\(UUID().uuidString).mp4") : out; var good = await AutoZoom.export(url, clicks, r, to: part)
+                if gif { if good { good = await Self.gif(part, CMTimeRange(start: .zero, duration: r.duration), out) }; try? FileManager.default.removeItem(at: part) }; ok = good
+            } else if gif { ok = await Self.gif(url, r, out) } else if let x = AVAssetExportSession(asset: AVURLAsset(url: url), presetName: AVAssetExportPresetPassthrough) { x.outputURL = out; x.outputFileType = .mp4; x.timeRange = r; await x.export(); ok = x.status == .completed } else { ok = false }
             busy = nil; if ok { NSWorkspace.shared.activateFileViewerSelecting([out]) } else { try? FileManager.default.removeItem(at: out); Banner.shared.show("That couldn't be saved", symbol: "exclamationmark.triangle") }
         }
     }

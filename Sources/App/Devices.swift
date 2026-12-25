@@ -227,7 +227,7 @@ final class CalendarStore: ObservableObject {
         if items.contains(where: { $0.end < Date() }) || Date().timeIntervalSince(loaded) > 900 { reload() } // later events come into range as time passes
         for i in items {
             let s = i.start.timeIntervalSinceNow
-            if s > 0, s <= 600, alerted.insert(i.id).inserted {
+            if s > 0, s <= Double(max(1, Tools.shared.monitor.eventLead)) * 60, alerted.insert(i.id).inserted {
                 Activities.shared.present(.event(title: i.title, minutes: max(1, Int((s / 60).rounded()))), for: 6)
             }
         }

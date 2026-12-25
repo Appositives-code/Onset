@@ -12,6 +12,8 @@ final class Stats: ObservableObject {
     @Published var gpu: Double?
     @Published var memUsed: Int64 = 0
     @Published var memPressure = 0.0
+    /// Bytes since Onset opened.
+    private(set) var sumIn: Int64 = 0, sumOut: Int64 = 0
     @Published var netIn = 0.0
     @Published var netOut = 0.0
     @Published var diskFree: Int64 = 0
@@ -27,7 +29,7 @@ final class Stats: ObservableObject {
     @Published var speedLimit = 100
     let memTotal = Int64(ProcessInfo.processInfo.physicalMemory)
     /// Views that show detail raise this, so the app does little work otherwise.
-    var watchers = 0
+    var watchers = 0 { didSet { if oldValue == 0, watchers > 0, let t = timer { t.schedule(deadline: .now() + 0.6, repeating: 2, leeway: .milliseconds(300)) } } } // once the island has finished opening
     private let q = DispatchQueue(label: "app.cove.stats", qos: .utility)
     private var timer: DispatchSourceTimer?
     private var prev: [[UInt32]] = [], prevNet: (UInt64, UInt64, Date)?
@@ -42,13 +44,13 @@ final class Stats: ObservableObject {
     func sample() {
         let detail = watchers > 0; tickCount += 1
         guard detail || tickCount % 2 == 1 else { return }
-        let c = readCPU(), s = SMC.shared.read(), g = readGPU(), m = readMemory(), n = readNet()
+        let full = detail || tickCount == 1, c = readCPU(), s = SMC.shared.read(all: full), g = readGPU(), m = readMemory(), n = readNet()
         let p = detail ? readProcs() : nil
         let vals = try? URL(fileURLWithPath: NSHomeDirectory()).resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeTotalCapacityKey])
         let limit = readLimit()
         DispatchQueue.main.async { [self] in
             cpu = c.0; cores = c.1; gpu = g; memUsed = m.0; memPressure = m.1; netIn = n.0; netOut = n.1
-            sensors = s.sensors; cpuTemp = s.cpu; gpuTemp = s.gpu; fans = s.fans; watts = s.watts
+            if !s.sensors.isEmpty { sensors = s.sensors }; cpuTemp = s.cpu; gpuTemp = s.gpu; fans = s.fans; watts = s.watts
             if let p { procs = p }
             diskFree = vals?.volumeAvailableCapacityForImportantUsage ?? 0; diskTotal = Int64(vals?.volumeTotalCapacity ?? 0)
             speedLimit = limit
@@ -113,6 +115,7 @@ final class Stats: ObservableObject {
         }
         defer { prevNet = (i, o, Date()) }
         guard let q = prevNet, i >= q.0, o >= q.1 else { return (0, 0) }
+        sumIn += Int64(i - q.0); sumOut += Int64(o - q.1)
         let dt = max(0.1, Date().timeIntervalSince(q.2))
         return (Double(i - q.0) / dt, Double(o - q.1) / dt)
     }

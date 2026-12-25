@@ -160,6 +160,7 @@ final class Online: ObservableObject {
         defer { Onset.run("/usr/bin/hdiutil", ["detach", "-quiet", "-force", mount.path]) }
         let new = mount.appendingPathComponent("Onset.app")
         guard let n = Updater.info(new), n.id == "app.cove.Cove" else { throw fail("The disk image does not contain Onset.") }
+        guard Signing.follows(new) else { throw fail("It isn't signed by the same maker as this copy. Get it from Onset's website instead.") }
         if let old = Updater.info(updater.target), n.build <= old.build { throw fail("That version is not newer.") }
         try updater.apply(from: new)
     }

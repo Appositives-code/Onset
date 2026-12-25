@@ -46,6 +46,19 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
+      # The same certificate every time, so macOS keeps everyone's permissions. See certificate.sh.
+      # Without one the download still works, but macOS asks for its permissions again after the update.
+      - env:
+          P12: ${{ secrets.ONSET_P12 }}
+          PASS: ${{ secrets.ONSET_P12_PASSWORD }}
+        run: |
+          [ -n "$P12" ] || { echo "::warning::No signing certificate, so macOS will ask for permissions again after this version. Add the secrets ONSET_P12 and ONSET_P12_PASSWORD, see the README."; exit 0; }
+          echo "NEEDS_CERTIFICATE=1" >> "$GITHUB_ENV"
+          K="$RUNNER_TEMP/onset.keychain-db"; L=$(openssl rand -hex 16); echo "$P12" | base64 -d > "$RUNNER_TEMP/k.p12"
+          security create-keychain -p "$L" "$K"; security set-keychain-settings -t 3600 "$K"; security unlock-keychain -p "$L" "$K"
+          security import "$RUNNER_TEMP/k.p12" -k "$K" -f pkcs12 -P "$PASS" -T /usr/bin/codesign >/dev/null; rm "$RUNNER_TEMP/k.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$L" "$K" >/dev/null
+          security list-keychains -d user -s "$K" $(security list-keychains -d user | tr -d '"')
       - run: |
           bash build.sh; lipo -archs build/Onset.app/Contents/MacOS/Onset
           bash make-dmg.sh; mv ../Onset.dmg .; shasum -a 256 Onset.dmg

@@ -330,14 +330,14 @@ enum NamePattern {
 
 // MARK: Reading other tools' output
 
-struct Port: Equatable, Identifiable { let pid: Int32, name: String, port: Int, address: String; var id: String { "\(pid):\(port):\(address)" }
+struct Port: Equatable, Identifiable { let pid: Int32, name: String, port: Int, address: String; var udp = false; var id: String { "\(pid):\(port):\(address):\(udp)" }
     /// Reads the field output of `lsof -F pcn`.
-    static func parse(_ s: String) -> [Port] {
+    static func parse(_ s: String, udp: Bool = false) -> [Port] {
         var out: [Port] = [], pid: Int32 = 0, name = ""
         for l in s.split(separator: "\n") {
             let v = String(l.dropFirst())
             switch l.first { case "p": pid = Int32(v) ?? 0; case "c": name = v
-            case "n": if let i = v.lastIndex(of: ":"), let n = Int(v[v.index(after: i)...]) { let p = Port(pid: pid, name: name, port: n, address: String(v[..<i])); if !out.contains(where: { $0.pid == pid && $0.port == n }) { out.append(p) } }
+            case "n": if !v.contains("->"), let i = v.lastIndex(of: ":"), let n = Int(v[v.index(after: i)...]) { let p = Port(pid: pid, name: name, port: n, address: String(v[..<i]), udp: udp); if !out.contains(where: { $0.pid == pid && $0.port == n }) { out.append(p) } }
             default: break }
         }
         return out.sorted { ($0.port, $0.pid) < ($1.port, $1.pid) }
@@ -402,22 +402,41 @@ enum Stitch {
 
 // MARK: Lyrics
 
-struct Lyric: Equatable { let at: Double, text: String
+struct Lyric: Equatable {
+    struct Word: Equatable { let at: Double, text: String }
+    let at: Double, text: String
+    /// When each word starts, in files that say so.
+    var words: [Word] = []
     static func parse(_ s: String) -> [Lyric] {
-        guard let r = try? NSRegularExpression(pattern: "\\[(\\d+):(\\d+(?:[.:]\\d+)?)\\]") else { return [] }
+        guard let r = try? NSRegularExpression(pattern: "\\[(\\d+):(\\d+(?:[.:]\\d+)?)\\]"), let w = try? NSRegularExpression(pattern: "<(\\d+):(\\d+(?:[.:]\\d+)?)>") else { return [] }
+        func time(_ k: NSTextCheckingResult, _ l: String) -> Double? { guard let a = Range(k.range(at: 1), in: l), let b = Range(k.range(at: 2), in: l), let mm = Double(l[a]), let ss = Double(l[b].replacingOccurrences(of: ":", with: ".")) else { return nil }; return mm * 60 + ss }
+        // A file can ask for every line to come a little sooner, in thousandths of a second.
+        let early = s.range(of: "\\[offset:\\s*[+-]?\\d+\\]", options: [.regularExpression, .caseInsensitive]).flatMap { Double(s[$0].dropFirst(8).dropLast().trimmingCharacters(in: CharacterSet(charactersIn: " +"))) }.map { $0 / 1000 } ?? 0
         return s.components(separatedBy: .newlines).flatMap { l -> [Lyric] in
             let m = r.matches(in: l, range: NSRange(l.startIndex..., in: l)); guard let z = m.last, let e = Range(z.range, in: l) else { return [] }
-            let t = l[e.upperBound...].trimmingCharacters(in: .whitespaces)
-            return m.compactMap { k in guard let a = Range(k.range(at: 1), in: l), let b = Range(k.range(at: 2), in: l), let mm = Double(l[a]), let ss = Double(l[b].replacingOccurrences(of: ":", with: ".")) else { return nil }; return Lyric(at: mm * 60 + ss, text: t) }
+            let t = l[e.upperBound...].trimmingCharacters(in: .whitespaces), marks = w.matches(in: t, range: NSRange(t.startIndex..., in: t))
+            var words: [Word] = []
+            for (i, k) in marks.enumerated() { guard let a = Range(k.range, in: t), let at = time(k, t) else { continue }; let to = i + 1 < marks.count ? Range(marks[i + 1].range, in: t)!.lowerBound : t.endIndex; words.append(Word(at: at - early, text: String(t[a.upperBound..<to]))) }
+            // A line that repeats has one set of word times, which fits only the first of them.
+            let whole = words.isEmpty ? t : words.map(\.text).joined(); if m.count > 1 { words = [] }
+            return m.compactMap { k in time(k, l).map { Lyric(at: max(0, $0 - early), text: whole.trimmingCharacters(in: .whitespaces), words: words) } }
         }.sorted { $0.at < $1.at }
     }
     static func index(_ l: [Lyric], at t: Double) -> Int? { l.lastIndex { $0.at <= t } }
+    /// How many letters have been sung. Without word times the line is read at an even pace, a whole word at a time.
+    func sung(_ now: Double, next: Double?) -> Int {
+        if !words.isEmpty { return min(text.count, words.filter { $0.at <= now }.reduce(0) { $0 + $1.text.count }) }
+        let long = min(6, max(0.6, ((next ?? at + 4) - at) * 0.92)), k = min(1, max(0, (now - at) / long)); guard k > 0 else { return 0 }
+        let i = text.index(text.startIndex, offsetBy: min(text.count, Int(Double(text.count) * k))); return text.distance(from: text.startIndex, to: text[i...].firstIndex(of: " ") ?? text.endIndex)
+    }
 }
 
 // MARK: Keep awake rules
 
 struct AwakeRules: Codable, Equatable {
     var minutes = 0, onPower = false, onDisplay = false, apps: [String] = [], all = false
+    /// Seconds a rule may stop being met before the Mac can sleep, so a bumped charger ends nothing.
+    var grace = 0
     var active: Bool { onPower || onDisplay || !apps.isEmpty }
     func met(power: Bool, display: Bool, running: Set<String>) -> Bool {
         var r: [Bool] = []; if onPower { r.append(power) }; if onDisplay { r.append(display) }; if !apps.isEmpty { r.append(!running.isDisjoint(with: apps)) }
@@ -439,6 +458,8 @@ struct Rounds: Codable, Equatable {
 /// One line of an agent's own log on this Mac. Only counts and states are read, never what was said.
 struct AgentLine: Equatable {
     var id = "", at = Date.distantPast, input = 0, cached = 0, output = 0, folder = "", ended = false, started = false
+    /// The tool it has asked for and not had an answer about yet.
+    var ask = ""
     /// The share of a plan's limits already used, when the agent writes it down.
     var limit: Double?, resets: Date?
     static func date(_ s: String?) -> Date { guard let s else { return .distantPast }; let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; if let d = f.date(from: s) { return d }; f.formatOptions = .withInternetDateTime; return f.date(from: s) ?? .distantPast }
@@ -447,6 +468,7 @@ struct AgentLine: Equatable {
         var l = AgentLine(); l.at = date(o["timestamp"] as? String); l.folder = o["cwd"] as? String ?? ""; let m = o["message"] as? [String: Any] ?? [:]
         guard t == "assistant" else { l.started = true; return l }
         l.id = (m["id"] as? String ?? "") + (o["requestId"] as? String ?? ""); l.ended = m["stop_reason"] as? String == "end_turn"
+        l.ask = (m["content"] as? [[String: Any]] ?? []).last { $0["type"] as? String == "tool_use" }?["name"] as? String ?? ""
         let u = m["usage"] as? [String: Any] ?? [:]; func n(_ k: String) -> Int { u[k] as? Int ?? 0 }
         l.cached = n("cache_read_input_tokens"); l.input = n("input_tokens") + n("cache_creation_input_tokens"); l.output = n("output_tokens"); return l
     }
@@ -458,7 +480,8 @@ struct AgentLine: Equatable {
             if let u = (p["info"] as? [String: Any])?["last_token_usage"] as? [String: Any] { let c = u["cached_input_tokens"] as? Int ?? 0; l.cached = c; l.input = max(0, (u["input_tokens"] as? Int ?? 0) - c); l.output = u["output_tokens"] as? Int ?? 0 }
             if let r = (p["rate_limits"] as? [String: Any])?["primary"] as? [String: Any] { l.limit = r["used_percent"] as? Double; l.resets = (r["resets_at"] as? Double).map(Date.init(timeIntervalSince1970:)) }
         case "task_complete", "turn_aborted": l.ended = true
-        case "task_started", "user_message": l.started = true
+        case "task_started", "user_message", "function_call_output": l.started = true
+        case "function_call": let a = p["arguments"] as? String ?? ""; if a.contains("require_escalated") || a.contains("\"with_escalated_permissions\":true") { l.ask = "approval" } else if l.folder.isEmpty { return nil }
         default: if l.folder.isEmpty { return nil }
         }
         return l
@@ -467,6 +490,29 @@ struct AgentLine: Equatable {
         guard let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any], o["role"] as? String == "assistant", let t = o["tokens"] as? [String: Any] else { return nil }
         var l = AgentLine(); l.id = o["id"] as? String ?? ""; let time = o["time"] as? [String: Any]; l.at = Date(timeIntervalSince1970: (time?["created"] as? Double ?? 0) / 1000); l.ended = time?["completed"] != nil
         l.input = t["input"] as? Int ?? 0; l.output = t["output"] as? Int ?? 0; l.cached = (t["cache"] as? [String: Any])?["read"] as? Int ?? 0; l.folder = (o["path"] as? [String: Any])?["cwd"] as? String ?? ""; return l
+    }
+    /// Gemini keeps a whole chat in one file.
+    static func gemini(_ d: Data) -> AgentLine? {
+        guard let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any], let l = o["messages"] as? [[String: Any]], let z = l.last else { return nil }
+        var r = AgentLine(); r.id = o["sessionId"] as? String ?? ""; r.at = date(z["timestamp"] as? String ?? o["lastUpdated"] as? String); r.ended = z["type"] as? String == "gemini"
+        for m in l { let t = m["tokens"] as? [String: Any] ?? [:]; func n(_ k: String) -> Int { t[k] as? Int ?? 0 }; r.cached += n("cached"); r.input += max(0, n("input") - n("cached")); r.output += n("output") + n("thoughts") }; return r
+    }
+    static func copilot(_ d: Data) -> AgentLine? {
+        guard let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any], let t = o["type"] as? String else { return nil }; let p = o["data"] as? [String: Any] ?? [:]
+        var l = AgentLine(); l.at = date(o["timestamp"] as? String); l.id = o["id"] as? String ?? ""
+        switch t {
+        case "session.start": l.folder = (p["context"] as? [String: Any])?["cwd"] as? String ?? ""; if l.folder.isEmpty { return nil }
+        case "user.message", "assistant.turn_start": l.started = true
+        case "assistant.message": l.output = p["outputTokens"] as? Int ?? 0
+        case "assistant.turn_end": l.ended = true
+        default: return nil
+        }
+        return l
+    }
+    /// Whether an unanswered request means someone has to answer. Edits happen at once when they are allowed, so a wait gives them away. A command may simply be running.
+    static func waits(_ tool: String, for s: Double, running: Bool) -> Bool {
+        guard s < 7200 else { return false }
+        switch tool { case "AskUserQuestion", "ExitPlanMode", "approval": return s > 1; case "Edit", "Write", "MultiEdit", "NotebookEdit": return s > 7; case "Bash": return s > 9 && !running; default: return false }
     }
     static func short(_ n: Int) -> String { n >= 1_000_000 ? String(format: "%.1fM", Double(n) / 1e6) : n >= 1000 ? "\(n / 1000)K" : "\(n)" }
 }

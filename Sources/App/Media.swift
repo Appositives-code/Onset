@@ -51,8 +51,13 @@ final class Media: ObservableObject {
             if let o = try? JSONSerialization.jsonObject(with: line) as? [String: Any] { failures = 0; apply(o) }
         }
     }
+    static let players = [("", "Any app"), ("com.spotify.client", "Spotify"), ("com.apple.Music", "Apple Music")]
+    static func follows(_ bundle: String, only: String) -> Bool { only.isEmpty || bundle == only }
+    private var last: [String: Any] = [:]
+    func sourceChanged() { if !last.isEmpty { apply(last) } }
     func apply(_ o: [String: Any]) {
-        guard let title = o["title"] as? String, !title.isEmpty else {
+        last = o
+        guard let title = o["title"] as? String, !title.isEmpty, Self.follows(o["bundle"] as? String ?? "", only: Prefs.shared.mediaFrom) else {
             withAnimation(Theme.spring) { track = nil; playing = false; art = nil }
             return
         }
@@ -73,9 +78,9 @@ final class Media: ObservableObject {
         }
     }
     enum Command: Int32 { case toggle = 2, next = 4, previous = 5, shuffle = 6, repeats = 7, back15 = 12, ahead15 = 13 }
-    func send(_ c: Command) { _ = onset_media_command(c.rawValue) }
+    func send(_ c: Command) { guard !Hush.on else { return }; _ = onset_media_command(c.rawValue) }
     func openPlayer() { if let b = track?.bundle, let u = NSWorkspace.shared.urlForApplication(withBundleIdentifier: b) { NSWorkspace.shared.openApplication(at: u, configuration: .init()) } }
-    func seek(_ s: Double) { elapsed = s; stamp = Date(); onset_media_seek(s); objectWillChange.send() }
+    func seek(_ s: Double) { elapsed = s; stamp = Date(); if !Hush.on { onset_media_seek(s) }; objectWillChange.send() }
 }
 
 extension NSImage {

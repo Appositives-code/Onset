@@ -3,7 +3,9 @@
 #import <Foundation/Foundation.h>
 #import <CoreGraphics/CoreGraphics.h>
 #import <ApplicationServices/ApplicationServices.h>
+#import <Vision/Vision.h>
 #import "smc.h"
+#pragma clang diagnostic ignored "-Wnullability-completeness"
 bool  onset_display_get(CGDirectDisplayID d, float *v);
 bool  onset_display_set(CGDirectDisplayID d, float v);
 bool  onset_kbd_get(float *v);
@@ -30,4 +32,15 @@ bool  onset_monitor_get(CGDirectDisplayID d, uint8_t code, uint16_t *value, uint
 bool  onset_bluetooth_get(void);
 void  onset_bluetooth_set(bool on);
 void  onset_lock_screen(void);
+bool  onset_can_lock(void);
+/// Turns a face into numbers that say who it is, with a part of Vision that Apple hasn't published. Nothing when this macOS has no such part.
+bool  onset_can_know_faces(void);
+NSData *_Nullable onset_face_print(CGImageRef _Nullable picture, CVPixelBufferRef _Nullable frame, VNFaceObservation *_Nonnull face);
+/// How far apart two faces are. The same person stays near 0. Below 0 means they can't be compared.
+float onset_face_far(NSData *_Nonnull a, NSData *_Nonnull b);
+/// Disconnects one display, or brings it back. macOS keeps it off even after the app has gone, so something has to bring it back.
+bool  onset_display_apart(CGDirectDisplayID d, bool off);
+/// Counters shared with the audio thread.
+static inline int64_t onset_load(const int64_t *p) { return __atomic_load_n(p, __ATOMIC_ACQUIRE); }
+static inline void onset_store(int64_t *p, int64_t v) { __atomic_store_n(p, v, __ATOMIC_RELEASE); }
 #endif

@@ -9,27 +9,33 @@ final class Awake: ObservableObject {
     static let shared = Awake()
     @Published private(set) var until: Date?
     @Published private(set) var byRule = false
+    /// When the rules stopped being met.
+    private var unmet: Date?
     private var timer: Timer?, jiggled = Date(), lid = false, running = false
     static var onPower: Bool { guard let i = IOPSCopyPowerSourcesInfo()?.takeRetainedValue() else { return false }; return IOPSGetProvidingPowerSourceType(i)?.takeUnretainedValue() as String? == kIOPSACPowerValue }
     static var external: Bool { var n: UInt32 = 0, ids = [CGDirectDisplayID](repeating: 0, count: 16); CGGetOnlineDisplayList(16, &ids, &n); return ids.prefix(Int(n)).contains { CGDisplayIsBuiltin($0) == 0 } }
     func refresh() {
-        let on = Tools.shared.has(.awakeRules); guard on || running else { return }
+        let rules = Tools.shared.has(.awakeRules), on = rules || until != nil; guard on || running else { return }
         if on, !running { running = true; timer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in self?.tick() }; timer?.tolerance = 4 }
-        if !on { running = false; timer?.invalidate(); timer = nil; until = nil; if byRule { byRule = false; Power.shared.setAwake(false) }; setLid(false); return }
+        if !on { running = false; timer?.invalidate(); timer = nil; if byRule { byRule = false; Power.shared.setAwake(false) }; setLid(false); return }
+        if !rules { if byRule { byRule = false; Power.shared.setAwake(false) }; setLid(false) }
         tick()
     }
     /// Zero minutes means until it is turned off.
-    func start(minutes: Int) { until = minutes > 0 ? Date().addingTimeInterval(Double(minutes) * 60) : nil; Power.shared.setAwake(true); tick() }
-    func start(untilHour h: Int, minute m: Int) { until = Calendar.current.nextDate(after: Date(), matching: DateComponents(hour: h, minute: m), matchingPolicy: .nextTime); Power.shared.setAwake(true); tick() }
+    func start(minutes: Int) { until = minutes > 0 ? Date().addingTimeInterval(Double(minutes) * 60) : nil; Power.shared.setAwake(true); refresh() }
+    func preview(_ d: Date?) { until = d }
+    static func left(_ d: Date, _ now: Date = Date()) -> String { let m = max(1, Int((d.timeIntervalSince(now) / 60).rounded(.up))); return m < 60 ? "\(m) min" : m % 60 == 0 ? "\(m / 60) h" : "\(m / 60) h \(m % 60) min" }
+    func start(untilHour h: Int, minute m: Int) { until = Calendar.current.nextDate(after: Date(), matching: DateComponents(hour: h, minute: m), matchingPolicy: .nextTime); Power.shared.setAwake(true); refresh() }
     func stop() { until = nil; byRule = false; Power.shared.setAwake(false); setLid(false) }
     /// Keep awake was turned off, here or on another page, so its timer goes too.
-    func ended() { if until != nil { until = nil }; if byRule { byRule = false } }
+    func ended() { if until != nil { until = nil; DispatchQueue.main.async { self.refresh() } }; if byRule { byRule = false } }
     private func tick() {
         let e = Tools.shared.energy, p = Power.shared
         if let u = until, u <= Date() { until = nil; p.setAwake(false); Banner.shared.show("Your Mac can sleep again", symbol: "moon.zzz") }
+        guard Tools.shared.has(.awakeRules) else { if until == nil { refresh() }; return }
         if e.rules.active {
             let met = e.rules.met(power: Self.onPower, display: Self.external, running: Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))) && !(e.pauseLocked && Activities.shared.locked)
-            if met, !p.awake { byRule = true; p.setAwake(true) } else if !met, byRule { byRule = false; if until == nil { p.setAwake(false) } }
+            if met { unmet = nil }; if met, !p.awake { byRule = true; p.setAwake(true) } else if !met, byRule { let since = unmet ?? Date(); unmet = since; if Date().timeIntervalSince(since) >= Double(e.rules.grace) { unmet = nil; byRule = false; if until == nil { p.setAwake(false) } } }
         } else if byRule { byRule = false; p.setAwake(false) }
         // An empty battery in a closed bag is worse than a sleeping Mac.
         setLid(e.lid && p.awake && p.installed && (Self.onPower || !Battery.shared.present || Battery.shared.percent > 15))
@@ -105,8 +111,10 @@ struct DisplayList: View {
                     HStack { TextField(x.name, text: Binding(get: { t.energy.names[x.key] ?? x.name }, set: { t.energy.names[x.key] = $0.isEmpty ? nil : $0 })).textFieldStyle(.plain).font(.system(size: 13, weight: .medium)); Spacer(); Text(x.how == .dim ? "Dimmed by Onset" : x.how == .apple ? "Built-in control" : "Monitor control").font(.system(size: 11)).foregroundStyle(.secondary) }
                     HStack { Image(systemName: "sun.min"); Slider(value: Binding(get: { x.brightness }, set: { d.set(x.id, brightness: $0) }), in: 0...1).accessibilityLabel("Brightness"); Image(systemName: "sun.max"); Text("\(Int((x.brightness * 100).rounded()))%").monospacedDigit().frame(width: 40, alignment: .trailing) }.font(.system(size: 11.5)).foregroundStyle(.secondary)
                     if let v = x.volume { HStack { Image(systemName: "speaker"); Slider(value: Binding(get: { v }, set: { d.set(x.id, volume: $0) }), in: 0...1).accessibilityLabel("Volume"); Image(systemName: "speaker.wave.3"); Text("\(Int((v * 100).rounded()))%").monospacedDigit().frame(width: 40, alignment: .trailing) }.font(.system(size: 11.5)).foregroundStyle(.secondary) }
+                    ScreenOffRow(id: x.id, name: x.name)
                 }
             }
+            ScreensOff()
         }
     }
 }

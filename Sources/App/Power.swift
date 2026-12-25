@@ -20,7 +20,7 @@ final class Power: ObservableObject {
     @Published var keep = Saved.read("fanKeep", KeepRange(), .standard) { didSet { Saved.write(keep, "fanKeep", .standard) } }
     @Published private(set) var keepAway = false
     @Published private(set) var keepFan: Int?
-    private var keeper = FanKeeper(), keepTimer: Timer?
+    private var keeper = FanKeeper(), keepTimer: Timer?, asleep = false
     @Published var awake = false
     @Published var busy = false
     @Published var message: String?
@@ -42,7 +42,17 @@ final class Power: ObservableObject {
         NotificationCenter.default.addObserver(forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { [weak self] _ in self?.refresh() }
         refresh(); beat = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in self?.heartbeat() }
         keepTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in self?.keepStep() }
+        let c = NSWorkspace.shared.notificationCenter
+        c.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in self?.rest() }
+        c.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in self?.asleep = false; self?.refresh() }
     }
+    /// Gives the fans back before the Mac sleeps. A fixed speed doesn't come back by itself. A range does, starting afresh.
+    func rest(_ ask: (String) -> String? = { Power.ask($0) }) {
+        asleep = true; guard fanPercent != nil || keep.on else { return }
+        _ = ask("fan auto"); fanPercent = nil; keepFan = nil; keepAway = false; keeper = FanKeeper()
+    }
+    /// For checks only.
+    func pose(fan: Double?) { fanPercent = fan }
     func refresh() {
         q.async {
             let up = Self.ask("ping") != nil
@@ -68,7 +78,7 @@ final class Power: ObservableObject {
     }
     /// Every step sends a speed, which also tells the helper that Onset is still running.
     private func keepStep() {
-        guard installed, keep.on else { return }; let r = keep
+        guard installed, keep.on, !asleep else { return }; let r = keep
         q.async {
             let t = SMC.shared.read()
             DispatchQueue.main.async {

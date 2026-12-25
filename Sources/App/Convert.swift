@@ -606,7 +606,8 @@ final class Jobs: ObservableObject {
     static let shared = Jobs()
     struct Job: Identifiable {
         enum State { case running, done, failed, cancelled }
-        let id = UUID(), title: String, total: Int
+        let id = UUID()
+        let title: String, total: Int
         var finished = 0, current = "", state = State.running, outputs: [URL] = [], problems: [String] = []
         fileprivate let cancel = Cancel()
         var progress: Double { total > 0 ? Double(finished) / Double(total) : 0 }

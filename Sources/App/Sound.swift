@@ -10,18 +10,22 @@ final class Outputs: ObservableObject {
     @Published var current: AudioObjectID = 0
     private static func addr(_ s: AudioObjectPropertySelector, _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> AudioObjectPropertyAddress { AudioObjectPropertyAddress(mSelector: s, mScope: scope, mElement: kAudioObjectPropertyElementMain) }
     private static func number(_ o: AudioObjectID, _ s: AudioObjectPropertySelector) -> UInt32 { var a = addr(s), v: UInt32 = 0, n = UInt32(4); return AudioObjectGetPropertyData(o, &a, 0, nil, &n, &v) == noErr ? v : 0 }
-    func refresh() {
-        let sys = AudioObjectID(kAudioObjectSystemObject); var a = Self.addr(kAudioHardwarePropertyDevices), n: UInt32 = 0
-        guard AudioObjectGetPropertyDataSize(sys, &a, 0, nil, &n) == noErr else { return }
-        var ids = [AudioObjectID](repeating: 0, count: Int(n) / 4); guard AudioObjectGetPropertyData(sys, &a, 0, nil, &n, &ids) == noErr else { return }
-        current = Self.number(sys, kAudioHardwarePropertyDefaultOutputDevice)
-        list = ids.compactMap { d in
-            var s = Self.addr(kAudioDevicePropertyStreams, kAudioDevicePropertyScopeOutput), z: UInt32 = 0
-            guard AudioObjectGetPropertyDataSize(d, &s, 0, nil, &z) == noErr, z > 0, Self.number(d, kAudioDevicePropertyIsHidden) == 0 else { return nil }
-            var q = Self.addr(kAudioObjectPropertyName), name: Unmanaged<CFString>?, w = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+    private static let q = DispatchQueue(label: "onset.outputs", qos: .userInitiated)
+    /// Asking every device takes a moment, so it never happens on the main thread.
+    func refresh(_ then: (() -> Void)? = nil) {
+        Self.q.async { let (c, l) = Self.read(); DispatchQueue.main.async { if self.current != c { self.current = c }; if self.list != l { self.list = l }; then?() } }
+    }
+    private static func read() -> (AudioObjectID, [Device]) {
+        let sys = AudioObjectID(kAudioObjectSystemObject); var a = addr(kAudioHardwarePropertyDevices), n: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(sys, &a, 0, nil, &n) == noErr else { return (0, []) }
+        var ids = [AudioObjectID](repeating: 0, count: Int(n) / 4); guard AudioObjectGetPropertyData(sys, &a, 0, nil, &n, &ids) == noErr else { return (0, []) }
+        return (number(sys, kAudioHardwarePropertyDefaultOutputDevice), ids.compactMap { d in
+            var s = addr(kAudioDevicePropertyStreams, kAudioDevicePropertyScopeOutput), z: UInt32 = 0
+            guard AudioObjectGetPropertyDataSize(d, &s, 0, nil, &z) == noErr, z > 0, number(d, kAudioDevicePropertyIsHidden) == 0 else { return nil }
+            var q = addr(kAudioObjectPropertyName), name: Unmanaged<CFString>?, w = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
             guard AudioObjectGetPropertyData(d, &q, 0, nil, &w, &name) == noErr, let t = name?.takeRetainedValue() as String?, !t.hasPrefix("Onset levels") else { return nil }
-            return Device(id: d, name: t, symbol: Self.symbol(Self.number(d, kAudioDevicePropertyTransportType), t))
-        }
+            return Device(id: d, name: t, symbol: symbol(number(d, kAudioDevicePropertyTransportType), t))
+        })
     }
     static func symbol(_ transport: UInt32, _ name: String) -> String {
         switch transport {

@@ -69,6 +69,8 @@ final class Wheel: ObservableObject {
         w.contentView = t; w.orderFrontRegardless(); panel = w
     }
     func hide() { panel?.orderOut(nil); panel = nil; hover = nil }
+    /// For pictures only: shows a choice as if the pointer were on it.
+    func preview(_ i: Int?) { hover = i }
     /// Which slice a point belongs to, measured from the middle with y pointing up. The middle cancels.
     static func slice(_ p: CGPoint, count: Int) -> Int? {
         guard count > 0 else { return nil }
@@ -98,41 +100,6 @@ private final class DropRing: NSView {
     override func prepareForDragOperation(_ i: NSDraggingInfo) -> Bool { Wheel.shared.hover != nil }
     override func performDragOperation(_ i: NSDraggingInfo) -> Bool { Wheel.shared.drop(Wheel.read(i.draggingPasteboard)) }
 }
-struct Slice: Shape {
-    let from: Double, to: Double
-    func path(in r: CGRect) -> Path {
-        let c = CGPoint(x: r.midX, y: r.midY), gap = 0.018
-        var p = Path(); p.addArc(center: c, radius: Wheel.outer, startAngle: .radians(from + gap), endAngle: .radians(to - gap), clockwise: false)
-        p.addArc(center: c, radius: Wheel.inner, startAngle: .radians(to - gap * 2.4), endAngle: .radians(from + gap * 2.4), clockwise: true); p.closeSubpath(); return p
-    }
-}
-struct WheelView: View {
-    @ObservedObject var w = Wheel.shared
-    @State private var shown = false
-    private let still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-    var body: some View {
-        let n = max(1, w.choices.count), step = 2 * Double.pi / Double(n)
-        ZStack {
-            ForEach(Array(w.choices.enumerated()), id: \.element.id) { i, c in
-                let mid = Double(i) * step - .pi / 2, on = w.hover == i, s = Slice(from: mid - step / 2, to: mid + step / 2)
-                ZStack {
-                    s.fill(on ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(Color(white: 0.09).opacity(0.94))); s.stroke(.white.opacity(on ? 0.5 : 0.12), lineWidth: 1)
-                    VStack(spacing: 4) { Image(systemName: c.symbol).font(.system(size: 17)); Text(c.title).font(.system(size: 11, weight: .semibold)).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8).frame(width: 74) }
-                        .foregroundStyle(on ? .black : .white).offset(x: cos(mid) * 109, y: sin(mid) * 109)
-                }.scaleEffect(on && !still ? 1.045 : 1)
-            }
-            Circle().fill(Color(white: 0.05).opacity(0.95)).frame(width: 104, height: 104)
-            VStack(spacing: 2) {
-                Text(w.hover.flatMap { w.choices.indices.contains($0) ? w.choices[$0].title : nil } ?? w.mode.title).font(.system(size: 12.5, weight: .bold)).multilineTextAlignment(.center)
-                Text(w.hover == nil ? "Middle cancels" : w.files.count == 1 ? "1 file" : "\(w.files.count) files").font(.system(size: 10)).foregroundStyle(Theme.dim)
-            }.foregroundStyle(.white).frame(width: 92)
-        }
-        .frame(width: Wheel.size, height: Wheel.size).scaleEffect(shown || still ? 1 : 0.7).opacity(shown || still ? 1 : 0)
-        .animation(still ? nil : .spring(response: 0.24, dampingFraction: 0.75), value: w.hover)
-        .onAppear { withAnimation(still ? nil : .spring(response: 0.3, dampingFraction: 0.7)) { shown = true } }
-    }
-}
-
 // MARK: Tool windows
 
 /// Opens the small window a tool needs before it can run, or runs it at once.
@@ -144,40 +111,16 @@ final class Studio: NSObject, NSWindowDelegate {
         switch t.id {
         case "edit": show(ImageEditor(url: u, close: closer()), NSSize(width: 760, height: 580), "Crop and redact")
         case "organize": show(PageOrganizer(url: u, close: closer()), NSSize(width: 760, height: 560), "Organize pages")
-        default: if t.fields.isEmpty { Jobs.shared.use(t, files) } else { show(ToolForm(tool: t, files: files, close: closer()), NSSize(width: 380, height: 210), t.title) }
+        default: if t.fields.isEmpty { Jobs.shared.use(t, files) } else { show(ToolForm(tool: t, files: files, close: closer()), NSSize(width: 480, height: t.fields.contains(.seconds) ? 270 : 230), t.title) }
         }
     }
     private func closer() -> () -> Void { { [weak self] in self?.windows.first { $0.isKeyWindow }?.close() } }
     private func show<V: View>(_ v: V, _ s: NSSize, _ title: String) {
         let w = NSWindow(contentRect: NSRect(origin: .zero, size: s), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
-        w.title = title; w.isReleasedWhenClosed = false; w.delegate = self; w.contentView = NSHostingView(rootView: v); w.center(); w.level = .floating
+        w.title = title; w.titlebarAppearsTransparent = true; w.styleMask.insert(.fullSizeContentView); w.titleVisibility = .hidden; w.isReleasedWhenClosed = false; w.delegate = self; w.contentView = NSHostingView(rootView: v); w.center(); w.level = .floating
         windows.append(w); NSApp.activate(ignoringOtherApps: true); w.makeKeyAndOrderFront(nil)
     }
     func windowWillClose(_ n: Notification) { windows.removeAll { $0 === n.object as? NSWindow } }
-}
-struct ToolForm: View {
-    let tool: Tool, files: [URL], close: () -> Void
-    @State private var o = ToolOptions()
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(files.count == 1 ? files[0].lastPathComponent : "\(files.count) files").font(.system(size: 12.5)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-            ForEach(tool.fields, id: \.self) { f in row(f) }
-            Spacer(minLength: 0)
-            HStack { Spacer(); Button("Cancel", action: close).keyboardShortcut(.cancelAction); Button(tool.title) { Jobs.shared.use(tool, files, o); close() }.keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent) }
-        }.padding(20).tint(Theme.accentDeep)
-    }
-    @ViewBuilder private func row(_ f: Tool.Field) -> some View {
-        switch f {
-        case .seconds: number(tool.fields.contains(.end) ? "Start" : "At", $o.seconds, "seconds")
-        case .end: number("End", $o.end, "seconds")
-        case .pixels: number("Longest side", $o.pixels, "pixels")
-        case .speed: HStack { Text("Speed").frame(width: 90, alignment: .leading); Slider(value: $o.speed, in: 0.25...4, step: 0.25); Text(String(format: "%.2fx", o.speed)).monospacedDigit().frame(width: 46, alignment: .trailing) }
-        case .degrees: HStack { Text("Turn").frame(width: 90, alignment: .leading); Picker("Turn", selection: $o.degrees) { Text("Right").tag(90.0); Text("Left").tag(270.0); Text("Half").tag(180.0) }.pickerStyle(.segmented).labelsHidden() }
-        case .pages: HStack { Text("Pages").frame(width: 90, alignment: .leading); TextField("1-3, 6", text: $o.pages).textFieldStyle(.roundedBorder) }
-        case .crop: HStack { Text("Size").frame(width: 90, alignment: .leading); TextField("1280x720", text: $o.crop).textFieldStyle(.roundedBorder) }
-        }
-    }
-    private func number(_ t: String, _ b: Binding<Double>, _ unit: String) -> some View { HStack { Text(t).frame(width: 90, alignment: .leading); TextField(t, value: b, format: .number).textFieldStyle(.roundedBorder).frame(width: 90); Text(unit).foregroundStyle(.secondary) } }
 }
 struct ImageEditor: View {
     let url: URL, close: () -> Void
@@ -190,12 +133,12 @@ struct ImageEditor: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Picker("Mode", selection: $redacting) { Text("Crop").tag(false); Text("Redact").tag(true) }.pickerStyle(.segmented).labelsHidden().frame(width: 170)
+                Choices($redacting, [(false, "Crop", "crop"), (true, "Redact", "eye.slash")]).frame(width: 210).environment(\.hue, .tools)
                 Button { if let i = image { image = Engine().rotated(i, 90); crop = nil; redact = [] } } label: { Image(systemName: "rotate.right") }.help("Rotate right")
                 Button("Undo") { if redacting, !redact.isEmpty { redact.removeLast() } else { crop = nil } }.disabled(crop == nil && redact.isEmpty)
                 Spacer(); Button("Cancel", action: close).keyboardShortcut(.cancelAction)
                 Button("Save a copy") { guard let i = image else { return }; let c = crop, r = redact, u = url; Jobs.shared.start("Edit image", [(u.lastPathComponent, { [try $0.save($0.edited(i, crop: c, redact: r), like: u, " edited")] })]); close() }.buttonStyle(.borderedProminent).disabled(image == nil).keyboardShortcut(.defaultAction)
-            }.padding(14)
+            }.padding(12).padding(.leading, 70)
             Divider()
             GeometryReader { g in
                 if let i = image {
@@ -221,7 +164,7 @@ struct ImageEditor: View {
 }
 
 struct PageOrganizer: View {
-    struct Sheet: Identifiable, Equatable { let id = UUID(), page: Int; var turn = 0 }
+    struct Sheet: Identifiable, Equatable { let id = UUID(); let page: Int; var turn = 0 }
     let url: URL, close: () -> Void
     @State private var sheets: [Sheet] = []
     @State private var file: PDFDocument? = nil
@@ -230,7 +173,7 @@ struct PageOrganizer: View {
         VStack(spacing: 0) {
             ScrollView {
                 if let e = error { Text(e).foregroundStyle(.secondary).padding(40) }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 132), spacing: 16)], spacing: 18) { ForEach(Array(sheets.enumerated()), id: \.element.id) { i, s in cell(i, s) } }.padding(20)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 132), spacing: 16)], spacing: 18) { ForEach(Array(sheets.enumerated()), id: \.element.id) { i, s in cell(i, s) } }.padding(20).padding(.top, 24)
             }
             Divider()
             HStack { Text("\(sheets.count) pages").foregroundStyle(.secondary); Spacer(); Button("Cancel", action: close).keyboardShortcut(.cancelAction)
@@ -279,103 +222,6 @@ final class ConvertDesk: ObservableObject {
         let g = DispatchGroup(), lock = NSLock(); var got: [(Int, URL)] = []
         for (i, x) in p.enumerated() where x.canLoadObject(ofClass: URL.self) { g.enter(); _ = x.loadObject(ofClass: URL.self) { u, _ in if let u, u.isFileURL { lock.lock(); got.append((i, u)); lock.unlock() }; g.leave() } }
         g.notify(queue: .main) { if !got.isEmpty { self.take(got.sorted { $0.0 < $1.0 }.map(\.1)) } }; return true
-    }
-}
-struct ConvertTab: View {
-    @ObservedObject var d = ConvertDesk.shared
-    @ObservedObject var j = Jobs.shared
-    var body: some View {
-        HStack(alignment: .top, spacing: 20) {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack { Text(d.files.isEmpty ? "Convert" : d.files.count == 1 ? d.files[0].lastPathComponent : "\(d.files.count) files").font(.system(size: 12, weight: .semibold)).lineLimit(1).truncationMode(.middle); Spacer()
-                    Button(d.files.isEmpty ? "Choose files" : "Clear") { if d.files.isEmpty { d.choose() } else { d.files = [] } }.buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(Theme.accent) }
-                if d.files.isEmpty {
-                    VStack(spacing: 4) { Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 18)).foregroundStyle(Theme.accent); Text("Drop images, documents, sound or video").font(.system(size: 11.5)).foregroundStyle(Theme.dim); Text("Or hold Shift while dragging files anywhere").font(.system(size: 10.5)).foregroundStyle(Theme.dim) }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity).background(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.white.opacity(0.18), style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
-                } else if d.formats.isEmpty && d.tools.isEmpty { Text("These files can't be converted together.").font(.system(size: 12)).foregroundStyle(Theme.dim) }
-                else { ScrollView(showsIndicators: false) { LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: 6)], spacing: 6) {
-                    ForEach(d.formats) { f in chip(f.title, f.symbol, true) { Jobs.shared.convert(d.files, to: f); d.files = [] } }
-                    ForEach(d.tools) { t in chip(t.title, t.symbol, false) { Studio.shared.open(t, d.files); d.files = [] } }
-                } } }
-            }.frame(maxWidth: .infinity)
-            VStack(alignment: .leading, spacing: 6) {
-                HStack { Text("Recent").font(.system(size: 12, weight: .semibold)); Spacer(); if j.list.contains(where: { $0.state != .running }) { Button("Clear") { j.clear() }.buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(Theme.accent) } }
-                if j.list.isEmpty { Text("Finished files show up here.").font(.system(size: 11.5)).foregroundStyle(Theme.dim) }
-                ScrollView(showsIndicators: false) { VStack(spacing: 5) { ForEach(j.list) { JobRow(j: $0, dark: true) } } }
-            }.frame(width: 230)
-        }
-    }
-    private func chip(_ t: String, _ s: String, _ main: Bool, _ a: @escaping () -> Void) -> some View {
-        Button(action: a) { HStack(spacing: 5) { Image(systemName: s).font(.system(size: 10)); Text(t).font(.system(size: 11, weight: .medium)).lineLimit(1).minimumScaleFactor(0.75) }.foregroundStyle(main ? .black : .white).padding(.horizontal, 7).frame(maxWidth: .infinity).frame(height: 26).background(main ? Theme.accent : Theme.faint, in: RoundedRectangle(cornerRadius: 8, style: .continuous)).contentShape(Rectangle()) }.buttonStyle(.plain).help(t)
-    }
-}
-struct JobRow: View {
-    let j: Jobs.Job; var dark = false
-    var body: some View {
-        HStack(spacing: 8) {
-            Group { switch j.state {
-            case .running: ProgressView(value: j.progress).progressViewStyle(.circular).controlSize(.small)
-            case .done: Image(systemName: j.problems.isEmpty ? "checkmark.circle.fill" : "exclamationmark.circle.fill").foregroundStyle(j.problems.isEmpty ? Theme.accent : Theme.ember)
-            case .failed: Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.flare)
-            case .cancelled: Image(systemName: "minus.circle").foregroundStyle(.secondary) } }.frame(width: 18)
-            VStack(alignment: .leading, spacing: 0) { Text(j.outputs.count == 1 && j.state == .done ? j.outputs[0].lastPathComponent : j.title).font(.system(size: 11.5, weight: .medium)).truncationMode(.middle); Text(detail).font(.system(size: 10.5)).foregroundStyle(dark ? Theme.dim : .secondary) }.lineLimit(1).help(j.problems.joined(separator: "\n"))
-            Spacer(minLength: 0)
-            if j.state == .running { icon("xmark", "Stop") { Jobs.shared.cancel(j) } }
-            else if !j.outputs.isEmpty { icon("arrow.up.forward.square", "Open") { NSWorkspace.shared.open(j.outputs[0]) }; icon("folder", "Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(j.outputs) } }
-        }.frame(height: 28)
-    }
-    private var detail: String {
-        switch j.state { case .running: return j.total > 1 ? "\(j.finished) of \(j.total), \(j.current)" : j.current; case .cancelled: return "Stopped"
-        case .failed: return j.problems.first ?? "Not converted"; case .done: return j.problems.isEmpty ? (j.outputs.count == 1 ? j.title : "\(j.outputs.count) files") : "\(j.problems.count) not converted" }
-    }
-    private func icon(_ s: String, _ t: String, _ a: @escaping () -> Void) -> some View { Button(action: a) { Image(systemName: s).font(.system(size: 11)).frame(width: 18, height: 18).contentShape(Rectangle()) }.buttonStyle(.plain).foregroundStyle(dark ? Theme.dim : .secondary).help(t).accessibilityLabel(t) }
-}
-struct ConvertPage: View {
-    @ObservedObject var d = ConvertDesk.shared
-    @ObservedObject var j = Jobs.shared
-    @ObservedObject var p = Prefs.shared
-    @State private var over = false
-    var body: some View {
-        Scroll {
-            Head(t: "Convert", d: "Change files into other formats, or edit them, without leaving this Mac")
-            VStack(spacing: 8) {
-                Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 24)).foregroundStyle(Theme.accentDeep)
-                Text(d.files.isEmpty ? "Drop files here" : d.files.count == 1 ? d.files[0].lastPathComponent : "\(d.files.count) files ready").font(.system(size: 14, weight: .semibold))
-                HStack { Button(d.files.isEmpty ? "Choose files" : "Choose others") { d.choose() }; if !d.files.isEmpty { Button("Clear") { d.files = [] } } }
-            }.frame(maxWidth: .infinity).padding(22).background(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(over ? Theme.accentDeep : .secondary.opacity(0.35), style: StrokeStyle(lineWidth: over ? 2 : 1, dash: [6, 5]))).contentShape(Rectangle())
-                .onDrop(of: [.fileURL], isTargeted: $over) { d.drop($0) }
-            if !d.files.isEmpty {
-                if d.formats.isEmpty && d.tools.isEmpty { Text("These files can't be converted together. Try one kind at a time.").foregroundStyle(.secondary) }
-                if !d.formats.isEmpty { Panel { Text("Convert to").font(.headline); grid(d.formats.map { f in (f.id, f.title, f.symbol, { Jobs.shared.convert(d.files, to: f) }) }) } }
-                if !d.tools.isEmpty { Panel { Text("Tools").font(.headline); grid(d.tools.map { t in (t.id, t.title, t.symbol, { Studio.shared.open(t, d.files) }) }) } }
-                Panel { Text("File actions").font(.headline); grid(FileAction.allCases.map { a in (a.id, a.title, a.symbol, { Jobs.shared.act(a, d.files) }) }) }
-            }
-            if !j.list.isEmpty { Panel { HStack { Text("Recent").font(.headline); Spacer(); Button("Clear") { j.clear() }.controlSize(.small) }; ForEach(j.list) { JobRow(j: $0) } } }
-            Panel {
-                Text("Saving").font(.headline)
-                HStack { Text("Save files").font(.system(size: 13)); Spacer(); Picker("Save files", selection: $p.convert.place) { ForEach(ConvertPrefs.Place.allCases) { Text($0.title).tag($0) } }.labelsHidden().frame(width: 190) }
-                if p.convert.place == .chosen { HStack { Text(p.convert.folder.isEmpty ? "No folder chosen" : p.convert.folder).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle); Spacer(); Button("Choose folder") { let o = NSOpenPanel(); o.canChooseDirectories = true; o.canChooseFiles = false; if o.runModal() == .OK, let u = o.url { p.convert.folder = u.path } }.controlSize(.small) } }
-                HStack { label("File name", "Use {name}, {date} and {format}"); Spacer(); TextField("{name}", text: $p.convert.naming).textFieldStyle(.roundedBorder).frame(width: 190) }
-                slide("Quality", $p.convert.quality, 0.3...1, "\(Int(p.convert.quality * 100))%")
-                HStack { Text("Largest image side").font(.system(size: 13)); Spacer(); Picker("Largest image side", selection: $p.convert.maxSize) { Text("Keep size").tag(0.0); ForEach([1024.0, 1920, 2560, 3840], id: \.self) { Text("\(Int($0)) px").tag($0) } }.labelsHidden().frame(width: 190) }
-                HStack { Text("PDF page images").font(.system(size: 13)); Spacer(); Picker("PDF page images", selection: $p.convert.dpi) { Text("Screen").tag(96.0); Text("Sharp").tag(144.0); Text("Print").tag(300.0) }.labelsHidden().frame(width: 190) }
-                Toggle(isOn: $p.convert.keepMetadata) { label("Keep photo details", "Camera, date and location stay in converted photos") }
-                Toggle(isOn: $p.convert.hevc) { label("Save video as HEVC", "Smaller files that need a recent device") }
-                Toggle("Show finished files in Finder", isOn: $p.convert.reveal); Toggle("Keep finished files on the shelf", isOn: $p.convert.addToShelf)
-            }.toggleStyle(Trailing())
-            Panel {
-                Text("Drag wheel").font(.headline)
-                Toggle(isOn: $p.convert.wheel) { label("Open a wheel while dragging files", "Hold Shift to convert, Command for tools, or Control for file actions") }
-                if !p.convert.excluded.isEmpty { ForEach(p.convert.excluded, id: \.self) { b in HStack { AppIcon(bundle: b, size: 18); Text(CleanEngine.label(b)).font(.system(size: 12.5)); Spacer(); Button("Allow again") { p.convert.excluded.removeAll { $0 == b } }.controlSize(.small) } } }
-                Button("Turn off in an app") { let o = NSOpenPanel(); o.allowedContentTypes = [.application]; o.directoryURL = URL(fileURLWithPath: "/Applications"); if o.runModal() == .OK, let u = o.url, let b = Bundle(url: u)?.bundleIdentifier, !p.convert.excluded.contains(b) { p.convert.excluded.append(b) } }.controlSize(.small)
-                Text(Engine.ffmpeg == nil ? "MP3, Ogg, WebM, MKV and WebP need FFmpeg, which isn't installed. Everything else works without it." : "FFmpeg found, so MP3, Ogg, WebM, MKV and WebP are available.").font(.system(size: 11.5)).foregroundStyle(.secondary)
-            }.toggleStyle(Trailing())
-        }
-    }
-    private func grid(_ l: [(String, String, String, () -> Void)]) -> some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 118), spacing: 8)], spacing: 8) { ForEach(l, id: \.0) { x in
-            Button(action: x.3) { HStack(spacing: 7) { Image(systemName: x.2).foregroundStyle(Theme.accentDeep).frame(width: 18); Text(x.1).font(.system(size: 12.5, weight: .medium)).lineLimit(1).minimumScaleFactor(0.8); Spacer(minLength: 0) }.padding(.horizontal, 10).frame(height: 34).background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 9, style: .continuous)).contentShape(Rectangle()) }.buttonStyle(.plain).help(x.1)
-        } }
     }
 }
 func slide(_ t: String, _ b: Binding<Double>, _ r: ClosedRange<Double>, _ shown: String) -> some View {

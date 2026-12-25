@@ -1,3 +1,4 @@
+import Accelerate
 import AppKit
 
 /// Keeps Onset light: measures the memory macOS counts against the app, and gives back what is only needed while something is open.
@@ -21,6 +22,19 @@ enum Footprint {
 }
 
 extension NSImage {
+    /// The colors of a picture and nothing else: a small, deeply blurred copy that can be stretched over a whole screen.
+    func soft() -> NSImage {
+        let n = compact(64); guard let i = n.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return n }
+        let w = i.width, h = i.height, row = w * 4; var a = [UInt8](repeating: 0, count: row * h), b = a
+        return a.withUnsafeMutableBytes { p -> NSImage in b.withUnsafeMutableBytes { q -> NSImage in
+            guard let c = CGContext(data: p.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: row, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return n }
+            c.draw(i, in: CGRect(x: 0, y: 0, width: w, height: h))
+            var x = vImage_Buffer(data: p.baseAddress, height: UInt(h), width: UInt(w), rowBytes: row), y = vImage_Buffer(data: q.baseAddress, height: UInt(h), width: UInt(w), rowBytes: row)
+            // Averaging twice there and back comes out like a smooth lens blur.
+            for _ in 0..<2 { vImageBoxConvolve_ARGB8888(&x, &y, nil, 0, 0, 19, 19, nil, vImage_Flags(kvImageEdgeExtend)); vImageBoxConvolve_ARGB8888(&y, &x, nil, 0, 0, 19, 19, nil, vImage_Flags(kvImageEdgeExtend)) }
+            return c.makeImage().map { NSImage(cgImage: $0, size: size) } ?? n
+        } }
+    }
     /// A copy with one bitmap no larger than this many pixels, instead of every size the original carries.
     func compact(_ side: Int) -> NSImage {
         guard size.width > 0, size.height > 0 else { return self }

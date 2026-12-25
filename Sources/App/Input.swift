@@ -19,7 +19,7 @@ final class Input {
     var locked: Bool { get { lock.lock(); defer { lock.unlock() }; return shared.locked } set { lock.lock(); shared.locked = newValue; lock.unlock(); refresh() } }
 
     func refresh() {
-        let t = Tools.shared; lock.lock(); let l = shared.locked
+        let t = Tools.shared; Touches.want = min(5, max(3, t.mouse.tapFingers)); lock.lock(); let l = shared.locked
         shared = Rules(on: t.on, mouse: t.mouse, keys: t.keys, windows: t.windows, ringButton: t.has(.radial) ? t.tools.ringButton : 0, locked: l); lock.unlock()
         let on = t.on, scroll: Set<Feat> = [.reverseScroll, .smoothScroll, .linearScroll, .fastScroll, .sideScroll, .zoomScroll]
         func bit(_ e: CGEventType) -> CGEventMask { 1 << CGEventMask(e.rawValue) }
@@ -86,6 +86,7 @@ final class Input {
         if on.contains(.reverseScroll) { if r.mouse.reverseY { y = -y }; if r.mouse.reverseX { x = -x } }
         if on.contains(.zoomScroll), f.contains(r.mouse.zoomKey.flag), y != 0 {
             let dir = y > 0 ? 1.0 : -1; if zoomed * dir < 0 { zoomed = 0 }; zoomed += dir
+            if r.mouse.pinch { DispatchQueue.main.async { Pinch.turn(y) }; return false }
             Keyboard.press(CGKeyCode(dir > 0 ? kVK_ANSI_Equal : kVK_ANSI_Minus), .maskCommand); return false
         }
         if on.contains(.linearScroll), !on.contains(.smoothScroll) { let n = Double(r.mouse.lines); y = y == 0 ? 0 : y > 0 ? n : -n; x = x == 0 ? 0 : x > 0 ? n : -n }
@@ -135,7 +136,7 @@ final class Input {
             if e.flags.intersection([.maskCommand, .maskControl, .maskAlternate, .maskShift]) == want { dragging = true; let size = !leftKind, raise = r.windows.dragRaise; DispatchQueue.main.async { DragWindow.shared.begin(at: p, resize: size, raise: raise) }; return false }
         }
         guard leftKind else { return true }
-        if r.on.contains(.middleClick), Touches.fingers == 3, !r.mouse.skip.contains(app) { middle = true; Touches.clicked = true; return post(middle: .leftMouseDown, p) }
+        if r.on.contains(.middleClick), Touches.fingers == Touches.want, !r.mouse.skip.contains(app) { middle = true; Touches.clicked = true; return post(middle: .leftMouseDown, p) }
         let plain = e.flags.intersection([.maskCommand, .maskControl, .maskAlternate, .maskShift]).isEmpty
         if plain, r.on.contains(.dockClick), DockIcon.near(p), let d = DockIcon.at(p), d.bundle == app, DockClicks.handle(d, r.windows.dockAct) { eaten = true; return false }
         if plain, r.on.contains(.greenButton), GreenButton.press(at: p, skip: r.windows.greenSkip) { eaten = true; return false }
@@ -296,16 +297,18 @@ enum Keyboard {
 final class Touches {
     static let shared = Touches()
     static var fingers = 0, clicked = false
+    /// How many fingers make a middle click.
+    static var want = 3
     private static var since = 0.0, from = (Float(0), Float(0)), moved = false, most = 0
     private var running = false
     func start() { guard !running else { return }; running = onset_touch_start { n, x, y, t in Touches.frame(Int(n), x, y, t) } }
     func stop() { if running { onset_touch_stop(); running = false; Self.fingers = 0 } }
     private static func frame(_ n: Int, _ x: Float, _ y: Float, _ t: Double) {
         if n > 0, fingers == 0 { since = t; from = (x, y); moved = false; most = 0; clicked = false }
-        if n == 3, fingers != 3 { from = (x, y) }
-        if n == 3, abs(x - from.0) + abs(y - from.1) > 0.04 { moved = true }
+        if n == want, fingers != want { from = (x, y) }
+        if n == want, abs(x - from.0) + abs(y - from.1) > 0.04 { moved = true }
         most = max(most, n); let ended = n == 0 && fingers > 0; fingers = n
-        if ended, most == 3, !moved, !clicked, t - since < 0.25 {
+        if ended, most == want, !moved, !clicked, t - since < 0.25 {
             DispatchQueue.main.async {
                 guard Tools.shared.has(.middleClick), Tools.shared.mouse.tapToo, let p = CGEvent(source: nil)?.location else { return }
                 if let b = NSWorkspace.shared.frontmostApplication?.bundleIdentifier, Tools.shared.mouse.skip.contains(b) { return }
@@ -394,7 +397,7 @@ final class Banner: ObservableObject {
         if panel == nil {
             let p = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 360, height: 90), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
             p.isOpaque = false; p.backgroundColor = .clear; p.level = .statusBar; p.ignoresMouseEvents = true; p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]; p.isReleasedWhenClosed = false
-            p.contentView = NSHostingView(rootView: BannerView(b: self)); panel = p
+            p.contentView = NSHostingView(rootView: BannerView(b: self).environment(\.colorScheme, .dark)); panel = p
         }
         if let v = (NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main)?.visibleFrame { panel?.setFrameOrigin(NSPoint(x: v.midX - 180, y: v.minY + 60)) }
         panel?.orderFrontRegardless()
