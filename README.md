@@ -13,13 +13,12 @@ Onset turns the top of your Mac's screen into a place for music, messages, files
 - Volume, brightness and keyboard light indicators
 - A month calendar with your events, and a button that joins video meetings
 - Shuffle, repeat and a picker for where sound plays
-- Bluetooth devices, Focus changes, and cards on the Lock Screen
+- Bluetooth devices, Focus changes, and the song on the Lock Screen with its words
 - A shelf for files, clipboard history and a timer
 - Switches for dark mode, microphone, keep awake, screenshot and display
 - Weather, coding assistants, focus rounds, and two things at once
 - Album covers that move, with whoever is on them standing in front
 - AirDrop from the side of the screen: swipe a file there and let go on someone nearby
-- Files, photos and links to and from your phone, paired and encrypted over your own Wi-Fi
 
 **Converter**
 - Hold Shift while dragging a file to convert it, Command for tools, or Control for file actions
@@ -36,6 +35,8 @@ Onset turns the top of your Mac's screen into a place for music, messages, files
 - Solid, gradient, clear glass or frosted looks for the notch, launcher, menu bar layer, Dock layer and Onset's window
 - Size, corners, outline, motion, volume style, waveform and tab order
 - Dock size, position and hiding, and menu bar spacing
+- Your own video as a live wallpaper, on the desktop and the Lock Screen
+- Snow, rain and other weather over the desktop
 
 **Optional tools**, 75 in all, each off until you turn it on
 - Windows: layouts, edge snapping, drag from anywhere, a window switcher and Dock previews
@@ -47,6 +48,7 @@ Onset turns the top of your Mac's screen into a place for music, messages, files
 - Displays and energy: brightness for external monitors, extra XDR brightness, keep awake rules
 - An off switch for each display, while the others stay on
 - A face curtain that covers your screens until it sees you blink, or you use Touch ID
+- Face Unlock: approve installs, updates and other steps in Onset with a look and a blink
 - Capture: screenshots, scrolling pages, markup, backgrounds, watermarks, recording to video, GIF or sound, zoom on clicks, text and QR codes, colors
 - Everyday: a command bar with your own scripts, radial menu, scratchpad, new files in Finder, cleaning mode, camera check, app updates, Homebrew, ports and processes
 - Notch and menu bar: live readings, alerts, lyrics, downloads, AI agent usage and a small companion
@@ -59,10 +61,9 @@ Onset turns the top of your Mac's screen into a place for music, messages, files
 - A cleaner for caches, logs, developer files, old installers, old files from chats and the Trash. It moves everything to the Trash first
 - An uninstaller that finds an app's leftover files and moves everything to the Trash
 
-![The Moonlight look](docs/moonlight.png)
+![A song on the Lock Screen](docs/lock.png)
+![AirDrop on the side of the screen, with a ripple as a file is sent](docs/airdrop.png)
 ![A message](docs/message.png)
-
-<img src="docs/airdrop.png" width="190" alt="The AirDrop drawer at the side of the screen">
 
 ## Install
 
@@ -88,12 +89,12 @@ Each one is optional and only affects the feature beside it.
 | --- | --- |
 | Accessibility | Notifications, unread counts, the volume and brightness keys, the layer behind the Dock, the window, mouse and keyboard tools, and the face curtain |
 | Screen Recording | Screenshots, recording, window previews, text from the screen and watching an area |
-| Camera and microphone | The camera check, the face curtain, and recording your voice if you turn that on |
+| Camera and microphone | The camera check, the face curtain, Face Unlock, and recording your voice if you turn that on |
 | Calendar | Upcoming events |
 | Automation | Controlling Music and Spotify, new files in Finder and emptying the Trash |
 | Bluetooth | Headphones and other devices, and their batteries |
 | Location | The weather where you are, if you choose that over a town |
-| Local network | Files to and from your phone, and links that expire |
+| Local network | Links that expire |
 | Notifications | Onset's own alerts while the island can't be seen |
 | System audio | The live waveform, the volume mixer, AirPlay for one app, and the Mac's sound in screen recordings |
 | Full Disk Access | Focus changes, the Trash, and removing protected leftovers |
@@ -161,6 +162,7 @@ Installed copies find it, verify its checksum and its signature, and replace the
 ## Good to know
 
 - Onset uses some private macOS interfaces: what is playing, brightness, dark mode, the Lock Screen, trackpad touches, sensors and fans, Bluetooth power, headphone modes, pinching with a mouse, the clearest glass, noticing a bright page behind the notch, the list of people nearby for AirDrop, disconnecting a display, telling faces apart, and Apple's own moving covers. Each has a switch or a plainer fallback. A macOS update could break them, and they rule out the Mac App Store.
+- Face Unlock approves steps inside Onset. macOS asks for your password in its own windows, and no app can answer those with a face.
 - The face curtain is for short breaks. It is not the Mac's own lock. It asks for a blink, and Extra careful also asks for a turn of your head, but a good video or mask could still fool an ordinary camera. It was tested with drawn faces and simulated camera pictures, not with many people. macOS lets no app open its Lock Screen without your password, so Onset never asks for it: the password button hands you to the real Lock Screen.
 - If Onset stops while a display is off or the curtain is closed, a small guard process turns the display back on, or locks the Mac.
 - Fan control is Intel only. Fans return to automatic if Onset quits or crashes, if the Mac sleeps, or if the CPU reaches 92°C.

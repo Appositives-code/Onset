@@ -1,5 +1,33 @@
 # Changelog
 
+## 3.0.2
+
+**The notch**
+- Much smoother. It opens and closes at the full speed of the screen and uses less of the processor on the way.
+- It opens by itself when the pointer reaches it. You can go back to clicking in Settings.
+- The row of pages sits inside the box, along the bottom, in order from most used to least.
+- Lyrics fit inside the resting notch and no longer stretch it. Beside a real camera there is no room for words, so there they show once it is open.
+- New player and weather layouts.
+
+**Lock Screen**
+- The dark patch over your wallpaper is gone. Only the time, the cover, the player and the words are there, with no weather, battery or events.
+- The player is real glass, in three kinds: clear with edges that bend your wallpaper, soft, and frosted. The words are larger, and more lines show at once. Choose whether they stand beside the cover or under it.
+
+**AirDrop**
+- It takes the whole right side of the screen, with a light at the edge that takes the file in, and a ripple across the screen when you send and when something arrives.
+- Sending through a phone's browser has been removed.
+
+**Face Unlock**
+- Installs, updates, removals, permissions and imports in Onset can ask for your face instead of a click. It has its own page. macOS's own password windows still need your password or Touch ID.
+- The scan comes out of the notch, looks more often, and needs a blink and more matches before it says yes. After several strangers it only takes Touch ID or your password.
+
+**Wallpaper**
+- Use your own video as a live wallpaper, on the desktop and the Lock Screen.
+- Snow, rain and other weather over the desktop.
+
+**Settings**
+- The whole window is one sheet of glass.
+
 ## 3.0.1
 
 **Updates**
