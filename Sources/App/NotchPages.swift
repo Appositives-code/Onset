@@ -39,7 +39,8 @@ struct MusicPage: View {
                 Text("Player").font(.headline)
                 Toggle("Show music and video in the island", isOn: $p.showMedia)
                 choice("Follow", $p.mediaFrom) { ForEach(players, id: \.0) { Text($0.1).tag($0.0) } }
-                choice("Style", $p.look.player) { ForEach(PlayerLook.allCases) { Text($0.title).tag($0) } }
+                Toggle("Color from the cover behind the player", isOn: $p.look.coverGlow)
+                if p.look.coverGlow, p.look.style == .custom { choice("Color", $p.look.player) { ForEach(PlayerLook.allCases) { Text($0.title).tag($0) } } }
                 choice("Waveform", $p.look.wave) { ForEach(WaveStyle.allCases.filter { $0 != .live || SoundTap.supported }) { Text($0.title).tag($0) } }
             }.toggleStyle(Trailing())
             Panel {
@@ -149,7 +150,7 @@ struct Spot: Identifiable {
         + many(.performance, nil, [("Fans", "cooling speed noise"), ("Quiet, Balanced and Full power", "mode turbo"), ("Graphics", "gpu switching")])
         + many(.launcher, nil, [("Launcher shortcut", "wheel grid hot corner")]) + many(.convert, nil, [("Conversion wheel", "shift drag formats")])
         + own(.island, [("Messages and notifications", "mail whatsapp previews text"), ("Charging and low battery", "power"), ("Remind me to unplug at 80%", "battery health"), ("Bluetooth devices", "headphones battery airpods"), ("Upcoming events", "calendar meeting"), ("Overheating alert", "temperature hot"), ("Focus changes", "do not disturb"), ("Replace the volume and brightness indicators", "hud keyboard light"), ("Keyboard language", "input source layout"), ("When nothing is happening", "idle left right readout")])
-        + own(.behavior, [("Clipboard history", "copy paste"), ("Open when the pointer rests on it", "hover click"), ("Show on every display", "monitor external"), ("Hide in full screen", "game video"), ("Make room for menus and icons", "menu bar overlap"), ("Fahrenheit", "celsius temperature units"), ("Open Onset at login", "startup launch")])
+        + own(.behavior, [("Clipboard history", "copy paste"), ("Open without a click", "hover click pointer swipe"), ("Show on every display", "monitor external"), ("Hide in full screen", "game video"), ("Make room for menus and icons", "menu bar overlap"), ("Fahrenheit", "celsius temperature units"), ("Open Onset at login", "startup launch")])
         + own(.timer, [("Focus rounds", "pomodoro timer"), ("Keep ringing", "timer alarm sound")]) + own(.backup, [("Export or import settings", "backup file move another mac"), ("Reset every setting", "start over defaults"), ("Show the introduction again", "tour welcome first launch")]) + own(.about, [("What's new", "changes version"), ("Updates", "version check")])
         + many(.permissions, nil, [("Accessibility and other access", "privacy allow screen recording calendar location")])
     static var all: [Spot] { Page.allCases.map { Spot(title: $0.title, page: $0) } + settings + Feat.allCases.map { Spot(title: $0.title, page: .features, feat: $0, also: $0.blurb) } }

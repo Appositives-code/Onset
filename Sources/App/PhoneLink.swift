@@ -434,46 +434,9 @@ struct ArrivalCard: View {
     }
 }
 
-/// A spot at one side of the screen that slides out while files are dragged there, for passing them to the phone.
-final class EdgeDrop {
-    static let shared = EdgeDrop()
-    private var panel: NSPanel?
-    private static var size: NSSize { NSSize(width: 132, height: (190 * min(1.8, max(0.7, Tools.shared.phone.zone))).rounded()) }
-    /// Close enough to the side for the spot to come out.
-    static func near(_ at: NSPoint, _ f: NSRect, left: Bool, reach: Double, zone: Double) -> Bool { (left ? at.x - f.minX : f.maxX - at.x) < CGFloat(reach) && abs(at.y - f.midY) < 95 * CGFloat(zone) + 165 }
-    func dragged(_ at: NSPoint) {
-        guard Tools.shared.has(.phone), Tools.shared.phone.edge, let s = NSScreen.screens.first(where: { $0.frame.contains(at) }) else { return }
-        let f = s.frame, p = Tools.shared.phone, near = Self.near(at, f, left: p.left, reach: p.reach, zone: p.zone)
-        if near, panel == nil { show(f) } else if !near, panel != nil, (p.left ? at.x - f.minX : f.maxX - at.x) > Self.size.width + 60 { hide() }
-    }
-    private func show(_ f: NSRect) {
-        let z = Self.size, r = NSRect(x: Tools.shared.phone.left ? f.minX : f.maxX - z.width, y: f.midY - z.height / 2, width: z.width, height: z.height)
-        let w = NotchPanel(contentRect: r, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        w.isOpaque = false; w.backgroundColor = .clear; w.hasShadow = false; w.isReleasedWhenClosed = false; w.hidesOnDeactivate = false; w.level = .statusBar; w.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
-        w.contentView = NotchHost(rootView: EdgeDropView()); w.orderFrontRegardless(); panel = w
-    }
-    func hide() { panel?.orderOut(nil); panel?.close(); panel = nil }
-}
-struct EdgeDropView: View {
-    @State private var out = false
-    @State private var over = false
-    var body: some View {
-        let left = Tools.shared.phone.left, shape = UnevenRoundedRectangle(topLeadingRadius: left ? 0 : 28, bottomLeadingRadius: left ? 0 : 28, bottomTrailingRadius: left ? 28 : 0, topTrailingRadius: left ? 28 : 0, style: .continuous)
-        VStack(spacing: 8) { Image(systemName: "iphone").font(.system(size: 30, weight: .light)); Text(over ? "Let go" : "To your phone").font(.system(size: 12, weight: .semibold)) }
-            .foregroundStyle(.white).frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background { ZStack { Glass(clear: false, corner: 28); Color.black.opacity(0.45); if over { Theme.ember.opacity(0.35) } }.clipShape(shape) }
-            .overlay { shape.stroke(over ? Theme.ember : .white.opacity(0.25), lineWidth: 1.5) }
-            .padding(left ? .trailing : .leading, 6).padding(.vertical, 6).offset(x: out ? 0 : left ? -140 : 140)
-            .onAppear { withAnimation(.spring(response: 0.35, dampingFraction: 0.9)) { out = true } }
-            .onDrop(of: [.fileURL], isTargeted: $over) { l in
-                for p in l where p.canLoadObject(ofClass: URL.self) { _ = p.loadObject(ofClass: URL.self) { u, _ in if let u { DispatchQueue.main.async { PhoneLink.shared.offer([u]); if !PhoneLink.shared.visited { NotchManager.shared.open(.phone) } } } } }
-                EdgeDrop.shared.hide(); return true
-            }.environment(\.colorScheme, .dark)
-    }
-}
-
 /// The choices on the Phone page and the Features page.
 struct PhoneOptions: View {
+    @ObservedObject var look = Prefs.shared
     @ObservedObject var t = Tools.shared
     @ObservedObject var l = PhoneLink.shared
     var body: some View {
@@ -486,10 +449,11 @@ struct PhoneOptions: View {
             Toggle("Open links straight away", isOn: $t.phone.openLinks)
             HStack { Text("Entrance"); Spacer(); Picker("Entrance", selection: $t.phone.arrival) { ForEach(Arrival.allCases) { Text($0.title).tag($0) } }.labelsHidden().fixedSize() }
             Divider()
-            Toggle(isOn: $t.phone.edge) { label("Drop spot at the edge", "Drag files to the side of the screen to pass them to your phone") }
+            Toggle(isOn: $t.phone.edge) { label("AirDrop at the edge", "Swipe a file to the side of the screen and let go on someone") }
             if t.phone.edge {
                 HStack { Text("Side"); Spacer(); Picker("Side", selection: $t.phone.left) { Text("Left").tag(true); Text("Right").tag(false) }.pickerStyle(.segmented).labelsHidden().fixedSize() }
-                slide("Height", $t.phone.zone, 0.7...1.8, "\(Int(t.phone.zone * 100))%"); slide("Comes out within", $t.phone.reach, 20...200, "\(Int(t.phone.reach)) pt")
+                slide("Comes out within", $t.phone.reach, 20...200, "\(Int(t.phone.reach)) pt")
+                if onset_air_ready() { Toggle(isOn: $look.look.airList) { label("Show people nearby", "Uses parts of AirDrop that Apple hasn't opened to apps. Off, the drawer opens AirDrop's own window") } }
             }
             Divider()
             Toggle(isOn: $t.phone.keep) { label("Remember my phones", "Works from a Home Screen bookmark whenever Onset is open. Otherwise the code changes each time and closes after 10 quiet minutes") }

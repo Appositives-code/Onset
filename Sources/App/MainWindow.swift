@@ -79,7 +79,7 @@ struct PerformancePage: View {
             } }
             if let m = p.message { Label(m, systemImage: "exclamationmark.triangle").font(.system(size: 12.5)).foregroundStyle(Theme.ember) }
             Group {
-                HStack(spacing: 12) { ForEach(Power.Profile.allCases) { profile($0) } }
+                HStack(spacing: 12) { ForEach(Power.Profile.offered(high: p.highPower != nil)) { profile($0) } }
                 #if arch(x86_64)
                 if !s.fans.isEmpty { Panel {
                     HStack { Text("Fans").font(.headline); Spacer(); Text(s.fans.map { "\(Int($0.rpm))" }.joined(separator: " and ") + " rpm").foregroundStyle(.secondary).monospacedDigit() }.font(.system(size: 12.5))
@@ -172,9 +172,9 @@ struct SettingsPage: View {
     @ViewBuilder private var behavior: some View {
         Panel {
             Group2("The island")
-            Toggle("Open when the pointer rests on it", isOn: $p.openOnHover); Toggle("Show on every display", isOn: $p.allDisplays); Toggle("Hide in full screen", isOn: $p.hideFullscreen)
+            Toggle(isOn: $p.openOnHover) { label("Open without a click", "When the pointer rests on it, or with a two-finger swipe down") }; Toggle("Show on every display", isOn: $p.allDisplays); Toggle("Hide in full screen", isOn: $p.hideFullscreen)
             Toggle("Hide when there is nothing to show", isOn: $p.hideWhenIdle); Toggle(isOn: $p.makeRoom) { label("Make room for menus and icons", "The island draws in its sides when the menu bar is crowded") }
-            Text("Two-finger swipe on the island: down opens it, up closes it. Across changes the track, or the page while it is open. Drag files onto it to keep them on the shelf.").font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text("Click the island to open it. A two-finger swipe up closes it. Across changes the track, or the page while it is open. Drag files onto it to keep them on the shelf.").font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }.toggleStyle(Trailing())
         Panel {
             Group2("Onset")
@@ -203,7 +203,7 @@ struct SettingsPage: View {
             HStack { label("Start over", "Turns every tool off and puts all settings back. Your notes and snippets stay."); Spacer(); if before != nil { Button("Undo") { if let b = before { _ = tools.load(b); before = nil; note = "Your settings are back." } } }; Button("Reset…") { sure = true } }.controlSize(.small)
             if let n = note { Text(n).font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
         }.alert("Put every setting back?", isPresented: $sure) { Button("Reset", role: .destructive) { before = tools.file(); let u = SettingsFile.keep(); tools.reset(); note = u == nil ? "Settings are back to how Onset starts out." : "Settings are back to how Onset starts out. A copy of yours is in Backups." }; Button("Cancel", role: .cancel) {} } message: { Text("A copy of your settings is saved first, so you can bring them back.") }
-        Panel { HStack { label("Introduction", "The first steps and the short tour, in the island"); Spacer(); Button("Show again") { Tour.shared.begin() }.controlSize(.small) }; Divider(); HStack { label("Backups", "Copies put aside before a reset or an import. The last ten stay."); Spacer(); Button("Show in Finder") { try? FileManager.default.createDirectory(at: SettingsFile.folder, withIntermediateDirectories: true); NSWorkspace.shared.open(SettingsFile.folder) }.controlSize(.small) } }
+        Panel { HStack { label("Introduction", "The hello, the first steps and the short tour, in the notch"); Spacer(); Button("Show again") { Tour.shared.begin() }.controlSize(.small) }; Divider(); HStack { label("Backups", "Copies put aside before a reset or an import. The last ten stay."); Spacer(); Button("Show in Finder") { try? FileManager.default.createDirectory(at: SettingsFile.folder, withIntermediateDirectories: true); NSWorkspace.shared.open(SettingsFile.folder) }.controlSize(.small) } }
     }
     @ViewBuilder private var about: some View {
         let version = Updater.info(Bundle.main.bundleURL)?.version ?? ""
@@ -212,7 +212,7 @@ struct SettingsPage: View {
             if !KeyTap.trusted, p.showMessages || p.replaceHUD { HStack { Text("macOS wants you to allow Accessibility again for this version.").font(.system(size: 12.5)).foregroundStyle(.secondary); Spacer(); Button("Permissions") { nav.page = .permissions }.controlSize(.small) } }
         } }
         Panel {
-            HStack { label("Onset \(version)", net.status ?? (Online.available ? "Updates replace the app and keep your settings" : "To update, open a newer Onset disk image and double-click Onset")); Spacer()
+            HStack { label("Onset \(version)", net.status ?? (net.found != nil ? "The update is made for this Mac's \(Chip.here.title) chip" : Online.available ? "Updates replace the app and keep your settings" : "To update, open a newer Onset disk image and double-click Onset")); Spacer()
                 if net.busy { ProgressView().controlSize(.small) }
                 else if let f = net.found { if let p = f.page { Button("Details") { NSWorkspace.shared.open(p) }.controlSize(.small) }; Button("Update to \(f.version)") { net.install() }.buttonStyle(.borderedProminent).controlSize(.small) }
                 else if Online.available { Button("Check for updates") { net.check() }.controlSize(.small) } }

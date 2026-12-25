@@ -30,10 +30,11 @@ final class NotchModel: ObservableObject {
     var picked = Date.distantPast
     /// The activity in the drop beside the notch, and the width it takes.
     var second: Live?, side: CGFloat = 0
-    let notch: CGSize, real: Bool
+    /// The size at rest, whether that is a real camera notch, and whether the island touches the edge of the screen.
+    let notch: CGSize, real: Bool, hangs: Bool
     /// Current visible shape, used to decide which clicks belong to Onset.
     var shape: CGSize = .zero
-    init(notch: CGSize, real: Bool) { self.notch = notch; self.real = real }
+    init(notch: CGSize, real: Bool, hangs: Bool? = nil) { self.notch = notch; self.real = real; self.hangs = hangs ?? real }
     func pick(_ t: Tab) {
         let l = Tab.shown(Prefs.shared.look); picked = Date(); guard t != tab else { return }
         way = (l.firstIndex(of: t) ?? 0) >= (l.firstIndex(of: tab) ?? 0) ? 1 : -1; withAnimation(.spring(response: 0.3, dampingFraction: 0.9)) { tab = t }
@@ -43,9 +44,17 @@ final class NotchModel: ObservableObject {
         let l = Tab.shown(Prefs.shared.look); guard let i = l.firstIndex(of: tab), l.indices.contains(i + n) else { return false }
         pick(l[i + n]); return true
     }
-    /// Space above the island. One that belongs to a real notch, or imitates one, touches the edge.
-    var top: CGFloat { real ? 0 : Island.gap }
+    /// Space above the island. One that is a notch touches the edge.
+    var top: CGFloat { hangs ? 0 : Island.gap }
+    /// The corners at rest, in proportion to the notch: round below, and a small curve outward where it meets the edge.
+    var round: CGFloat { hangs ? (notch.height * 0.36).rounded() : notch.height / 2 }
+    var lip: CGFloat { hangs ? max(3, (notch.height * 0.12).rounded()) : 0 }
     /// How tall the open island is on this page. Below a real notch the contents start under the camera.
+    /// The row of pages, which the player leaves out until the pointer goes back up to the top edge.
+    @Published var strip = false
+    var bare: Bool { tab == .now && !strip && !NSWorkspace.shared.isVoiceOverEnabled }
+    /// How tall the open island is right now.
+    var openHeight: CGFloat { height(Island.page(tab), bar: !bare) }
     func height(_ content: CGFloat, bar: Bool = true) -> CGFloat { Island.open(content, bar: bar) + (real ? notch.height - Island.pad + 6 : 0) }
 }
 
@@ -71,15 +80,13 @@ final class NotchController {
     private var drag = CGSize.zero, spent = false, listing = false
     /// Opened from a menu or a shortcut, so it waits for the pointer instead of closing at once.
     private var waiting = false
+    /// The pointer has been down in the open island.
+    private var dipped = false
 
     init(screen: NSScreen) {
         self.screen = screen
-        let look = Prefs.shared.look; var size = Island.restSize, real = false
-        if screen.safeAreaInsets.top > 0, let l = screen.auxiliaryTopLeftArea, let r = screen.auxiliaryTopRightArea {
-            // A real notch can only be covered, never made smaller, so the island matches it.
-            size = CGSize(width: screen.frame.width - l.width - r.width + 4, height: screen.safeAreaInsets.top); real = true
-        } else if look.hangs { size = CGSize(width: size.width + 60, height: max(size.height, min(40, screen.frame.maxY - screen.visibleFrame.maxY))); real = true }
-        model = NotchModel(notch: size, real: real)
+        let place = Island.place(screen), size = place.size
+        model = NotchModel(notch: size, real: place.camera, hangs: place.hangs)
         let f = screen.frame, c = CGSize(width: min(f.width, max(Island.openWidth, size.width + 300) + 90), height: max(Island.tall, Island.tall * Island.scale) + size.height + 70)
         panel = NotchPanel(contentRect: NSRect(x: f.midX - c.width / 2, y: f.maxY - c.height, width: c.width, height: c.height),
                            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -111,6 +118,12 @@ final class NotchController {
         let p = Self.pointer(), inside = hot(p, slack: model.open ? 14 : 0)
         if panel.ignoresMouseEvents == inside { panel.ignoresMouseEvents = !inside }
         let near = inside && !model.open && Tour.shared.step == nil && !Activities.shared.locked
+        if model.open, inside, Tour.shared.step == nil {
+            // Down into the page first, then back up: a click on the notch alone doesn't bring the row out.
+            let deep = screen.frame.maxY - p.y - (model.real ? model.notch.height : 0)
+            if deep > 44 { dipped = true } else if deep < 20, dipped, model.bare { withAnimation(Theme.spring) { model.strip = true } }
+        }
+        if near, !model.near { prepare() } else if !near, model.near, !model.open { cooling() }
         if near != model.near { withAnimation(.spring(response: 0.28, dampingFraction: 0.75)) { model.near = near } }
         if inside {
             waiting = false; closeWork?.cancel(); closeWork = nil
@@ -135,20 +148,22 @@ final class NotchController {
     /// Opens from a menu or a shortcut, and stays until the pointer has visited or something else is clicked.
     func open(_ t: NotchModel.Tab? = nil) { if model.open { if let t { model.pick(t) } } else { setOpen(true, t) }; waiting = model.open }
     func clickedAway() { if model.open, waiting, !hot(Self.pointer(), slack: 14) { setOpen(false) } }
+    /// Builds the page out of sight. It happens as the pointer arrives, so a click has nothing left to wait for.
+    func prepare() { cool?.cancel(); cool = nil; guard !model.warm else { return }; model.warm = true; panel.contentView?.layoutSubtreeIfNeeded(); CATransaction.flush() }
+    private func cooling() { cool?.cancel(); let w = DispatchWorkItem { [weak self] in guard let self, !self.model.open else { return }; self.model.warm = false }; cool = w; DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: w) }
     /// Opens on the page asked for. Otherwise on the one that goes with what the notch is showing, unless a page was just chosen by hand.
     func setOpen(_ on: Bool, _ tab: NotchModel.Tab? = nil) {
         guard on != model.open, !(on && (Activities.shared.locked || Tour.shared.step != nil)) else { return }
-        Stats.shared.watchers += on ? 1 : -1; waiting = false
+        Stats.shared.watchers += on ? 1 : -1; waiting = false; dipped = false; if on { model.strip = false }
         if on {
             let shown = NotchModel.Tab.shown(Prefs.shared.look)
             if let t = tab { model.tab = t; model.picked = Date() } else if Date().timeIntervalSince(model.picked) > 20, let t = Live.now.first?.tab, shown.contains(t) { model.tab = t }
             Haptic.tap(.levelChange)
         }
         // Building a page takes longer than one frame, so it is done first, out of sight. Turning back halfway then finds it still there.
-        if on, !model.warm { model.warm = true; panel.contentView?.layoutSubtreeIfNeeded(); CATransaction.flush() }
+        if on { prepare() }
         withAnimation(Theme.spring) { model.open = on; model.pull = 0; model.near = false }
-        cool?.cancel(); cool = nil
-        if !on { let w = DispatchWorkItem { [weak self] in self?.model.warm = false }; cool = w; DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: w) }
+        if on { cool?.cancel(); cool = nil } else { cooling() }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in self?.mouseMoved() }
     }
     /// A list under the pointer that has somewhere to go, which should get the fingers instead of the notch.
@@ -170,7 +185,7 @@ final class NotchController {
         let across = abs(drag.width) > abs(drag.height) * 1.6
         if across, abs(drag.width) > 60 { spent = true; swiped(drag.width < 0 ? 1 : -1) }
         else if drag.height < -22, !model.open, Activities.shared.current != nil { spent = true; Activities.shared.dismiss() }
-        else if drag.height > 26, !model.open { spent = true; setOpen(true) }
+        else if drag.height > 26, !model.open { spent = true; if Prefs.shared.openOnHover { setOpen(true) } }
         else if drag.height < -26, model.open { spent = true; setOpen(false) }
         else if !across { model.pull = Self.give(drag.height, open: model.open) }
         return true
@@ -227,10 +242,10 @@ final class NotchManager {
             guard e.type == .leftMouseDragged else {
                 self?.dragCount = b.changeCount
                 // Give the drop a moment to arrive before the wheel goes away.
-                if e.type == .leftMouseDown { Wheel.shared.reset(); self?.controllers.forEach { $0.clickedAway() } } else { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { if NSEvent.pressedMouseButtons == 0 { Wheel.shared.reset(); EdgeDrop.shared.hide() } } }
+                if e.type == .leftMouseDown { Wheel.shared.reset(); self?.controllers.forEach { $0.clickedAway() } } else { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { if NSEvent.pressedMouseButtons == 0 { Wheel.shared.reset(); AirDesk.shared.released() } } }
                 return
             }
-            if let self, b.changeCount != self.dragCount, b.types?.contains(.fileURL) == true { Wheel.shared.dragged(e.modifierFlags); if !Wheel.shared.visible { self.controllers.forEach { $0.fileDragged() }; EdgeDrop.shared.dragged(NSEvent.mouseLocation) } }
+            if let self, b.changeCount != self.dragCount, b.types?.contains(.fileURL) == true { Wheel.shared.dragged(e.modifierFlags); if !Wheel.shared.visible { self.controllers.forEach { $0.fileDragged() }; AirDesk.shared.dragged(NSEvent.mouseLocation) } }
         } as Any)
         monitors.append(NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] e in
             (self?.controllers.contains { $0.scrolled(e) } ?? false) ? nil : e } as Any)
@@ -249,7 +264,7 @@ final class NotchManager {
     }
     private func raise() { controllers.forEach { _ = onset_raise_above_lock(Int32($0.panel.windowNumber)) } }
     func locked() {
-        Wheel.shared.hide(); Launcher.shared.hide(); EdgeDrop.shared.hide()
+        Wheel.shared.hide(); Launcher.shared.hide(); AirDesk.shared.hide()
         controllers.forEach { $0.setOpen(false) }
         Activities.shared.locked = true
         guard Prefs.shared.lockScreen else { return }

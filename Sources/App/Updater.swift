@@ -2,6 +2,20 @@ import AppKit
 import CryptoKit
 import ServiceManagement
 
+/// The kind of processor inside this Mac. Asked of the Mac itself, because an app made for Intel is told it is on Intel even when Apple silicon translates it.
+enum Chip: String {
+    case apple = "Apple-silicon", intel = "Intel"
+    static let here: Chip = { var v: Int32 = 0, n = MemoryLayout<Int32>.size; return sysctlbyname("hw.optional.arm64", &v, &n, nil, 0) == 0 && v == 1 ? .apple : .intel }()
+    var title: String { self == .apple ? "Apple silicon" : "Intel" }
+    /// The downloads that suit it, best first. The last one holds both.
+    var images: [String] { ["Onset-\(rawValue).dmg", "Onset.dmg"] }
+    /// Whether an app runs on this chip by itself, without being translated.
+    func runs(_ app: URL) -> Bool {
+        guard let b = Bundle(url: app), let l = b.executableArchitectures?.map(\.intValue) else { return false }
+        return l.contains(self == .apple ? NSBundleExecutableArchitectureARM64 : NSBundleExecutableArchitectureX86_64)
+    }
+}
+
 /// Opening a newer Onset, for example from its disk image, updates the installed one in place.
 /// Settings live outside the app, so they carry over.
 struct Updater {
@@ -109,10 +123,10 @@ final class Online: ObservableObject {
         check(quiet: true)
     }
     static func newer(_ a: String, than b: String) -> Bool { a.compare(b, options: .numeric) == .orderedDescending }
-    /// Accepts only a release whose disk image comes over HTTPS with a checksum from GitHub.
-    static func parse(_ d: Data) -> Release? {
+    /// Accepts only a release whose disk image comes over HTTPS with a checksum from GitHub. Of those, the one made for this Mac's chip.
+    static func parse(_ d: Data, chip: Chip = .here) -> Release? {
         guard let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any], let tag = j["tag_name"] as? String, j["draft"] as? Bool != true, j["prerelease"] as? Bool != true,
-              let a = (j["assets"] as? [[String: Any]])?.first(where: { $0["name"] as? String == "Onset.dmg" }),
+              let all = j["assets"] as? [[String: Any]], let a = chip.images.lazy.compactMap({ n in all.first { $0["name"] as? String == n } }).first,
               let u = (a["browser_download_url"] as? String).flatMap(URL.init(string:)), u.scheme == "https",
               let g = a["digest"] as? String, g.hasPrefix("sha256:"), g.count == 71 else { return nil }
         return Release(version: tag.hasPrefix("v") ? String(tag.dropFirst()) : tag, url: u, sha256: String(g.dropFirst(7)).lowercased(), page: (j["html_url"] as? String).flatMap(URL.init(string:)))
@@ -126,7 +140,8 @@ final class Online: ObservableObject {
             guard (resp as? HTTPURLResponse)?.statusCode == 200, let d, let rel = Self.parse(d) else { self.status = quiet ? nil : "Could not check for updates. Try again later."; return }
             UserDefaults.standard.set(Date(), forKey: "lastCheck")
             let mine = Updater.info(Bundle.main.bundleURL)?.version ?? "0"
-            if Self.newer(rel.version, than: mine) { self.found = rel; self.status = nil; if quiet { Activities.shared.present(.update(rel.version), for: 6) } }
+            // A copy made for the other chip is replaced too, even by the same version.
+            if Self.newer(rel.version, than: mine) || (rel.version == mine && !Chip.here.runs(Bundle.main.bundleURL)) { self.found = rel; self.status = nil; if quiet { Activities.shared.present(.update(rel.version), for: 6) } }
             else { self.found = nil; self.status = "Onset is up to date." }
         } }.resume()
     }
@@ -161,7 +176,8 @@ final class Online: ObservableObject {
         let new = mount.appendingPathComponent("Onset.app")
         guard let n = Updater.info(new), n.id == "app.cove.Cove" else { throw fail("The disk image does not contain Onset.") }
         guard Signing.follows(new) else { throw fail("It isn't signed by the same maker as this copy. Get it from Onset's website instead.") }
-        if let old = Updater.info(updater.target), n.build <= old.build { throw fail("That version is not newer.") }
+        guard Chip.here.runs(new) else { throw fail("It isn't made for this Mac's \(Chip.here.title) chip.") }
+        if let old = Updater.info(updater.target), n.build < old.build || n.build == old.build && Chip.here.runs(updater.target) { throw fail("That version is not newer.") }
         try updater.apply(from: new)
     }
 }

@@ -3,12 +3,14 @@ import SwiftUI
 
 /// Every size of the island, in points and in one place. The size slider in Settings scales them.
 enum Island {
-    /// At rest, on a display without a camera notch. With one, the island takes the notch's own size.
+    /// The camera notch of a MacBook, in millimeters. Every model has the same one, so a Mac without a camera there gets a notch that is just as large to the eye.
+    static let real = CGSize(width: 37, height: 6.4)
+    /// At rest when it floats below the edge instead, which is a choice in Settings.
     static let rest = CGSize(width: 99, height: 25)
     /// Space between the top of the screen and the island.
     static let gap: CGFloat = 3
     /// Open: one width, and a height that fits what is inside.
-    static let wide: CGFloat = 351, low: CGFloat = 150, tall: CGFloat = 311
+    static let wide: CGFloat = 345, low: CGFloat = 150, tall: CGFloat = 311
     /// Space around the contents and the corner that goes with it. What sits inside is rounded by the difference, so the corners nest.
     static let pad: CGFloat = 16, corner: CGFloat = 36, inner: CGFloat = corner - pad
     /// The row of page icons along the top of the open island, and the space under it.
@@ -21,6 +23,21 @@ enum Island {
     static let scales = 0.85...1.4
 
     static var scale: CGFloat { CGFloat(min(scales.upperBound, max(scales.lowerBound, Prefs.shared.look.scale))) }
+    /// A notch for a display that has none: life-size, however large the display is and however its resolution is set, and always a little shorter than the menu bar, like the real one.
+    static func notch(points: CGSize, millimeters mm: CGSize, bar: CGFloat, scale: CGFloat = 1) -> CGSize {
+        // Projectors and some televisions don't say how large they are, or say nonsense.
+        let each = mm.width > 100 ? points.width / mm.width : 0, per = each > 1.5 && each < 9 ? each : 5, tall = bar > 18 ? min(bar, 40) * 0.87 : 26
+        return CGSize(width: min(240, max(140, real.width * per * scale)).rounded(), height: min(tall, max(20, real.height * per * scale)).rounded())
+    }
+    /// Where the island goes on a display, and how large it is there. `camera` means there is a real notch to go around.
+    static func place(_ s: NSScreen?) -> (size: CGSize, camera: Bool, hangs: Bool) {
+        if let s, s.safeAreaInsets.top > 0, let l = s.auxiliaryTopLeftArea, let r = s.auxiliaryTopRightArea, s.frame.width - l.width - r.width > 40 {
+            return (CGSize(width: s.frame.width - l.width - r.width, height: s.safeAreaInsets.top), true, true) // exactly the notch, so at rest there is nothing extra to see
+        }
+        guard let s, !Prefs.shared.look.floats else { return (restSize, false, false) }
+        let mm = (s.deviceDescription[.init("NSScreenNumber")] as? CGDirectDisplayID).map(CGDisplayScreenSize) ?? .zero
+        return (notch(points: s.frame.size, millimeters: mm, bar: s.frame.maxY - s.visibleFrame.maxY, scale: scale), false, true)
+    }
     static var restSize: CGSize { CGSize(width: (rest.width * scale).rounded(), height: (rest.height * scale).rounded()) }
     /// Smaller settings shrink the resting island only, because the pages need their room.
     static var openWidth: CGFloat { (wide * max(1, scale)).rounded() }
@@ -30,7 +47,7 @@ enum Island {
     /// How much room each page wants for its contents.
     static func page(_ t: NotchModel.Tab) -> CGFloat {
         switch t {
-        case .now: return Media.shared.track == nil ? 122 : Lyrics.shared.lines.isEmpty && !UpNext.shared.open ? 142 : 236
+        case .now: return Media.shared.track == nil || Lyrics.shared.lines.isEmpty && !UpNext.shared.open ? 138 : 232
         case .calendar: return CalendarStore.shared.authorized ? full : 122
         case .inbox: return KeyTap.trusted && !(Inbox.shared.notes.isEmpty && Inbox.shared.badges.isEmpty) ? 240 : 122
         case .shelf: return !Prefs.shared.clipboardOn ? 190 : Clipboard.shared.clips.isEmpty ? 160 : full
@@ -79,9 +96,11 @@ extension NotchLook {
     /// Darker at the top, clearer toward the bottom. `depth` moves the whole veil.
     var veil: Gradient {
         let d = min(1, max(0, depth)), c: Color = style == .light ? .white : .black
-        let stops: [(Double, Double)] = style == .light ? [(0.72, 0), (0.55, 0.5), (0.40, 1)] : [(0.92, 0), (0.66, 0.45), (0.44, 1)]
-        return Gradient(stops: stops.map { .init(color: c.opacity(min(0.97, $0.0 + (d - 0.5) * 0.44 * (0.4 + $0.1 * 0.6))), location: $0.1) })
+        let stops: [(Double, Double)] = style == .light ? [(0.72, 0), (0.55, 0.5), (0.40, 1)] : [(1, 0), (0.99, 0.30), (0.84, 0.50), (0.58, 0.74), (0.38, 1)]
+        return Gradient(stops: stops.map { .init(color: c.opacity(min(1, $0.0 + (d - 0.5) * 0.9 * $0.1)), location: $0.1) })
     }
+    /// Laid over the veil when there is something bright behind it, so words stay readable down to the lower edge.
+    static let shade = Gradient(stops: [(1, 0), (0.90, 0.50), (0.62, 0.74), (0.58, 1)].map { .init(color: .black.opacity($0.0), location: $0.1) })
 }
 
 /// A rounded shape that floats below the edge, or one that hangs from it and flares out where it meets a real notch.
@@ -94,13 +113,15 @@ struct IslandShape: Shape {
         let f = min(flare, r.height / 2), b = min(round, r.height - f, (r.width - 2 * f) / 2)
         var p = Path()
         p.move(to: CGPoint(x: r.minX, y: r.minY))
-        p.addQuadCurve(to: CGPoint(x: r.minX + f, y: r.minY + f), control: CGPoint(x: r.minX + f, y: r.minY))
+        /// A quarter of a circle around the corner between two points, as smooth as the edge of a real notch.
+        func bend(_ to: CGPoint, _ c: CGPoint) { let a = p.currentPoint ?? to, k: CGFloat = 0.5523; p.addCurve(to: to, control1: CGPoint(x: a.x + (c.x - a.x) * k, y: a.y + (c.y - a.y) * k), control2: CGPoint(x: to.x + (c.x - to.x) * k, y: to.y + (c.y - to.y) * k)) }
+        bend(CGPoint(x: r.minX + f, y: r.minY + f), CGPoint(x: r.minX + f, y: r.minY))
         p.addLine(to: CGPoint(x: r.minX + f, y: r.maxY - b))
-        p.addQuadCurve(to: CGPoint(x: r.minX + f + b, y: r.maxY), control: CGPoint(x: r.minX + f, y: r.maxY))
+        bend(CGPoint(x: r.minX + f + b, y: r.maxY), CGPoint(x: r.minX + f, y: r.maxY))
         p.addLine(to: CGPoint(x: r.maxX - f - b, y: r.maxY))
-        p.addQuadCurve(to: CGPoint(x: r.maxX - f, y: r.maxY - b), control: CGPoint(x: r.maxX - f, y: r.maxY))
+        bend(CGPoint(x: r.maxX - f, y: r.maxY - b), CGPoint(x: r.maxX - f, y: r.maxY))
         p.addLine(to: CGPoint(x: r.maxX - f, y: r.minY + f))
-        p.addQuadCurve(to: CGPoint(x: r.maxX, y: r.minY), control: CGPoint(x: r.maxX - f, y: r.minY))
+        bend(CGPoint(x: r.maxX, y: r.minY), CGPoint(x: r.maxX - f, y: r.minY))
         p.closeSubpath(); return p
     }
 }
@@ -113,7 +134,7 @@ struct Lens: View, Animatable {
         guard !Effects.plain, #available(macOS 26.0, *) else { return false }
         return NSGlassEffectView.instancesRespond(to: NSSelectorFromString("set_variant:")) && NSGlassEffectView.instancesRespond(to: NSSelectorFromString("_variant"))
     }()
-    static var on: Bool { ready && Prefs.shared.look.lens && !Island.solid }
+    static var on: Bool { ready && Prefs.shared.look.bend && !Island.solid }
     var round: CGFloat, light = false
     var animatableData: CGFloat { get { round } set { round = newValue } }
     var body: some View { if #available(macOS 26.0, *) { Pane(round: round, light: light).allowsHitTesting(false).accessibilityHidden(true) } }
@@ -189,7 +210,7 @@ struct LightMeter: NSViewRepresentable {
 private struct Frost: NSViewRepresentable {
     let light: Bool
     func makeNSView(context: Context) -> NSVisualEffectView { let v = NSVisualEffectView(); v.blendingMode = .behindWindow; v.state = .active; return v }
-    func updateNSView(_ v: NSVisualEffectView, context: Context) { v.material = light ? .popover : .hudWindow; v.appearance = NSAppearance(named: light ? .aqua : .darkAqua) }
+    func updateNSView(_ v: NSVisualEffectView, context: Context) { v.material = light ? .popover : .fullScreenUI; v.appearance = NSAppearance(named: .aqua) }
 }
 /// Keeps pieces of glass in one container, so they merge and split like drops of water.
 struct GlassGroup<C: View>: View {
@@ -201,7 +222,9 @@ struct GlassGroup<C: View>: View {
 extension View {
     /// The system's own glass in a shape, or its nearest material before macOS 26. Off, it costs nothing.
     @ViewBuilder func liquid(_ on: Bool, _ s: Cutout, light: Bool) -> some View {
-        if #available(macOS 26.0, *), !Effects.plain { glassEffect(on ? .clear : .identity, in: s) } else { background { if on { Frost(light: light).clipShape(s) } } }
+        // The brighter frost takes its color from the desktop, and the veil over it darkens it from the top.
+        // Before macOS 26 a material may blend only with its own window, so those versions get the older view, which always blends with the desktop.
+        background { if on { if #available(macOS 26.0, *), !Effects.plain { s.fill(.ultraThinMaterial).environment(\.colorScheme, .light) } else { Frost(light: light).clipShape(s) } } }
     }
 }
 
@@ -237,6 +260,8 @@ struct IslandBody<C: View, O: View>: View, Animatable {
     let light: Bool
     /// How full the pool is, see `LensBody`.
     let depth: Double
+    /// How much of the extra shade is on, from 0 to 1.
+    let shade: Double
     /// Open, or showing something to read.
     let grown: Bool
     @ViewBuilder var content: C
@@ -256,7 +281,10 @@ struct IslandBody<C: View, O: View>: View, Animatable {
         return ZStack(alignment: .top) {
             if on, lens { LensBody(depth: depth, shape: shape, light: light).frame(width: w, height: h).transition(.identity) }
             else if on { Group {
-                if clear { shape.fill(LinearGradient(gradient: look.veil, startPoint: .top, endPoint: .bottom)) }
+                if clear {
+                    shape.fill(LinearGradient(gradient: look.veil, startPoint: .top, endPoint: .bottom))
+                    if look.style == .glass { shape.fill(LinearGradient(gradient: NotchLook.shade, startPoint: .top, endPoint: .bottom)).opacity(shade) }
+                }
                 else { SkinFill(skin: look.style == .light ? Skin(.solid, RGB(hex: 0xf4f5f8), light: true) : look.style == .glass ? Skin(.solid) : look.face).clipShape(shape) }
             }.frame(width: w, height: h).transition(.identity) }
             shape.fill(.black).frame(width: w, height: h).opacity(grown ? 0 : 1).animation(Island.calm ? nil : grown ? .easeOut(duration: 0.34) : .easeIn(duration: 0.18), value: grown)
@@ -288,7 +316,7 @@ struct DawnLine: View {
             // A plain gradient seen through the outline. Stroking with the gradient itself would be painted by hand at every step.
             LinearGradient(stops: [.init(color: a.opacity(0), location: 0.04), .init(color: a, location: 0.3), .init(color: warm ? e : Color.white.opacity(0.9), location: 0.5), .init(color: warm ? e.opacity(0.8) : a, location: 0.7), .init(color: a.opacity(0), location: 0.96)], startPoint: .leading, endPoint: .trailing).mask { shape.stroke(.black, lineWidth: 2 + 2 * swell) }
                 .mask(alignment: .bottomLeading) { LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(width: w * full, height: max(6, edge)).mask { HStack(spacing: 0) { Color.black; LinearGradient(colors: [.black, full < 0.99 ? .clear : .black], startPoint: .leading, endPoint: .trailing).frame(width: min(18, w * 0.15)) } } }
-                .opacity(min(1, (warm ? 0.85 : 0.55) + (full < 1 ? 0.3 : 0) + 0.5 * swell))
+                .opacity(min(1, (grown ? (warm ? 0.85 : 0.55) + (full < 1 ? 0.3 : 0) : 0) + 0.5 * swell)) // at rest the island is plain black, like the notch it stands for
         }
         .animation(.easeInOut(duration: 0.8), value: mood).allowsHitTesting(false).accessibilityHidden(true)
         .onChange(of: alerts) { _, _ in

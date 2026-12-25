@@ -115,6 +115,8 @@ struct NotchView: View {
     private var look: NotchLook { prefs.look }
     /// Around a camera, so what is shown goes to either side of it. A floating island uses its whole width.
     private var real: Bool { model.real }
+    /// Touching the edge of the screen, with or without a camera.
+    private var hangs: Bool { model.hangs }
     private var job: Jobs.Job? { act.locked ? nil : jobs.active }
     private var level: Bool { if case .level = act.current { return true }; return false }
 
@@ -126,7 +128,7 @@ struct NotchView: View {
     /// What is going on, and what of it goes in the drop beside the island.
     private var live: [Live] { Live.now }
     private var second: Live? { look.duo && live.count > 1 && !model.open && act.current == nil && guide == nil && fits(width(live[0]) + drop + Droplet.away) ? live[1] : nil }
-    private var drop: CGFloat { real ? max(20, model.notch.height - 6) : model.notch.height }
+    private var drop: CGFloat { hangs ? max(20, model.notch.height - 6) : model.notch.height }
     /// The words beside each activity, which decide how wide it is.
     private func says(_ l: Live) -> String {
         switch l {
@@ -147,6 +149,8 @@ struct NotchView: View {
     }
     /// Whether the menus and icons leave this much room.
     private func fits(_ w: CGFloat) -> Bool { menus.free.map { $0 >= w + 8 } ?? true }
+    /// How much wider than the notch the island may get for `w` more, without touching a menu or an icon.
+    private func spare(_ w: CGFloat) -> CGFloat { min(w, menus.free.map { max(0, $0 - 8) * 2 } ?? w) }
     /// The line being sung.
     private var sung: String? { showsMedia && act.current == nil && !act.locked ? lyrics.line.flatMap { $0.isEmpty ? nil : $0 } : nil }
     private var showsStats: Bool { idle.0 != .nothing || idle.1 != .nothing || gadget != nil }
@@ -168,13 +172,13 @@ struct NotchView: View {
     }
     private var guide: Tour.Step? { act.locked ? nil : tour.step }
     private var size: CGSize {
-        // Beside a real camera the island flares out where it meets the edge, and that comes on top.
-        let n = model.notch, most = Island.openWidth + (real ? Self.flare * 2 : 0)
+        // An island at the edge flares out where it meets it, and that comes on top.
+        let n = model.notch, lip = model.lip * 2, most = Island.openWidth + (hangs ? Self.flare * 2 : 0)
         if let g = guide {
-            if let w = g.small { return CGSize(width: max(n.width + (real ? 60 : 0), w), height: n.height) }
+            if let w = g.small { return CGSize(width: max(n.width + (real ? 60 : 0), w) + lip, height: n.height) }
             return CGSize(width: most, height: model.height(g.height, bar: false))
         }
-        if model.open { return CGSize(width: most, height: model.height(Island.page(model.tab))) }
+        if model.open { return CGSize(width: most, height: model.openHeight) }
         let under: CGFloat = real ? n.height : 0
         if greeting != nil { return CGSize(width: min(most, max(340, n.width + 100)), height: under + 88) }
         if message != nil { return CGSize(width: min(most, max(340, n.width + 100)), height: under + 62) }
@@ -183,10 +187,10 @@ struct NotchView: View {
         if hide { return CGSize(width: n.width, height: 0) }
         let swell: CGFloat = model.near ? 1 : 0
         if real {
-            let w = n.width + wing * 2 + 12 + swell * 10
+            let w = n.width + wing * 2 + lip + swell * 10
             if level, look.hud == .bar { return CGSize(width: w, height: n.height + 26) }
             if level, look.hud == .slim { return CGSize(width: w, height: n.height + 8) }
-            if sung != nil { return CGSize(width: n.width + max(wing * 2, 130) + 12, height: n.height + 24) }
+            if sung != nil { return CGSize(width: n.width + max(wing * 2, spare(130)) + lip, height: n.height + 24) }
             return CGSize(width: w, height: n.height + swell * 3)
         }
         var w = n.width, h = n.height
@@ -195,16 +199,16 @@ struct NotchView: View {
             if level { if look.hud == .bar { w = max(w, 168); h += 15 } else if look.hud == .slim { w = max(w, 118); h += 5 } }
         } else if let l = live.first {
             let extra = width(l); if fits(extra / 2) { w += extra }
-            if let s = sung { w = max(w, 18 + 21 + 16 + 20 + Island.width(s, 11.5)) }
+            if let s = sung { w = max(w, n.width + spare(max(0, 18 + 21 + 16 + 20 + Island.width(s, 11.5) - n.width))) }
         }
-        return CGSize(width: min(most, w) + swell * 10, height: h + swell * 2)
+        return CGSize(width: min(most, w + lip) + swell * 10, height: h + swell * 2)
     }
     private static let flare: CGFloat = 12
     /// The size with the pull of a swipe.
     private var whole: CGSize { let s = size; return CGSize(width: s.width, height: max(0, s.height + (s.height > 0 ? model.pull : 0))) }
-    /// Fully round while small. Open, the corner that everything inside nests in.
+    /// A notch at the edge, or fully round where it floats. Open, the corner that everything inside nests in.
     private var shape: IslandShape {
-        if real { return IslandShape(round: grown ? 32 : 11 + max(0, model.pull) * 0.5, flare: grown ? Self.flare : 6, hangs: true) }
+        if hangs { return IslandShape(round: grown ? 32 : model.round + max(0, model.pull) * 0.5, flare: grown ? Self.flare : model.lip, hangs: true) }
         return IslandShape(round: grown ? Island.corner : min(Island.corner, size.height / 2 + max(0, model.pull) * 0.4))
     }
     private var edge: Color? {
@@ -214,10 +218,13 @@ struct NotchView: View {
     /// Open, or showing something to read. Otherwise the island is small and black.
     private var grown: Bool { if let g = guide { return g.small == nil }; return model.open || message != nil || greeting != nil || arrival != nil }
     /// Dark words: always in the light style, and in glass when what lies behind is bright.
-    private var pale: Bool { look.style == .glass && listens ? model.bright : look.face.pale }
-    private var listens: Bool { look.liquid && Lens.on && LightMeter.ready }
+    private var pale: Bool { look.style == .glass && Lens.on && listens ? model.bright : look.face.pale }
+    /// Whether the island hears how bright the page behind it is.
+    private var listens: Bool { look.liquid && LightMeter.ready && (Lens.on || look.style == .glass && look.adapts) }
+    /// Darker over something bright. Where macOS can't tell, it is a little darker all the time.
+    private var shade: Double { look.style == .glass && look.liquid && !Lens.on && look.adapts ? (LightMeter.ready ? (model.bright ? 1 : 0) : 0.5) : 0 }
     private var scheme: ColorScheme { pale && grown ? .light : .dark }
-    private var mood: DawnLine.Mood { showsMedia ? .music : bat.present && bat.charging && !act.locked ? .charge(Double(bat.percent) / 100) : .calm }
+    private var mood: DawnLine.Mood { showsMedia && look.coverGlow ? .music : bat.present && bat.charging && !act.locked ? .charge(Double(bat.percent) / 100) : .calm }
     var body: some View {
         let s = size, shape = shape, two = second, d = drop, dark = Skin(.solid)
         let whole = whole
@@ -225,17 +232,18 @@ struct NotchView: View {
             ZStack(alignment: .top) {
                 if let l = two {
                     ZStack { LiveDrop(live: l, size: d).id(l).transition(Effects.swap) }.modifier(Budding(gap: Droplet.away, size: d, skin: dark))
-                        .offset(x: s.width / 2 - (real ? 6 : 0) + d / 2, y: (real ? 3 : 0) + (model.near ? 1 : 0)).transition(.modifier(active: Budding(gap: -d, size: d, skin: dark), identity: Budding(gap: Droplet.away, size: d, skin: dark)))
+                        .offset(x: s.width / 2 - model.lip + d / 2, y: (hangs ? 3 : 0) + (model.near ? 1 : 0)).transition(.modifier(active: Budding(gap: -d, size: d, skin: dark), identity: Budding(gap: Droplet.away, size: d, skin: dark)))
                 }
-                IslandBody(look: look, size: whole, shape: shape, light: pale, depth: look.depth + (look.style == .light && listens && !model.bright ? 0.5 : 0), grown: grown) {
+                IslandBody(look: look, size: whole, shape: shape, light: pale, depth: look.depth + (look.style == .light && listens && !model.bright ? 0.5 : 0), shade: shade, grown: grown) {
                     ZStack(alignment: .top) {
-                        if model.open, look.artGlow, model.tab == .now, let a = media.art { Glow(art: a, full: look.style == .custom && look.player == .glass).opacity(look.liquid ? 0.4 : 1).frame(width: s.width, height: s.height).mask { if look.liquid, Lens.on { LensBody.pool(shape) } else { Rectangle() } }.transition(.opacity) }
+                        if model.open, look.coverGlow, model.tab == .now, let a = media.art { Glow(art: a, full: look.style == .custom && look.player == .glass).opacity(look.liquid ? 0.4 : 1).frame(width: s.width, height: s.height).mask { if look.liquid, Lens.on { LensBody.pool(shape) } else { Rectangle() } }.transition(.opacity) }
                         inside
                     }.environment(\.colorScheme, scheme)
                 } edge: { shape in if s.height > 0 {
-                    if look.style == .custom, edge == nil, let r = look.skin.rim { shape.stroke(r, lineWidth: 2.4).mask(alignment: .bottom) { Rectangle().padding(.top, real ? 1.5 : 0) } }
-                    if let e = edge { shape.stroke(e, lineWidth: CGFloat(look.outlineWidth) * 2).mask(alignment: .bottom) { Rectangle().padding(.top, real ? 1.5 : 0) } }
-                    if look.dawn { DawnLine(shape: shape, mood: mood, grown: grown, alerts: alerts) }
+                    if grown, look.style == .custom, edge == nil, let r = look.skin.rim { shape.stroke(r, lineWidth: 2.4).mask(alignment: .bottom) { Rectangle().padding(.top, hangs ? 1.5 : 0) } }
+                    if grown, edge == nil, look.liquid, !Lens.on { shape.stroke(LinearGradient(colors: [.white.opacity(0), .white.opacity(pale ? 0.5 : 0.24)], startPoint: UnitPoint(x: 0.5, y: 0.35), endPoint: .bottom), lineWidth: 1.6) }
+                    if let e = edge { shape.stroke(e, lineWidth: CGFloat(look.outlineWidth) * 2).mask(alignment: .bottom) { Rectangle().padding(.top, hangs ? 1.5 : 0) } }
+                    if look.horizon { DawnLine(shape: shape, mood: mood, grown: grown, alerts: alerts) }
                 } }
                 .background(alignment: .top) { if listens, grown || model.near { LightMeter { v in model.lit(v) }.frame(width: s.width, height: s.height) } }
                 .scaleEffect(x: stretch, y: 1, anchor: .top)
@@ -261,13 +269,13 @@ struct NotchView: View {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { withAnimation(.spring(response: 0.3, dampingFraction: 0.45)) { stretch = 1 } } }
     }
     @ViewBuilder private var inside: some View {
-        let under: CGFloat = real ? model.notch.height : 0, whole = whole, side = Island.pad + (real ? Self.flare : 0)
+        let under: CGFloat = real ? model.notch.height : 0, whole = whole, side = Island.pad + (hangs ? Self.flare : 0)
         if let g = guide {
             if g.small == nil { TourView(step: g).id(g.key).transition(Effects.swap).padding(.top, real ? under + 6 : Island.pad).padding(.horizontal, side).padding(.bottom, Island.pad).frame(width: whole.width, height: whole.height, alignment: .top) }
             else { TourHint(step: g).id(g.key).frame(height: model.notch.height).frame(width: whole.width, height: whole.height, alignment: .top).transition(Effects.swap) }
         }
         else if model.open || model.warm {
-            let on = model.open, room = CGSize(width: Island.openWidth + (real ? Self.flare * 2 : 0), height: model.height(Island.page(model.tab)))
+            let on = model.open, room = CGSize(width: Island.openWidth + (hangs ? Self.flare * 2 : 0), height: model.openHeight)
             OpenPanel(model: model, space: space, lead: on, close: close).padding(.top, real ? under + 6 : Island.pad).padding(.horizontal, side).padding(.bottom, Island.pad).frame(width: room.width, height: room.height, alignment: .top)
                 .opacity(on ? 1 : 0).scaleEffect(on ? 1 : 0.94, anchor: .top).allowsHitTesting(on).accessibilityHidden(!on)
         }
@@ -276,7 +284,7 @@ struct NotchView: View {
         else if let g = greeting { EarCard(name: g.0, kind: g.1, power: g.2, on: g.3).padding(.top, under + (real ? 4 : 11)).padding(.horizontal, 20).frame(width: whole.width, height: whole.height, alignment: .top).transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .top))) }
         else if let a = arrival { ArrivalCard(url: a.0, count: a.1).padding(.top, under + (real ? 4 : 10)).padding(.horizontal, 18).frame(width: whole.width, height: whole.height, alignment: .top).transition(.opacity) }
         else { Group {
-            closed.frame(height: model.notch.height).padding(.horizontal, real ? 14 : 0).transition(.opacity)
+            closed.frame(height: model.notch.height).padding(.horizontal, model.lip + (real ? 8 : 0)).transition(.opacity)
             if real, let s = sung { Text(s).font(.system(size: 11.5, weight: .medium)).lineLimit(1).minimumScaleFactor(0.75).foregroundStyle(.white.opacity(0.85)).id(s).transition(Effects.swap).padding(.horizontal, 22).padding(.top, model.notch.height + 2) }
             if level, case .level(_, let v, let m) = act.current { below(m ? 0 : v) }
         }.frame(width: whole.width, height: whole.height, alignment: .top).environment(\.colorScheme, .dark) }
@@ -290,7 +298,7 @@ struct NotchView: View {
 
     @ViewBuilder private var closed: some View {
         if let c = act.current { BriefRow(b: c.brief(look, real: real), real: real, gap: model.notch.width - 14, wing: wing).id(c.kind).transition(Effects.swap) }
-        else if let l = live.first, !real || wing > 0 { row(l).font(.system(size: 12, weight: .medium)).monospacedDigit().padding(.horizontal, real ? 6 : l == .music ? 4 : 10).id(l).transition(Effects.swap) }
+        else if let l = live.first, !real || wing > 0 { row(l).font(.system(size: 12, weight: .medium)).monospacedDigit().padding(.horizontal, real ? 6 : l == .music && !hangs ? 4 : 10).id(l).transition(Effects.swap) }
         else if showsStats, !real || wing > 0 {
             HStack(spacing: 4) { if let g = gadget, gadgetLeft { GadgetTag(g: g) } else { readout(idle.0) }; Spacer(minLength: 0); if let g = gadget, !gadgetLeft { GadgetTag(g: g) } else { readout(idle.1) } }
                 .font(.system(size: real ? 11 : 10.5, weight: .medium)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8).padding(.horizontal, real ? 2 : 10)
@@ -308,8 +316,8 @@ struct NotchView: View {
                 case .stopwatch: Image(systemName: watch.running ? "stopwatch" : "pause.fill").foregroundStyle(Theme.ember)
                 case .phone: Image(systemName: "iphone").foregroundStyle(Theme.accent)
                 case .download: Image(systemName: "arrow.down.circle").foregroundStyle(Theme.accent)
-                case .music: Artwork(size: z, space: space, lead: !model.open).clipShape(RoundedRectangle(cornerRadius: real ? 0 : z / 2, style: .continuous))
-                case .agent: Image(systemName: "brain").foregroundStyle(Theme.accent)
+                case .music: Artwork(size: z, space: space, lead: !model.open).clipShape(RoundedRectangle(cornerRadius: hangs ? 0 : z / 2, style: .continuous))
+                case .agent: Helper(size: z).padding(.leading, hangs ? -2 : 0)
                 case .asking: Image(systemName: "hand.raised.fill").foregroundStyle(Theme.ember)
                 case .awake: Image(systemName: "cup.and.saucer.fill").font(.system(size: 11)).foregroundStyle(Theme.accent)
                 }
@@ -321,8 +329,8 @@ struct NotchView: View {
             case .stopwatch: TimelineView(.periodic(from: .now, by: watch.running ? 1 : 60)) { _ in Text(Stopwatch.clock(watch.time())).foregroundStyle(Theme.ember) }
             case .phone: Ring(value: phone.coming?.share ?? 0, tint: Theme.accent) { EmptyView() }.frame(width: 14, height: 14)
             case .download: Text(says(.download)).lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(Theme.accent)
-            case .music: if let g = gadget { EarRing(value: g.percent, size: z).help("\(g.name), \(g.percent)%") }; Wave(on: true, tint: media.tint, style: look.wave).padding(.trailing, real ? 0 : 6)
-            case .agent: Wave(on: true, tint: Theme.accent, style: .dots)
+            case .music: if let g = gadget { EarRing(value: g.percent, size: z).help("\(g.name), \(g.percent)%") }; Wave(on: true, tint: media.tint, style: look.wave).padding(.trailing, hangs ? 0 : 6)
+            case .agent: EmptyView()
             case .asking: Text(says(.asking)).lineLimit(1).foregroundStyle(Theme.ember)
             case .awake: TimelineView(.periodic(from: .now, by: 20)) { _ in Text(says(.awake)).lineLimit(1).foregroundStyle(Theme.accent) }
             }
@@ -467,7 +475,7 @@ struct OpenPanel: View {
     var body: some View {
         let tabs = NotchModel.Tab.shown(prefs.look)
         VStack(spacing: Island.stripGap) {
-            PageStrip(model: model)
+            if !model.bare { PageStrip(model: model).transition(.opacity.combined(with: .offset(y: -10))) }
             ZStack(alignment: .top) { page.id(model.tab).transition(.asymmetric(insertion: .offset(x: 34 * model.way).combined(with: .opacity), removal: .opacity.animation(.easeOut(duration: 0.1)))) }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -494,6 +502,21 @@ struct OpenPanel: View {
     }
 }
 
+/// A small creature made of blocks that keeps you company while a coding assistant works. Drawn here, one block at a time.
+struct Helper: View {
+    let size: CGFloat
+    private static let steps = [["..o...o..", "...ooo...", ".ooooooo.", "oo.ooo.oo", "ooooooooo", ".o.....o."], ["...o.o...", "...ooo...", ".ooooooo.", "oo.ooo.oo", "ooooooooo", "..o...o.."]]
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: Island.calm ? 60 : 0.6)) { t in
+            let n = Int(t.date.timeIntervalSinceReferenceDate / 0.6) % 2, u = size / 7.5
+            HStack(spacing: 4) {
+                Canvas { c, _ in for (y, l) in Self.steps[n].enumerated() { for (x, s) in l.enumerated() where s == "o" { c.fill(Path(CGRect(x: CGFloat(x) * u, y: CGFloat(y) * u, width: u + 0.3, height: u + 0.3)), with: .color(Theme.ember)) } } }.frame(width: u * 9, height: u * 6)
+                Image(systemName: "sparkle").font(.system(size: size * 0.42, weight: .bold)).foregroundStyle(Theme.ember).opacity(n == 0 ? 1 : 0.55)
+            }
+        }
+    }
+}
+
 struct Scrubber: View {
     @ObservedObject var m = Media.shared
     /// The times beside the line instead of under it.
@@ -503,9 +526,9 @@ struct Scrubber: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: m.playing ? 0.5 : 60)) { _ in
             let d = m.duration, p = drag ?? m.position
-            let left = clock(p), rest = d > 0 ? "-" + clock(max(0, d - p)) : ""
+            let left = m.track == nil ? "-:--" : clock(p), rest = m.track == nil ? "-:--" : d > 0 ? "-" + clock(max(0, d - p)) : ""
             let bar = GeometryReader { g in
-                Meter(value: d > 0 ? p / d : 0, tint: Theme.tone(m.tint)).frame(maxHeight: .infinity).contentShape(Rectangle())
+                Meter(value: d > 0 && m.track != nil ? p / d : 0, tint: m.track == nil ? Theme.ink : Theme.tone(m.tint)).frame(maxHeight: .infinity).contentShape(Rectangle())
                     .gesture(DragGesture(minimumDistance: 0)
                         .onChanged { if d > 0 { drag = min(1, max(0, $0.location.x / g.size.width)) * d } }
                         .onEnded { _ in if let x = drag { m.seek(x) }; drag = nil })

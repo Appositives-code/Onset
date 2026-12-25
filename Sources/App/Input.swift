@@ -3,6 +3,14 @@ import ApplicationServices
 import Carbon.HIToolbox
 import SwiftUI
 
+/// When an event happened, in seconds. Its stamp counts nanoseconds on Intel, but Apple silicon has a slower clock and may count that instead. So it is read in whichever unit lands nearest to now.
+enum EventClock {
+    static let tick: Double = { var b = mach_timebase_info_data_t(); mach_timebase_info(&b); return b.denom == 0 ? 1 : Double(b.numer) / Double(b.denom) }()
+    static func seconds(_ stamp: UInt64, now: UInt64 = mach_absolute_time(), tick: Double = tick) -> Double {
+        let raw = Double(stamp), at = Double(now) * tick; return (abs(raw * tick - at) < abs(raw - at) ? raw * tick : raw) / 1e9
+    }
+}
+
 /// Listens to the mouse and keyboard for the tools that need it, on its own thread so a busy moment in the app never makes input stutter.
 final class Input {
     static let shared = Input()
@@ -126,7 +134,7 @@ final class Input {
         if middle { if type == .leftMouseUp { middle = false }; return post(middle: type, p) }
         if eaten { if up { eaten = false }; return false }
         if r.on.contains(.clickFilter), leftKind, !r.mouse.skip.contains(app) {
-            let t = Double(e.timestamp) / 1e9
+            let t = EventClock.seconds(e.timestamp)
             if down, !clicks.down(0, at: t, window: r.mouse.clickWindow) { return false }
             if up, !clicks.release(0, at: t) { return false }
         }
@@ -183,7 +191,7 @@ final class Input {
     private var clearTyped = false
     private func key(_ type: CGEventType, _ e: CGEvent, _ r: Rules, _ app: String) -> Bool {
         if r.locked { DispatchQueue.main.async { Cleaning.shared.key(type, Int(e.getIntegerValueField(.keyboardEventKeycode)), e.flags) }; return false }
-        let code = e.getIntegerValueField(.keyboardEventKeycode), again = e.getIntegerValueField(.keyboardEventAutorepeat) != 0, t = Double(e.timestamp) / 1e9
+        let code = e.getIntegerValueField(.keyboardEventKeycode), again = e.getIntegerValueField(.keyboardEventAutorepeat) != 0, t = EventClock.seconds(e.timestamp)
         if r.on.contains(.superKey), !r.keys.superSkip.contains(app) {
             let s = r.keys.source
             if code == s.code, type == .flagsChanged || s == .capsLock {

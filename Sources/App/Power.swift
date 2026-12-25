@@ -10,11 +10,15 @@ final class Power: ObservableObject {
         var id: String { rawValue }
         var title: String { ["quiet": "Quiet", "balanced": "Balanced", "boost": "Full power"][rawValue]! }
         var symbol: String { ["quiet": "leaf", "balanced": "circle.lefthalf.filled", "boost": "bolt"][rawValue]! }
-        var blurb: String { ["quiet": "Low Power Mode on, cooler and silent", "balanced": "Everything set the way macOS ships it", "boost": "Low Power Mode off, fans raised early to prevent slowdowns"][rawValue]! }
+        var blurb: String { ["quiet": "Low Power Mode on, cooler and silent", "balanced": "Everything set the way macOS ships it", "boost": Chip.here == .apple ? "High Power Mode, for long, heavy work" : "Low Power Mode off, fans raised early to prevent slowdowns"][rawValue]! }
+        /// Onset raises the fans itself on Intel only. On Apple silicon full power is macOS's own High Power Mode, on the Macs that have one.
+        static func offered(_ c: Chip = .here, high: Bool) -> [Profile] { c == .intel || high ? allCases : [.quiet, .balanced] }
     }
     @Published var installed = false
     @Published var lowPower = false
     @Published var gpuMode: Int?          // 0 integrated, 1 discrete, 2 automatic
+    /// macOS's High Power Mode. Nil on Macs without one.
+    @Published var highPower: Bool?
     @Published var fanPercent: Double?    // nil means macOS is in charge
     /// Keeps the CPU between two temperatures. It carries on the next time Onset opens.
     @Published var keep = Saved.read("fanKeep", KeepRange(), .standard) { didSet { Saved.write(keep, "fanKeep", .standard) } }
@@ -30,8 +34,9 @@ final class Power: ObservableObject {
     static let sock = "/var/run/app.cove.helper.sock"
 
     var profile: Profile? {
-        if keep.on { return nil }
+        if keep.on && Chip.here == .intel { return nil }
         if lowPower && fanPercent == nil { return .quiet }
+        if highPower == true { return .boost }
         if !lowPower && fanPercent == nil && (gpuMode == nil || gpuMode == 2) { return .balanced }
         if !lowPower, let f = fanPercent, f >= 60 { return .boost }
         return nil
@@ -57,14 +62,18 @@ final class Power: ObservableObject {
         q.async {
             let up = Self.ask("ping") != nil
             let s = String(data: run("/usr/bin/pmset", ["-g"]).out, encoding: .utf8) ?? ""
-            var vals: [String: Int] = [:]
-            for line in s.split(separator: "\n") {
-                let f = line.split(separator: " ")
-                if f.count > 1, let n = Int(f[1]) { vals[String(f[0])] = n }
-            }
-            let low = vals["lowpowermode"] == 1, gpu = vals["gpuswitch"]
-            DispatchQueue.main.async { self.installed = up; self.lowPower = low; self.gpuMode = gpu }
+            let m = Self.modes(s, able: Self.able)
+            DispatchQueue.main.async { self.installed = up; self.lowPower = m.low; self.gpuMode = m.gpu; self.highPower = m.high }
         }
+    }
+    /// What this Mac can change, asked once.
+    private static let able = String(data: run("/usr/bin/pmset", ["-g", "cap"]).out, encoding: .utf8) ?? ""
+    /// Reads pmset's list. Some Macs name the low, normal and high modes in one setting called powermode, others keep one for each.
+    static func modes(_ now: String, able: String) -> (low: Bool, gpu: Int?, high: Bool?) {
+        var vals: [String: Int] = [:]
+        for line in now.split(separator: "\n") { let f = line.split(separator: " "); if f.count > 1, let n = Int(f[1]) { vals[String(f[0])] = n } }
+        let has = able.split(whereSeparator: \.isWhitespace).contains("highpowermode")
+        return (vals["lowpowermode"] == 1 || vals["powermode"] == 1, vals["gpuswitch"], has ? vals["highpowermode"] == 1 || vals["powermode"] == 2 : nil)
     }
     private func heartbeat() {
         guard installed, fanPercent != nil else { return }
@@ -78,7 +87,7 @@ final class Power: ObservableObject {
     }
     /// Every step sends a speed, which also tells the helper that Onset is still running.
     private func keepStep() {
-        guard installed, keep.on, !asleep else { return }; let r = keep
+        guard Chip.here == .intel, installed, keep.on, !asleep else { return }; let r = keep
         q.async {
             let t = SMC.shared.read()
             DispatchQueue.main.async {
@@ -120,13 +129,30 @@ final class Power: ObservableObject {
             for c in cmds { let r = Self.ask(c); if r != "ok" { fail = r ?? "The helper did not answer."; break } }
             DispatchQueue.main.async {
                 self.busy = false
-                if let f = fail { self.message = f == "err hot" ? "The CPU is above 92°C, so macOS keeps control of the fans." : "That setting could not be changed (\(f))." } else { then() }
+                if let f = fail { self.message = Self.explain(f) } else { then() }
                 self.refresh()
             }
         }
     }
+    static func explain(_ f: String) -> String {
+        switch f {
+        case "err hot": return "The CPU is above 92°C, so macOS keeps control of the fans."
+        case "err fans": return "On Apple silicon, macOS keeps control of the fans."
+        case "err unknown": return "The helper is from an older Onset. Remove it below, then install it again."
+        default: return "That setting could not be changed (\(f))."
+        }
+    }
     func apply(_ p: Profile) {
         let gpu = gpuMode != nil; endKeep()
+        if Chip.here == .apple {
+            let had = highPower == true
+            switch p {
+            case .quiet: send((had ? ["highpower 0"] : []) + ["lowpower 1"]) {}
+            case .balanced: send((had ? ["highpower 0"] : []) + ["lowpower 0"]) {}
+            case .boost: send(["lowpower 0", "highpower 1"]) {}
+            }
+            return
+        }
         switch p {
         case .quiet: send(["fan auto", "lowpower 1"]) { self.fanPercent = nil }
         case .balanced: send(["fan auto", "lowpower 0"] + (gpu ? ["gpu 2"] : [])) { self.fanPercent = nil }

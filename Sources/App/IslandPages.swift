@@ -46,58 +46,34 @@ struct NowTab: View {
     @ObservedObject var m = Media.shared
     var space: Namespace.ID?, lead = true
     var body: some View {
-        if let t = m.track {
-            VStack(spacing: 11) {
-                HStack(spacing: 13) {
-                    Button { m.openPlayer() } label: {
-                        Artwork(size: 58, space: space, lead: lead).overlay { if tools.has(.movingCovers) { CoverAlive(size: 58) } }.overlay(alignment: .bottomTrailing) { if m.art != nil, let i = m.appIcon { Image(nsImage: i).resizable().frame(width: 20, height: 20).offset(x: 6, y: 5) } }
-                    }.buttonStyle(.plain).help("Open the player").accessibilityLabel("Open the player")
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(t.title).font(.system(size: 15, weight: .semibold)).lineLimit(1)
-                        Text(t.artist.isEmpty ? t.album : t.artist).font(.system(size: 12.5)).foregroundStyle(Theme.dim).lineLimit(1)
-                    }
-                    Spacer(minLength: 4); Wave(on: m.playing, tint: Theme.tone(m.tint)).padding(.trailing, 3)
-                }.frame(height: 58)
-                if next.open { UpNextView().frame(height: 83) } else if !words.lines.isEmpty { LyricsView().frame(height: 83).mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.24), .init(color: .black, location: 0.76), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)) }
-                Scrubber(inline: true)
-                HStack(spacing: 0) {
-                    small("shuffle", "Shuffle") { m.send(.shuffle) }; Spacer(minLength: 0)
-                    big("backward.fill", 17, "Previous track") { m.send(.previous) }; Spacer(minLength: 0)
-                    big(m.playing ? "pause.fill" : "play.fill", 27, m.playing ? "Pause" : "Play") { m.send(.toggle) }; Spacer(minLength: 0)
-                    big("forward.fill", 17, "Next track") { m.send(.next) }; Spacer(minLength: 0)
-                    if UpNext.can(t.bundle) { MediaButton(s: "list.bullet", z: 13, t: next.open ? "Hide what's next" : "What's next", tint: next.open ? Theme.accent : Theme.dim) { next.toggle() }; Spacer(minLength: 0) }
-                    OutputMenu().foregroundStyle(Theme.dim).contextMenu { Button("Repeat") { m.send(.repeats) } }
-                }.frame(height: 40)
-            }
-        } else { DayGlance() }
+        let t = m.track
+        VStack(spacing: 13) {
+            HStack(spacing: 14) {
+                Button { m.openPlayer() } label: {
+                    Artwork(size: 46, space: space, lead: lead).overlay { if t != nil, tools.has(.movingCovers) { CoverAlive(size: 46) } }
+                }.buttonStyle(.plain).disabled(t == nil).help("Open the player").accessibilityLabel("Open the player")
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(t?.title ?? "Not Playing").font(.system(size: 14, weight: .semibold)).foregroundStyle(t == nil ? Theme.dim : Theme.ink).lineLimit(1)
+                    if let t { Text(t.artist.isEmpty ? t.album : t.artist).font(.system(size: 12.5)).foregroundStyle(Theme.dim).lineLimit(1) }
+                }
+                Spacer(minLength: 4)
+                if t == nil { HStack(spacing: 2.2) { ForEach(0..<6, id: \.self) { _ in Circle().fill(Theme.dim).frame(width: 2, height: 2) } }.accessibilityHidden(true) } else { Wave(on: m.playing, tint: Theme.tone(m.tint)) }
+            }.frame(height: 46).padding(.horizontal, 6)
+            if t != nil { if next.open { UpNextView().frame(height: 81) } else if !words.lines.isEmpty { LyricsView().frame(height: 81).mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.24), .init(color: .black, location: 0.76), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)) } }
+            Scrubber(inline: true).padding(.horizontal, 6).disabled(t == nil)
+            HStack(spacing: 0) {
+                small("shuffle", "Shuffle") { m.send(.shuffle) }.opacity(t == nil ? 0 : 1).disabled(t == nil); Spacer(minLength: 0)
+                big("backward.fill", 17, "Previous track") { m.send(.previous) }; Spacer(minLength: 0)
+                big(m.playing ? "pause.fill" : "play.fill", 28, m.playing ? "Pause" : "Play") { m.send(.toggle) }; Spacer(minLength: 0)
+                big("forward.fill", 17, "Next track") { m.send(.next) }; Spacer(minLength: 0)
+                if let t, UpNext.can(t.bundle) { MediaButton(s: "list.bullet", z: 13, t: next.open ? "Hide what's next" : "What's next", tint: next.open ? Theme.accent : Theme.dim) { next.toggle() }; Spacer(minLength: 0) }
+                OutputMenu().foregroundStyle(Theme.dim).contextMenu { Button("Repeat") { m.send(.repeats) } }
+            }.frame(height: 40)
+        }.padding(.top, 5)
     }
     private func small(_ s: String, _ t: String, _ a: @escaping () -> Void) -> some View { MediaButton(s: s, z: 13, t: t, tint: Theme.dim, a: a) }
     private func big(_ s: String, _ z: CGFloat, _ t: String, _ a: @escaping () -> Void) -> some View { Button(action: a) { Image(systemName: s).font(.system(size: z)).frame(width: 48, height: 40).contentShape(Rectangle()).morphs() }.buttonStyle(.plain).accessibilityLabel(t) }
 }
-/// Shown when nothing plays: the date, and what is next.
-struct DayGlance: View {
-    @ObservedObject var cal = CalendarStore.shared
-    @ObservedObject var bat = Battery.shared
-    var body: some View {
-        HStack(alignment: .top, spacing: 18) {
-            TimelineView(.everyMinute) { t in
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(t.date, format: .dateTime.weekday(.wide)).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Theme.accent)
-                    Text(t.date, format: .dateTime.day()).font(.system(size: 46, weight: .medium)).monospacedDigit().frame(height: 52)
-                    Text(t.date, format: .dateTime.month(.wide)).font(.system(size: 12.5)).foregroundStyle(Theme.dim)
-                    Spacer(minLength: 0)
-                    if bat.present { HStack(spacing: 4) { Image(systemName: bat.symbol).foregroundStyle(bat.charging ? Theme.accent : bat.percent <= 20 ? Theme.flare : Theme.dim); Text("\(bat.percent)%") }.font(.system(size: 11.5)).foregroundStyle(Theme.dim).monospacedDigit().help(bat.status) }
-                }
-            }.frame(width: 92, alignment: .leading)
-            VStack(alignment: .leading, spacing: 8) {
-                if !cal.authorized { Text("See what's next").font(.system(size: 13, weight: .semibold)); Text("Your events and their Join buttons can sit here.").font(.system(size: 12)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true); Button("Connect Calendar") { cal.ask() }.buttonStyle(Pill()) }
-                else if cal.items.isEmpty { Text("Nothing planned").font(.system(size: 13, weight: .semibold)); Text("Today and tomorrow are clear. Play something and it shows up here.").font(.system(size: 12)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true) }
-                else { ForEach(cal.items.prefix(3)) { EventRow(i: $0, day: true) } }
-            }.frame(maxWidth: .infinity, alignment: .leading).padding(.top, 1)
-        }.frame(maxHeight: .infinity, alignment: .top)
-    }
-}
-
 struct CalendarTab: View {
     @ObservedObject var cal = CalendarStore.shared
     @State private var day = Calendar.current.startOfDay(for: Date())
@@ -272,7 +248,7 @@ struct PowerTab: View {
         VStack(alignment: .leading, spacing: 10) {
             EarModeRow()
             if !bat.devices.isEmpty { ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 16) { ForEach(bat.devices) { GadgetTag(g: $0, name: true) } } }.font(.system(size: 11.5, weight: .medium)).frame(height: 18) }
-            HStack(spacing: 8) { ForEach(Power.Profile.allCases) { x in
+            HStack(spacing: 8) { ForEach(Power.Profile.offered(high: p.highPower != nil)) { x in
                 let on = p.installed && p.profile == x
                 Button { p.apply(x) } label: { VStack(spacing: 7) { Image(systemName: x.symbol).font(.system(size: 18)).foregroundStyle(on ? Theme.paper : Theme.accent).frame(height: 22); Text(x.title).font(.system(size: 12.5, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8) }.foregroundStyle(on ? Theme.paper : Theme.ink).frame(maxWidth: .infinity).frame(height: 76).tile(on, corner: Island.inner) }
                     .buttonStyle(.plain).disabled(!p.installed || p.busy).help(x.blurb).accessibilityAddTraits(on ? .isSelected : [])

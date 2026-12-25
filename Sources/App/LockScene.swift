@@ -121,9 +121,9 @@ struct LockSky: View {
     private var sky: some View {
         ZStack {
             Color.black
-            if full, let a = m.art { still(a, alive.player).frame(width: size.width, height: size.height * LockPlan.reach).clipped().opacity(up ? 1 : 0) } else if let a = m.art { Image(nsImage: Self.few(a)).resizable().interpolation(.high).opacity(up ? 0.85 : 0) }
+            if full, let a = m.art { still(a, alive.player).frame(width: size.width, height: size.height * LockPlan.reach).clipped().opacity(up ? 1 : 0) } else if p.look.coverGlow, let a = m.art { Image(nsImage: Self.few(a)).resizable().interpolation(.high).opacity(up ? 0.85 : 0) }
             LinearGradient(colors: [.black.opacity(0.42), .black.opacity(full ? 0.08 : 0.2), .black.opacity(0.55)], startPoint: .top, endPoint: .bottom)
-            if !full { EllipticalGradient(colors: [m.tint.opacity(0.5), m.tint.opacity(0)], center: UnitPoint(x: 0.5, y: 0.66), startRadiusFraction: 0, endRadiusFraction: 0.42).opacity(up ? 1 : 0) }
+            if !full, p.look.coverGlow { EllipticalGradient(colors: [m.tint.opacity(0.5), m.tint.opacity(0)], center: UnitPoint(x: 0.5, y: 0.66), startRadiusFraction: 0, endRadiusFraction: 0.42).opacity(up ? 1 : 0) }
         }
     }
     @ViewBuilder private func cover(_ z: CGFloat) -> some View {

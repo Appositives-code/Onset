@@ -29,6 +29,19 @@ final class SMC {
         "Th1H": ("Heat pipe, left", .body), "Th2H": ("Heat pipe, right", .body), "TW0P": ("Wi-Fi", .other), "TPCD": ("Platform controller", .other),
         "Tm0P": ("Logic board", .other), "TTLD": ("Thunderbolt, left", .other), "TTRD": ("Thunderbolt, right", .other),
     ]
+    /// Which part an Apple silicon sensor belongs to. The names differ from chip to chip: Tp and Te are processor cores, Tg is graphics, and on M3 Tf holds both.
+    static func apple(_ key: String) -> Sensor.Group? {
+        let k = Array(key); guard k.count == 4, k[0] == "T" else { return nil }
+        switch k[1] {
+        case "p", "e": return .cpu
+        case "g": return .gpu
+        case "m": return .memory
+        case "f": return k[2] == "0" || k[2] == "4" ? .cpu : k[2] == "1" || k[2] == "2" ? .gpu : nil
+        default: return nil
+        }
+    }
+    /// One number for a chip with dozens of sensors: the middle of its warmest quarter, so a single odd reading doesn't decide it.
+    static func warm(_ v: [Double]) -> Double? { let s = v.sorted(by: >), n = max(1, s.count / 4); return s.isEmpty ? nil : s[n / 2] }
     private func scan() {
         scanned = true
         guard onset_smc_open() == 0 else { return }
@@ -39,12 +52,11 @@ final class SMC {
             guard onset_smc_read(key, &v, &t) == 0, t[0] == 115 && t[1] == 112 || t[0] == 102 else { continue }
             // A graphics chip that is asleep reads nothing now and wakes later, so known sensors are kept whatever they say.
             if let n = Self.names[key] { temps.append((key, n.0, n.1)); continue }
-            guard v > 5, v < 125 else { continue }
             #if arch(arm64)
-            if key.hasPrefix("Tp") || key.hasPrefix("Te") { temps.append((key, "CPU sensor \(key)", .cpu)) }
-            else if key.hasPrefix("Tg") { temps.append((key, "GPU sensor \(key)", .gpu)) }
-            else if key.hasPrefix("Tm") { temps.append((key, "Memory sensor \(key)", .memory)) }
+            // Cores that are asleep read nothing now and wake later, so these are kept whatever they say.
+            if let g = Self.apple(key) { temps.append((key, "\(["Processor": "CPU", "Graphics": "GPU"][g.rawValue] ?? "Memory") sensor \(key)", g)) }
             #else
+            guard v > 5, v < 125 else { continue }
             if key.hasPrefix("TC"), key.hasSuffix("C"), let n = Int(key.dropFirst(2).dropLast()) { temps.append((key, "Core \(n)", .cpu)) }
             #endif
         }
@@ -61,12 +73,12 @@ final class SMC {
         var out: [Sensor] = [], v = 0.0
         func now(_ k: String) -> Double? { var x = 0.0; return temps.contains { $0.key == k } && onset_smc_read(k, &x, nil) == 0 && x > 5 && x < 130 ? x : nil }
         let quick = all ? nil : Self.processor(now), quickGPU = quick == nil ? nil : Self.graphics(now)
-        if quick == nil { for t in temps where onset_smc_read(t.key, &v, nil) == 0 && v > 5 && v < 130 { out.append(Sensor(id: t.key, name: t.name, group: t.group, value: v)) } }
+        if quick == nil { for t in temps where (all || t.group == .cpu || t.group == .gpu) && onset_smc_read(t.key, &v, nil) == 0 && v > 5 && v < 130 { out.append(Sensor(id: t.key, name: t.name, group: t.group, value: v)) } }
         func at(_ k: String) -> Double? { out.first { $0.id == k }?.value }
         let cores = out.filter { $0.group == .cpu && $0.name.hasPrefix("Core ") }.map(\.value)
         let armCPU = out.filter { $0.name.hasPrefix("CPU sensor") }.map(\.value), armGPU = out.filter { $0.group == .gpu }.map(\.value)
-        let cpu = quick ?? Self.processor(at) ?? cores.max() ?? armCPU.max() ?? at("TC0P")
-        let gpu = quickGPU ?? Self.graphics(at) ?? armGPU.max()
+        let cpu = quick ?? Self.processor(at) ?? cores.max() ?? Self.warm(armCPU) ?? at("TC0P")
+        let gpu = quickGPU ?? Self.graphics(at) ?? Self.warm(armGPU)
         var fans: [Fan] = []
         if onset_smc_read("FNum", &v, nil) == 0 {
             for i in 0..<Int(v) {

@@ -8,7 +8,7 @@ final class Tour: ObservableObject {
         case hello, look, features, permit(Permit), swipe, click, pages, ready
         var key: String { if case .permit(let p) = self { return "permit." + p.rawValue }; return "\(self)" }
         /// How tall its contents are.
-        var height: CGFloat { switch self { case .hello: return 226; case .look: return 196; case .features: return 279; case .permit: return 228; case .swipe, .pages: return 190; case .click: return 0; case .ready: return 132 } }
+        var height: CGFloat { switch self { case .hello: return 170; case .look: return 196; case .features: return 279; case .permit: return 228; case .swipe, .pages: return 190; case .click: return 0; case .ready: return 132 } }
         /// The width of a step shown on the small, closed island.
         var small: CGFloat? { self == .click ? 158 : nil }
     }
@@ -74,44 +74,6 @@ enum Startup {
     static func permitted() { if Prefs.shared.showDevices { Bluetooth.shared.start() } }
 }
 
-// MARK: The logo rises
-
-/// A level line that lifts and bends into the horizon of the logo.
-struct Horizon: Shape {
-    /// 0 is the flat line along the island's lower edge, 1 the arc inside the logo.
-    var rise: CGFloat
-    let tile: CGFloat
-    var animatableData: CGFloat { get { rise } set { rise = newValue } }
-    func path(in r: CGRect) -> Path {
-        func mix(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + (b - a) * rise }
-        let top = r.midY - tile / 2, half = mix(r.width / 2, tile / 2), end = mix(r.maxY - 2, top + tile * 0.78), peak = mix(r.maxY - 2, top + tile * 0.545)
-        var p = Path(); p.move(to: CGPoint(x: r.midX - half, y: end)); p.addQuadCurve(to: CGPoint(x: r.midX + half, y: end), control: CGPoint(x: r.midX, y: peak * 2 - end)); return p
-    }
-}
-/// The greeting: a line of light crosses the island, rises, and becomes the logo.
-struct Sunrise: View {
-    var tile: CGFloat = 92, still = Island.calm || Effects.plain
-    @State private var drawn: CGFloat = 0
-    @State private var rise: CGFloat = 0
-    var body: some View {
-        let glass = RoundedRectangle(cornerRadius: tile * 0.23, style: .continuous), blue = Theme.accent
-        ZStack {
-            ZStack {
-                glass.fill(LinearGradient(colors: [Color(red: 0.08, green: 0.10, blue: 0.15), Color(red: 0.02, green: 0.03, blue: 0.045)], startPoint: .top, endPoint: .bottom))
-                RadialGradient(colors: [Color(red: 0.25, green: 0.55, blue: 1).opacity(0.75), .clear], center: .center, startRadius: 0, endRadius: tile * 0.6).scaleEffect(x: 1, y: 0.43).offset(y: tile * 0.05)
-                Ellipse().fill(Color(red: 0.015, green: 0.024, blue: 0.04)).frame(width: tile * 1.3, height: tile * 1.3).offset(y: tile * 0.71)
-            }.frame(width: tile, height: tile).clipShape(glass).overlay(glass.strokeBorder(.white.opacity(0.14), lineWidth: 0.8)).opacity(Double(max(0, rise * 1.6 - 0.6))).scaleEffect(0.82 + 0.18 * rise)
-            Horizon(rise: rise, tile: tile).trim(from: 0, to: drawn).stroke(LinearGradient(stops: [.init(color: blue.opacity(Double(rise)), location: 0), .init(color: blue, location: 0.28), .init(color: .white, location: 0.5), .init(color: blue, location: 0.72), .init(color: blue.opacity(Double(rise)), location: 1)], startPoint: .leading, endPoint: .trailing), style: StrokeStyle(lineWidth: 1.6 + 1.2 * rise, lineCap: rise > 0.9 ? .butt : .round))
-                .shadow(color: blue.opacity(0.8), radius: 5 - 2 * rise)
-        }.accessibilityElement(children: .ignore).accessibilityLabel("Onset")
-            .onAppear {
-                if still { drawn = 1; rise = 1; return }
-                withAnimation(.easeInOut(duration: 0.95).delay(0.25)) { drawn = 1 }
-                withAnimation(.spring(response: 0.85, dampingFraction: 0.82).delay(1.2)) { rise = 1 }
-            }
-    }
-}
-
 /// The buttons of the first launch: the system's own glass, and one filled with the accent.
 struct GlassButton: ButtonStyle {
     var main = false
@@ -145,15 +107,19 @@ struct TourView: View {
     @ObservedObject var prefs = Prefs.shared
     @ObservedObject var tools = Tools.shared
     @ObservedObject var book = PermitBook.shared
+    @Environment(\.colorScheme) private var scheme
     @State private var asked = false
     @State private var shown = Island.calm
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             switch step {
             case .hello:
-                Sunrise().frame(maxWidth: .infinity).frame(height: 134)
-                VStack(spacing: 14) { Text("Onset").font(.system(size: 21, weight: .semibold)); Button("Begin") { Tour.shared.next() }.buttonStyle(GlassButton(main: true)).keyboardShortcut(.defaultAction).frame(width: 170) }.frame(maxWidth: .infinity).opacity(shown ? 1 : 0).offset(y: shown ? 0 : 8)
-                    .onAppear { if !shown { withAnimation(.easeOut(duration: 0.5).delay(1.7)) { shown = true } } }
+                VStack(spacing: 0) {
+                    Hello().frame(width: 236, height: 90)
+                    Text("Welcome to Onset").font(.system(size: 13, weight: .medium)).foregroundStyle(.white.opacity(0.62)).padding(.top, 13)
+                    Button { Tour.shared.next() } label: { Text("Get started").font(.system(size: 13, weight: .semibold)).foregroundStyle(.black).padding(.horizontal, 15).frame(height: 28).background(.white.opacity(0.94), in: Capsule()).contentShape(Capsule()) }.buttonStyle(.plain).keyboardShortcut(.defaultAction).padding(.top, 11)
+                        .opacity(shown ? 1 : 0).offset(y: shown ? 0 : 6).onAppear { if !shown { withAnimation(.easeOut(duration: 0.5).delay(1.9)) { shown = true } } }
+                }.frame(maxWidth: .infinity).padding(.top, 14)
             case .look:
                 title("Pick a look", "The island changes as you choose.")
                 HStack(spacing: 10) { ForEach(IslandStyle.plain) { style($0) } }
@@ -170,11 +136,12 @@ struct TourView: View {
                 title("Turn the page", "Swipe sideways with two fingers."); FingerDemo(way: .side); Spacer(minLength: 0)
                 HStack(spacing: 10) { round("chevron.left", "Back") { Tour.shared.back() }; Button("Next") { Tour.shared.next() }.buttonStyle(GlassButton()) }
             case .ready:
-                title("That's everything", "The island stays at the top of your screen. Rest the pointer on it, or click, whenever you need it."); Spacer(minLength: 0)
+                title("That's everything", "The island stays at the top of your screen. Click it whenever you need it."); Spacer(minLength: 0)
                 HStack(spacing: 10) { round("chevron.left", "Back") { Tour.shared.back() }; Button("Start using Onset") { Tour.shared.end() }.buttonStyle(GlassButton(main: true)).keyboardShortcut(.defaultAction) }
             case .click: EmptyView()
             }
         }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .environment(\.colorScheme, step == .hello ? .dark : scheme).background { if step == .hello { Color.black.padding(-80).transition(.opacity) } }
     }
     private func title(_ t: String, _ d: String) -> some View { VStack(alignment: .leading, spacing: 3) { Text(t).font(.system(size: 17, weight: .semibold)); Text(d).font(.system(size: 12.5)).foregroundStyle(Theme.ink.opacity(0.7)).fixedSize(horizontal: false, vertical: true) }.accessibilityElement(children: .combine) }
     private func round(_ s: String, _ t: String, _ a: @escaping () -> Void) -> some View { Button(action: a) { Image(systemName: s).accessibilityLabel(t) }.buttonStyle(GlassButton()).frame(width: 46).help(t) }

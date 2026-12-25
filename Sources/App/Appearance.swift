@@ -45,9 +45,10 @@ struct AppearancePage: View {
         Panel {
             HStack { Text("Style").font(.headline); Spacer(); Picker("Style", selection: $p.look.style.animation(Theme.spring)) { ForEach(IslandStyle.allCases) { Text($0.title).tag($0) } }.pickerStyle(.segmented).labelsHidden().frame(width: 300, alignment: .trailing) }
             if p.look.liquid { slide("Depth", $p.look.depth, 0...1, "\(Int(p.look.depth * 100))%"); Text(p.look.style == .light ? "Lower is clearer. Higher is whiter, and easier to read on a busy wallpaper." : "Lower is clearer. Higher is darker, and easier to read on a busy wallpaper.").font(.system(size: 11.5)).foregroundStyle(.secondary)
-                if Lens.ready { Toggle(isOn: $p.look.lens) { label("Clear, bending glass", "Uses a kind of macOS glass that Apple hasn't opened to apps. Off, or if macOS ever drops it, the island uses the standard glass") } } }
+                if Lens.ready { Toggle(isOn: $p.look.bend) { label("Clear, bending glass", "Uses a kind of macOS glass that Apple hasn't opened to apps. Off, or if macOS ever drops it, the island uses the standard glass") } }
+                if p.look.style == .glass, !p.look.bend, LightMeter.ready { Toggle(isOn: $p.look.adapts) { label("Darker over bright windows", "Keeps words readable over a white page. Uses a part of macOS that Apple hasn't opened to apps") } } }
             if p.look.style == .custom { SkinEditor(skin: $p.look.skin, finishes: [.solid, .gradient, .moonlight, .clear, .frosted]) }
-            Toggle(isOn: $p.look.dawn) { label("Line of light", "Warms with music, fills while charging and swells once for an alert") }
+            Toggle(isOn: $p.look.horizon) { label("Line of light", "Along the lower edge of the open island. It fills while charging and swells once for an alert") }
         }.toggleStyle(Trailing())
         Panel {
             Text("Accent").font(.headline)
@@ -56,13 +57,13 @@ struct AppearancePage: View {
         Panel {
             Text("Size and place").font(.headline)
             slide("Size", $p.look.scale, Island.scales, "\(Int((p.look.scale * 100).rounded()))%")
-            Toggle(isOn: $p.look.hangs) { label("Hang from the edge", "On displays without a camera notch, touches the top like one instead of floating") }
+            Toggle(isOn: $p.look.floats) { label("Float below the edge", "On displays without a camera notch, a small pill just under the edge instead of a notch") }
         }.toggleStyle(Trailing())
         Panel {
             Text("Edge").font(.headline)
             HStack { Text("Outline").font(.system(size: 13)); Spacer(); Picker("Outline", selection: $p.look.outline) { ForEach(Outline.allCases) { Text($0.title).tag($0) } }.labelsHidden().frame(width: 160, alignment: .trailing) }
             if p.look.outline != .off { slide("Outline width", $p.look.outlineWidth, 0.5...3, String(format: "%.1f", p.look.outlineWidth)) }
-            Toggle("Shadow when open", isOn: $p.look.shadow).disabled(p.look.liquid && !Lens.on); Toggle("Glow from the artwork", isOn: $p.look.artGlow).disabled(p.look.player == .glass)
+            Toggle("Shadow when open", isOn: $p.look.shadow).disabled(p.look.liquid && !Lens.on); Toggle(isOn: $p.look.coverGlow) { label("Color from the cover", "Lets the cover of what is playing color the open island") }
         }.toggleStyle(Trailing())
         Panel {
             Text("Volume and brightness").font(.headline)

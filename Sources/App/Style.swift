@@ -191,14 +191,20 @@ struct NotchLook: Codable, Equatable {
     /// How dark, or in the light style how white, the glass is.
     var depth = 0.5
     /// Clear glass that bends light at its rim, with words that turn black over something bright. Off, the island uses the softer glass that macOS offers to every app.
-    var lens = true
+    var bend = false
+    /// Turns the softer glass darker over something bright. How bright that is comes from a part of macOS that Apple hasn't opened to apps.
+    var adapts = true
     /// The hairline of light along the lower edge.
-    var dawn = true
-    /// On displays without a camera notch: hang from the edge like one, instead of floating below it.
-    var hangs = false
+    var horizon = false
+    /// On displays without a camera notch: float below the edge as a small pill, instead of standing in for the notch.
+    var floats = false
     var outline = Outline.off, outlineWidth = 1.0
-    var shadow = true, artGlow = true
-    var speed = 0.38, bounce = 0.22
+    var shadow = true
+    /// Lets the cover color the island behind the player. Only when asked for.
+    var coverGlow = false
+    /// The list of people in the drawer at the side. It uses parts of AirDrop that Apple hasn't opened to apps.
+    var airList = true
+    var speed = 0.40, bounce = 0.14
     var hoverDelay = 0.22, haptics = true
     var hud = HUDStyle.sides, hudNumber = true, overshoot = true
     var wave = WaveStyle.bars
@@ -209,7 +215,7 @@ struct NotchLook: Codable, Equatable {
     /// Swiping across the open notch turns the page. Off, it changes the track on the Now page.
     var swipePages = true
     /// The parts that need a differently sized window.
-    var frame: [Double] { [scale, hangs ? 1 : 0] }
+    var frame: [Double] { [scale, floats ? 1 : 0] }
 }
 
 extension NotchLook {
@@ -217,6 +223,8 @@ extension NotchLook {
     static func saved(_ d: UserDefaults) -> NotchLook {
         var l = Saved.read("look", NotchLook(), d)
         if let j = d.data(forKey: "look"), let o = try? JSONSerialization.jsonObject(with: j) as? [String: Any], o["style"] == nil, l.skin != Skin(.solid) { l.style = .custom }
+        // The movement 3.0 came with, untouched, becomes the calmer one.
+        if l.speed == 0.38, l.bounce == 0.22 { let n = NotchLook(); l.speed = n.speed; l.bounce = n.bounce }
         return l
     }
 }

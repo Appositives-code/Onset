@@ -166,7 +166,7 @@ struct EnergyPrefs: Codable, Equatable {
     /// Really disconnects a display that is switched off, instead of only turning it black.
     var apart = false
     var door = Door()
-    struct Door: Codable, Equatable { var face = true, move = true, idle = 0, real = 5, tries = 5 }
+    struct Door: Codable, Equatable { var face = true, move = true, idle = 0, real = 5, tries = 5; var strict: Bool? }
 }
 struct ToolPrefs: Codable, Equatable {
     /// One place on the radial menu. A group holds more of them.
@@ -274,7 +274,7 @@ final class Tools: ObservableObject {
     func reset() {
         let p = Prefs.shared, notes = tools.notes, snippets = keys.snippets; for f in on { set(f, false) }
         mouse = MousePrefs(); keys = { var k = KeyPrefs(); k.snippets = snippets; return k }(); windows = WindowPrefs(); clip = ClipPrefs(); sound = SoundPrefs(); energy = EnergyPrefs(); tools = { var t = ToolPrefs(); t.notes = notes; return t }(); monitor = MonitorPrefs(); phone = PhonePrefs(); shortcuts = [:]
-        p.look = NotchLook(); p.bar = BarLook(); p.windowSkin = Skin(.system); p.launch = LaunchPrefs(); p.convert = ConvertPrefs(); p.lock = LockPrefs(); p.flags = Prefs.usual; p.idleLeft = .temperature; p.idleRight = .battery; p.mediaFrom = ""; p.mutedApps = []
+        p.look = NotchLook(); p.bar = BarLook(); p.windowSkin = Skin(.system); p.launch = LaunchPrefs(); p.convert = ConvertPrefs(); p.lock = LockPrefs(); p.flags = Prefs.usual; p.idleLeft = .nothing; p.idleRight = .nothing; p.mediaFrom = ""; p.mutedApps = []
     }
 }
 

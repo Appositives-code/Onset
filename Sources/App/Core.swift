@@ -75,15 +75,14 @@ final class Prefs: ObservableObject {
     private init() {
         look = NotchLook.saved(d); bar = Saved.read("bar", BarLook(), d); windowSkin = Saved.read("windowSkin", Skin(.system), d)
         launch = Saved.read("launch", LaunchPrefs(), d); convert = Saved.read("convert", ConvertPrefs(), d); lock = Saved.read("lock", LockPrefs(), d)
-        d.register(defaults: ["openOnHover": true, "replaceHUD": true, "showMedia": true, "showStats": true,
+        d.register(defaults: ["openOnHover": false, "replaceHUD": true, "showMedia": true, "showStats": true,
                               "showDevices": true, "deviceBattery": true, "showPower": true, "showFocus": true, "showCalendar": true,
                               "heatAlerts": true, "lockScreen": true, "allDisplays": false, "hideFullscreen": true,
                               "hideWhenIdle": false, "showMessages": true, "messagePreviews": true, "clipboardOn": false, "unplugReminder": false, "autoCheck": true, "fahrenheit": false])
         openOnHover = d.bool(forKey: "openOnHover"); replaceHUD = d.bool(forKey: "replaceHUD")
         showMedia = d.bool(forKey: "showMedia")
-        let on = d.bool(forKey: "showStats") // version 1.0 had a single switch for this
-        idleLeft = Readout(rawValue: d.string(forKey: "idleLeft") ?? "") ?? (on ? .temperature : .nothing)
-        idleRight = Readout(rawValue: d.string(forKey: "idleRight") ?? "") ?? (on ? .battery : .nothing)
+        idleLeft = Readout(rawValue: d.string(forKey: "idleLeft") ?? "") ?? .nothing
+        idleRight = Readout(rawValue: d.string(forKey: "idleRight") ?? "") ?? .nothing
         showMessages = d.bool(forKey: "showMessages"); messagePreviews = d.bool(forKey: "messagePreviews"); mutedApps = d.stringArray(forKey: "mutedApps") ?? []
         clipboardOn = d.bool(forKey: "clipboardOn"); autoCheck = d.bool(forKey: "autoCheck"); unplugReminder = d.bool(forKey: "unplugReminder")
         showDevices = d.bool(forKey: "showDevices"); deviceBattery = d.bool(forKey: "deviceBattery"); showPower = d.bool(forKey: "showPower")
@@ -91,7 +90,7 @@ final class Prefs: ObservableObject {
         heatAlerts = d.bool(forKey: "heatAlerts"); lockScreen = d.bool(forKey: "lockScreen")
         allDisplays = d.bool(forKey: "allDisplays"); hideFullscreen = d.bool(forKey: "hideFullscreen")
         hideWhenIdle = d.bool(forKey: "hideWhenIdle"); fahrenheit = d.bool(forKey: "fahrenheit")
-        awayAlerts = d.bool(forKey: "awayAlerts"); showInput = d.bool(forKey: "showInput"); makeRoom = d.bool(forKey: "makeRoom"); mediaFrom = d.string(forKey: "mediaFrom") ?? ""
+        awayAlerts = d.bool(forKey: "awayAlerts"); showInput = d.bool(forKey: "showInput"); makeRoom = d.object(forKey: "makeRoom") as? Bool ?? true; mediaFrom = d.string(forKey: "mediaFrom") ?? ""
     }
     func temp(_ c: Double, digits: Int = 1) -> String {
         String(format: "%.\(digits)f°", fahrenheit ? c * 9 / 5 + 32 : c)

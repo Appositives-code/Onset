@@ -63,7 +63,7 @@ struct HomePage: View {
 /// The real island, live, above Onset's horizon. Opens where it stands.
 struct IslandStage<C: View>: View {
     @ObservedObject var p = Prefs.shared
-    @StateObject private var m = NotchModel(notch: Island.restSize, real: false)
+    @StateObject private var m: NotchModel = { let s = Island.place(NSScreen.main); return NotchModel(notch: s.size, real: false, hangs: s.hangs) }()
     var tall: CGFloat = 150
     @ViewBuilder let words: C
     var body: some View {
@@ -71,7 +71,7 @@ struct IslandStage<C: View>: View {
         ZStack(alignment: .top) {
             Sky()
             VStack { Spacer(); HStack(alignment: .bottom) { words; Spacer(); if !m.open { Text("Click the island").font(.system(size: 11.5, weight: .medium)).opacity(0.75) } } }.padding(18).foregroundStyle(.white).shadow(color: .black.opacity(0.35), radius: 6, y: 1).opacity(m.open ? 0 : 1)
-            NotchView(model: m, close: { withAnimation(Theme.spring) { m.open = false } }).padding(.top, 8)
+            NotchView(model: m, close: { withAnimation(Theme.spring) { m.open = false } }).padding(.top, m.hangs ? 0 : 8)
         }.frame(height: h).frame(maxWidth: .infinity).clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous)).overlay { RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(.white.opacity(0.14), lineWidth: 1).allowsHitTesting(false) }.contentShape(Rectangle())
             .onTapGesture { withAnimation(Theme.spring) { m.open.toggle() } }.animation(Theme.spring, value: m.tab)
     }
