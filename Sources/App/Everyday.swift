@@ -11,14 +11,21 @@ struct Command: Identifiable {
 /// One field that finds apps, windows, files, notes, commands and answers.
 final class CommandBar: ObservableObject {
     static let shared = CommandBar()
-    static let sources = [("apps", "Apps"), ("windows", "Open windows"), ("menus", "Menu commands of the front app"), ("tools", "Onset tools"), ("math", "Sums and units"), ("clips", "Clipboard"), ("snippets", "Snippets"), ("files", "Files"), ("emoji", "Emoji"), ("web", "Web search")]
+    static let sources = [("apps", "Apps"), ("windows", "Open windows"), ("menus", "Menu commands of the front app"), ("tools", "Onset tools"), ("scripts", "My scripts"), ("math", "Sums and units"), ("clips", "Clipboard"), ("snippets", "Snippets"), ("files", "Files"), ("emoji", "Emoji"), ("web", "Web search")]
     @Published var query = "" { didSet { if query != oldValue { index = 0; search() } } }
     @Published var index = 0
     @Published private(set) var list: [Command] = []
-    private var panel: KeyPanel?, front: NSRunningApplication?, menus: [Command] = [], windows: [WinItem] = [], apps: [AppEntry] = [], files: NSMetadataQuery?, watch: Any?, wait: DispatchWorkItem?
+    private var panel: KeyPanel?, front: NSRunningApplication?, menus: [Command] = [], scripts: [Command] = [], windows: [WinItem] = [], apps: [AppEntry] = [], files: NSMetadataQuery?, watch: Any?, wait: DispatchWorkItem?
     func toggle() { panel == nil ? show() : hide() }
+    /// Straight to the emoji.
+    func emoji() { if panel == nil { show() }; query = ":" }
+    /// Emoji show as a grid, this many in a row.
+    static let across = 12
+    var grid: Bool { query.hasPrefix(":") }
+    /// For pictures only.
+    func preview(_ q: String, _ l: [Command]) { query = q; list = l; index = 0 }
     func show() {
-        front = NSWorkspace.shared.frontmostApplication; query = ""; index = 0; menus = []; windows = has("windows") ? WinItem.all(Tools.shared.windows) : []
+        front = NSWorkspace.shared.frontmostApplication; query = ""; index = 0; menus = []; windows = has("windows") ? WinItem.all(Tools.shared.windows) : []; scripts = has("scripts") ? Scripts.commands : []
         let p = KeyPanel.make(NSSize(width: 640, height: 430), CommandView()); p.onClose = { [weak self] in self?.hide() }; p.onKey = { [weak self] in self?.key($0) ?? false }; panel = p; p.makeKeyAndOrderFront(nil); search()
         DispatchQueue.global(qos: .userInitiated).async { let a = AppEntry.scan(["/Applications", "/System/Applications", "/System/Cryptexes/App/System/Applications", NSHomeDirectory() + "/Applications"]); DispatchQueue.main.async { self.apps = a; self.search() } }
         if has("menus"), let f = front, AXIsProcessTrusted() { DispatchQueue.global(qos: .userInitiated).async { let m = Self.read(f); DispatchQueue.main.async { if self.panel != nil { self.menus = m; self.search() } } } }
@@ -41,6 +48,7 @@ final class CommandBar: ObservableObject {
     }
     private func search() {
         guard panel != nil else { return }; let raw = query, q = raw.trimmingCharacters(in: .whitespaces), t = Tools.shared; var out: [Command] = []
+        if grid { files?.stop(); files = nil; wait?.cancel(); let k = q == ":" ? Array(Emoji.all.prefix(480)) : Array(Emoji.find(q).prefix(240)); list = k.map(Self.emoji); index = min(index, max(0, list.count - 1)); return }
         func add(_ l: [Command], _ bias: Int = 0, _ most: Int = 6) {
             out += Array(l.compactMap { c -> Command? in
                 var c = c; let alias = t.tools.barAliases.first { $0.key.caseInsensitiveCompare(q) == .orderedSame }?.value == c.id ? 1500 : nil
@@ -48,7 +56,8 @@ final class CommandBar: ObservableObject {
         }
         if has("apps") { add(apps.map { a in Command(id: "app:" + a.id, title: a.name, note: NSRunningApplication.runningApplications(withBundleIdentifier: a.id).isEmpty ? "App" : "Open", symbol: "app", icon: nil) { NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: a.path), configuration: .init()) } }, 60, q.isEmpty ? 5 : 6) }
         if has("windows"), !q.isEmpty { add(windows.filter { !$0.title.isEmpty }.map { w in Command(id: "win:" + w.id, title: w.title, note: w.app.localizedName ?? "", symbol: "macwindow", icon: w.icon) { w.win?.focus() } }, 20, 4) }
-        if has("tools") { add(ToolList.all, 40, q.isEmpty ? 6 : 6) }
+        if has("tools") { add(ToolList.all, 40, q.isEmpty ? 6 : 6); if t.has(.finderNew), !q.isEmpty { add(Blank.commands, 20, 4) } }
+        if has("scripts"), !q.isEmpty { add(scripts, 50, 5) }
         if !q.isEmpty {
             if has("math") {
                 if let c = Calc.convert(q) { let s = Calc.text((c.value * 1e6).rounded() / 1e6) + " " + c.unit; out.append(Command(id: "math", title: s, note: "Return copies it", symbol: "arrow.left.arrow.right", score: 3000) { Self.copy(s) }) }
@@ -56,8 +65,8 @@ final class CommandBar: ObservableObject {
             }
             if has("menus") { add(menus, -40, 5) }
             if has("snippets"), t.has(.snippets) { add(t.keys.snippets.map { s in Command(id: "snip:\(s.id)", title: s.name.isEmpty ? String(s.text.prefix(40)) : s.name, note: "Snippet", symbol: "text.badge.plus") { DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { Clipboard.shared.insert(s) } } }, 0, 3) }
-            if has("clips"), q.count > 2 { out += Clipboard.shared.clips.filter { $0.text.localizedStandardContains(q) }.prefix(3).map { c in Command(id: "clip:\(c.id)", title: String(c.line.prefix(80)), note: "Clipboard", symbol: "doc.on.clipboard", score: 250) { ClipWindow.shared.use(c) } } }
-            if has("emoji"), q.count > 1 { out += Emoji.find(q).prefix(q.hasPrefix(":") ? 12 : 3).map { e in Command(id: "emoji:" + e.0, title: e.0 + "  " + e.1, note: "Emoji", symbol: "face.smiling", score: q.hasPrefix(":") ? 2000 : 240) { DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { Clipboard.shared.paste { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(e.0, forType: .string) } } } } }
+            if has("clips"), q.count > 2 { out += Clipboard.shared.clips.filter { $0.text.localizedStandardContains(q) || $0.label?.localizedStandardContains(q) == true }.prefix(3).map { c in Command(id: "clip:\(c.id)", title: c.label ?? String(c.line.prefix(80)), note: "Clipboard", symbol: "doc.on.clipboard", score: 250) { ClipWindow.shared.use(c) } } }
+            if has("emoji"), q.count > 1 { out += Emoji.find(q).prefix(3).map(Self.emoji) }
             if q.hasPrefix("http://") || q.hasPrefix("https://") || q.range(of: "^[a-z0-9-]+(\\.[a-z0-9-]+)+(/\\S*)?$", options: [.regularExpression, .caseInsensitive]) != nil, let u = URL(string: q.contains("://") ? q : "https://" + q) { out.append(Command(id: "url", title: "Open \(q)", note: "Website", symbol: "safari", score: 800) { NSWorkspace.shared.open(u) }) }
             if has("web"), let e = q.addingPercentEncoding(withAllowedCharacters: .alphanumerics), let u = URL(string: "https://duckduckgo.com/?q=" + e) { out.append(Command(id: "web", title: "Search the web for “\(q)”", note: "DuckDuckGo", symbol: "magnifyingglass", score: -500) { NSWorkspace.shared.open(u) }) }
         }
@@ -78,14 +87,17 @@ final class CommandBar: ObservableObject {
         }
         wait = w; DispatchQueue.main.asyncAfter(deadline: .now() + 0.18, execute: w)
     }
+    static func emoji(_ e: (String, String)) -> Command { Command(id: "emoji:" + e.0, title: e.0 + "  " + e.1, note: "Emoji", symbol: "face.smiling", score: 240) { DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { Clipboard.shared.paste { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(e.0, forType: .string) } } } }
     static func copy(_ s: String) { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(s, forType: .string); Banner.shared.show("Copied", symbol: "doc.on.clipboard") }
     func use(_ c: Command) { if !["math", "web", "url"].contains(c.id), !c.id.hasPrefix("clip:"), !c.id.hasPrefix("win:") { Tools.shared.tools.barUses[c.id, default: 0] += 1 }; hide(); c.run() }
     private func key(_ e: NSEvent) -> Bool {
         let f = e.modifierFlags.intersection([.command, .option, .control, .shift])
         switch Int(e.keyCode) {
         case kVK_Escape: if query.isEmpty { hide() } else { query = "" }
-        case kVK_DownArrow: index = min(max(0, list.count - 1), index + 1)
-        case kVK_UpArrow: index = max(0, index - 1)
+        case kVK_DownArrow: index = min(max(0, list.count - 1), index + (grid ? Self.across : 1))
+        case kVK_UpArrow: index = max(0, index - (grid ? Self.across : 1))
+        case kVK_RightArrow where grid: index = min(max(0, list.count - 1), index + 1)
+        case kVK_LeftArrow where grid: index = max(0, index - 1)
         case kVK_Return where f == .command: if list.indices.contains(index), list[index].id.hasPrefix("file:") { let p = String(list[index].id.dropFirst(5)); hide(); NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: p)]) }
         case kVK_Return, kVK_ANSI_KeypadEnter: if list.indices.contains(index) { use(list[index]) }
         default: if f == .command, let n = Int(e.charactersIgnoringModifiers ?? ""), n > 0, list.indices.contains(n - 1) { use(list[n - 1]); return true }; return false
@@ -100,19 +112,30 @@ struct CommandView: View {
         VStack(spacing: 0) {
             HStack(spacing: 12) { Image(systemName: "command").foregroundStyle(Theme.accent); TextField("Search, calculate or run anything", text: $b.query).textFieldStyle(.plain).font(.system(size: 19)).focused($typing) }.padding(.horizontal, 20).frame(height: 60)
             Divider().overlay(.white.opacity(0.1))
-            ScrollViewReader { r in ScrollView(showsIndicators: false) { LazyVStack(spacing: 2) { ForEach(Array(b.list.enumerated()), id: \.element.id) { i, c in
+            if b.grid { emoji } else { ScrollViewReader { r in ScrollView(showsIndicators: false) { LazyVStack(spacing: 2) { ForEach(Array(b.list.enumerated()), id: \.element.id) { i, c in
                 HStack(spacing: 11) {
                     Group { if let m = c.icon { Image(nsImage: m).resizable() } else if c.id.hasPrefix("app:"), let u = NSWorkspace.shared.urlForApplication(withBundleIdentifier: String(c.id.dropFirst(4))) { Image(nsImage: NSWorkspace.shared.icon(forFile: u.path)).resizable() } else { Image(systemName: c.symbol).font(.system(size: 15)).foregroundStyle(Theme.accent) } }.frame(width: 24, height: 24)
                     Text(c.title).lineLimit(1).truncationMode(.middle).font(.system(size: c.id == "math" ? 18 : 14, weight: c.id == "math" ? .semibold : .regular)); Spacer(); Text(c.note).font(.system(size: 11.5)).foregroundStyle(Theme.dim).lineLimit(1)
-                }.padding(.horizontal, 12).frame(height: 40).background(i == b.index ? Theme.accent.opacity(0.28) : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous)).contentShape(Rectangle()).onTapGesture { b.use(c) }.id(c.id)
-            } }.padding(8) }.onChange(of: b.index) { _, i in if b.list.indices.contains(i) { r.scrollTo(b.list[i].id) } } }
+                }.padding(.horizontal, 12).frame(height: 40).background(i == b.index ? Theme.accent.opacity(0.28) : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous)).contentShape(Rectangle()).onTapGesture { b.use(c) }.modifier(Lift(path: c.id.hasPrefix("file:") ? String(c.id.dropFirst(5)) : nil)).id(c.id)
+            } }.padding(8) }.onChange(of: b.index) { _, i in if b.list.indices.contains(i) { r.scrollTo(b.list[i].id) } } } }
         }.frame(width: 640, height: 430).modifier(PanelBack()).onAppear { typing = true }
     }
+    private var emoji: some View {
+        VStack(spacing: 0) {
+            ScrollViewReader { r in ScrollView(showsIndicators: false) { LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: CommandBar.across), spacing: 4) { ForEach(Array(b.list.enumerated()), id: \.element.id) { i, c in
+                Text(String(c.id.dropFirst(6))).font(.system(size: 26)).frame(maxWidth: .infinity).frame(height: 44).background(i == b.index ? Theme.accent.opacity(0.3) : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous)).contentShape(Rectangle()).onTapGesture { b.use(c) }.help(String(c.title.dropFirst(String(c.id.dropFirst(6)).count + 2))).id(c.id)
+            } }.padding(10) }.onChange(of: b.index) { _, i in if b.list.indices.contains(i) { r.scrollTo(b.list[i].id) } } }
+            Divider().overlay(.white.opacity(0.1))
+            Text(b.list.indices.contains(b.index) ? String(b.list[b.index].title.dropFirst(String(b.list[b.index].id.dropFirst(6)).count + 2)).capitalized : "Nothing matches").font(.system(size: 12)).foregroundStyle(Theme.dim).frame(height: 32)
+        }
+    }
 }
+/// Lets a file be dragged out of a list.
+struct Lift: ViewModifier { let path: String?; func body(content: Content) -> some View { if let p = path { content.onDrag { NSItemProvider(object: URL(fileURLWithPath: p) as NSURL) } } else { content } } }
 enum Emoji {
     /// Names come from the Mac itself, so new emoji work as soon as macOS knows them.
     static let all: [(String, String)] = {
-        [0x1F300...0x1F64F, 0x1F680...0x1F6FF, 0x1F900...0x1F9FF, 0x1FA70...0x1FAFF, 0x2600...0x27BF].flatMap { $0 }.compactMap { UnicodeScalar($0) }.filter { $0.properties.isEmoji && !$0.properties.isEmojiModifier }.compactMap { s in s.properties.name.map { (s.properties.isEmojiPresentation ? String(s) : String(s) + "\u{FE0F}", $0.lowercased().replacingOccurrences(of: " face", with: "").replacingOccurrences(of: "heavy black heart", with: "red heart")) } }
+        [0x1F600...0x1F64F, 0x1F90C...0x1F93A, 0x1F970...0x1F97A, 0x1F440...0x1F4AF, 0x1F300...0x1F43F, 0x1F4B0...0x1F5FF, 0x1F680...0x1F6FF, 0x1F900...0x1F90B, 0x1F93B...0x1F96F, 0x1F97B...0x1F9FF, 0x1FA70...0x1FAFF, 0x2600...0x27BF].flatMap { $0 }.compactMap { UnicodeScalar($0) }.filter { $0.properties.isEmoji && !$0.properties.isEmojiModifier }.compactMap { s in s.properties.name.map { (s.properties.isEmojiPresentation ? String(s) : String(s) + "\u{FE0F}", $0.lowercased().replacingOccurrences(of: " face", with: "").replacingOccurrences(of: "heavy black heart", with: "red heart")) } }
     }()
     static func find(_ q: String) -> [(String, String)] { let k = q.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ": ")); guard k.count > 1 else { return [] }; return all.compactMap { e in Fuzzy.score(k, e.1).flatMap { $0 >= 400 ? (e, $0) : nil } }.sorted { $0.1 > $1.1 }.map(\.0) }
 }
@@ -133,7 +156,7 @@ enum ToolList {
         var l = [Command(id: "dark", title: "Switch light and dark", note: "Appearance", symbol: "moon.fill", run: dark), Command(id: "mic", title: "Mute or unmute the microphone", note: "Sound", symbol: "mic.slash") { MicMute.shared.toggle() }, Command(id: "awake", title: "Keep awake", note: "Energy", symbol: "cup.and.saucer") { Power.shared.setAwake(!Power.shared.awake); Banner.shared.show(Power.shared.awake ? "Staying awake" : "Your Mac can sleep", symbol: "cup.and.saucer") },
                  Command(id: "lock", title: "Lock the screen", note: "System", symbol: "lock") { onset_lock_screen() }, Command(id: "off", title: "Turn the display off", note: "System", symbol: "display") { Switches.shared.displayOff() }, Command(id: "saver", title: "Start the screen saver", note: "System", symbol: "sparkles.tv") { NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Library/CoreServices/ScreenSaverEngine.app")) },
                  Command(id: "trash", title: "Empty the Trash", note: "Files", symbol: "trash", run: emptyTrash), Command(id: "eject", title: "Eject all disks", note: "Files", symbol: "eject", run: ejectAll), Command(id: "hidden", title: "Show or hide hidden files", note: "Files", symbol: "eye.slash") { finder("AppleShowAllFiles", reads("AppleShowAllFiles", false)) }, Command(id: "desktop", title: "Show or hide desktop icons", note: "Files", symbol: "menubar.dock.rectangle") { finder("CreateDesktop", reads("CreateDesktop", true)) },
-                 Command(id: "launcher", title: "Open the launcher", note: "Onset", symbol: "square.grid.3x3") { Launcher.shared.show() }, Command(id: "convert", title: "Convert files", note: "Onset", symbol: "arrow.triangle.2.circlepath") { MainWindow.shared.show(.convert); ConvertDesk.shared.choose() }, Command(id: "notch", title: "Open the notch", note: "Onset", symbol: "rectangle.topthird.inset.filled") { NotchManager.shared.toggle() }]
+                 Command(id: "launcher", title: "Open the launcher", note: "Onset", symbol: "square.grid.3x3") { Launcher.shared.show() }, Command(id: "convert", title: "Convert files", note: "Onset", symbol: "arrow.triangle.2.circlepath") { MainWindow.shared.show(.convert); ConvertDesk.shared.choose() }, Command(id: "notch", title: "Open the island", note: "Onset", symbol: "rectangle.topthird.inset.filled") { NotchManager.shared.toggle() }]
         l += Act.all.filter { t.has($0.feat) && !["switch.windows", "switch.app", "bar.open"].contains($0.id) }.map { a in Command(id: "act:" + a.id, title: a.title, note: t.shortcuts[a.id]?.text ?? a.feat.title, symbol: a.feat.symbol, run: a.run) }
         l += Page.allCases.map { p in Command(id: "page:" + p.rawValue, title: p.title, note: "Onset window", symbol: p.symbol) { MainWindow.shared.show(p) } }
         return l
@@ -146,11 +169,15 @@ final class RadialMenu: ObservableObject {
     static let shared = RadialMenu()
     @Published var hover: Int?
     @Published private(set) var items: [ToolPrefs.Quick] = []
+    /// The rings behind this one, when a group is open.
+    @Published private(set) var above: [[ToolPrefs.Quick]] = []
     private var panel: KeyPanel?, monitors: [Any] = [], center = NSPoint.zero, held = false, app: NSRunningApplication?
     static let starter: [ToolPrefs.Quick] = [.init(name: "Command bar", target: "act:bar.open", symbol: "command"), .init(name: "Dark mode", target: "dark", symbol: "moon.fill"), .init(name: "Mute mic", target: "mic", symbol: "mic.slash"), .init(name: "Lock", target: "lock", symbol: "lock"), .init(name: "Launcher", target: "launcher", symbol: "square.grid.3x3"), .init(name: "Convert", target: "convert", symbol: "arrow.triangle.2.circlepath")]
     func toggle() { panel == nil ? show(held: false) : hide() }
+    /// For pictures only.
+    func preview(_ i: Int?, _ l: [ToolPrefs.Quick] = starter, inside: Bool = false) { items = l; hover = i; above = inside ? [Self.starter] : [] }
     func show(held h: Bool) {
-        guard panel == nil else { return }; let r = Tools.shared.tools.ring; items = Array((r.isEmpty ? Self.starter : r).prefix(12)); app = NSWorkspace.shared.frontmostApplication; held = h; hover = nil
+        guard panel == nil else { return }; let r = Tools.shared.tools.ring; items = Array((r.isEmpty ? Self.starter : r).prefix(12)); app = NSWorkspace.shared.frontmostApplication; held = h; hover = nil; above = []
         let s = Wheel.size, m = NSEvent.mouseLocation, p = KeyPanel.make(NSSize(width: s, height: s), RadialView(), at: NSPoint(x: m.x - s / 2, y: m.y - s / 2)); p.hasShadow = false; p.acceptsMouseMovedEvents = true
         center = NSPoint(x: p.frame.midX, y: p.frame.midY); p.onKey = { [weak self] e in self?.key(e) ?? false }; p.onClose = { [weak self] in self?.hide() }; panel = p; p.makeKeyAndOrderFront(nil)
         let see: (NSEvent) -> Void = { [weak self] _ in self?.point() }, kinds: NSEvent.EventTypeMask = [.mouseMoved, .otherMouseDragged, .leftMouseDragged]
@@ -159,34 +186,18 @@ final class RadialMenu: ObservableObject {
     private func point() { let m = NSEvent.mouseLocation, h = Wheel.slice(CGPoint(x: m.x - center.x, y: m.y - center.y), count: items.count); if h != hover { hover = h; if h != nil, Prefs.shared.look.haptics { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now) } } }
     private func key(_ e: NSEvent) -> Bool {
         let n = items.count
-        switch Int(e.keyCode) { case kVK_Escape: hide(); case kVK_RightArrow, kVK_DownArrow: hover = ((hover ?? -1) + 1) % n; case kVK_LeftArrow, kVK_UpArrow: hover = ((hover ?? 0) - 1 + n) % n; case kVK_Return: choose(); default: if let k = Int(e.charactersIgnoringModifiers ?? ""), k > 0, k <= n { hover = k - 1; choose() } }
+        switch Int(e.keyCode) { case kVK_Escape: back(); case kVK_RightArrow, kVK_DownArrow: hover = ((hover ?? -1) + 1) % n; case kVK_LeftArrow, kVK_UpArrow: hover = ((hover ?? 0) - 1 + n) % n; case kVK_Return: choose(); default: if let k = Int(e.charactersIgnoringModifiers ?? ""), k > 0, k <= n { hover = k - 1; choose() } }
         return true
     }
     func release() { guard held, panel != nil else { return }; if hover != nil { choose() } else { held = false } }
-    func choose() { let i = hover.flatMap { items.indices.contains($0) ? items[$0] : nil }; hide(); if let i { DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { Self.run(i) } } }
+    /// Opens a group in the same ring.
+    func enter(_ g: ToolPrefs.Quick) { guard let l = g.items, !l.isEmpty else { return }; held = false; withAnimation(Theme.spring) { above.append(items); items = Array(l.prefix(12)); hover = nil } }
+    func back() { if let l = above.last { withAnimation(Theme.spring) { above.removeLast(); items = l; hover = nil } } else { hide() } }
+    func choose() { let i = hover.flatMap { items.indices.contains($0) ? items[$0] : nil }; if i == nil, !above.isEmpty { back(); return }; if let g = i, g.group { enter(g); return }; hide(); if let i { DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { Self.run(i) } } }
     func hide() { let p = panel; panel = nil; p?.onClose = nil; p?.orderOut(nil); monitors.forEach(NSEvent.removeMonitor); monitors = [] }
     static func run(_ i: ToolPrefs.Quick) {
         if i.target.hasPrefix("/") { NSWorkspace.shared.open(URL(fileURLWithPath: i.target)) } else if i.target.contains("://") { if let u = URL(string: i.target) { NSWorkspace.shared.open(u) } }
         else if i.target.hasPrefix("act:") { let k = i.target.dropFirst(4); Act.all.first { $0.id == k }?.run() } else { ToolList.all.first { $0.id == i.target }?.run() }
-    }
-}
-struct RadialView: View {
-    @ObservedObject var m = RadialMenu.shared
-    @State private var shown = false
-    private let still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-    var body: some View {
-        let n = max(1, m.items.count), step = 2 * Double.pi / Double(n)
-        ZStack {
-            ForEach(Array(m.items.enumerated()), id: \.element.id) { i, c in
-                let a = Double(i) * step - .pi / 2, on = m.hover == i, s = Slice(from: a - step / 2, to: a + step / 2)
-                ZStack {
-                    s.fill(on ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(Color(white: 0.09).opacity(0.95))); s.stroke(.white.opacity(on ? 0.5 : 0.12), lineWidth: 1)
-                    VStack(spacing: 4) { if c.target.hasPrefix("/") { Image(nsImage: NSWorkspace.shared.icon(forFile: c.target)).resizable().frame(width: 30, height: 30) } else { Image(systemName: c.symbol).font(.system(size: 18)).frame(height: 24) }; Text(c.name).font(.system(size: 10.5, weight: .semibold)).lineLimit(1).frame(width: 66) }.foregroundStyle(on ? .black : .white).offset(x: cos(a) * 109, y: sin(a) * 109)
-                }.scaleEffect(on && !still ? 1.045 : 1).accessibilityElement(children: .combine).accessibilityLabel(c.name)
-            }
-            Circle().fill(Color(white: 0.05).opacity(0.95)).frame(width: 104, height: 104)
-            Text(m.hover.flatMap { m.items.indices.contains($0) ? m.items[$0].name : nil } ?? "Choose").font(.system(size: 12.5, weight: .bold)).foregroundStyle(.white).multilineTextAlignment(.center).frame(width: 90)
-        }.frame(width: Wheel.size, height: Wheel.size).scaleEffect(shown || still ? 1 : 0.7).opacity(shown || still ? 1 : 0).animation(still ? nil : .spring(response: 0.24, dampingFraction: 0.75), value: m.hover).onAppear { withAnimation(still ? nil : .spring(response: 0.28, dampingFraction: 0.72)) { shown = true } }
     }
 }
 
@@ -245,7 +256,7 @@ final class Cleaning: ObservableObject {
         guard !on else { return }; guard AXIsProcessTrusted() else { KeyTap.ask(); return }; on = true; Input.shared.locked = true; let dark = Tools.shared.tools.cleanDark
         for s in dark ? NSScreen.screens : [NSScreen.main].compactMap({ $0 }) {
             let f = dark ? s.frame : NSRect(x: s.frame.midX - 190, y: s.visibleFrame.minY + 60, width: 380, height: 120), p = NSPanel(contentRect: f, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-            p.isOpaque = false; p.backgroundColor = .clear; p.level = .screenSaver; p.isReleasedWhenClosed = false; p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]; p.contentView = NSHostingView(rootView: CleaningView(dark: dark)); p.setFrame(f, display: true); p.orderFrontRegardless(); panels.append(p)
+            p.isOpaque = false; p.backgroundColor = .clear; p.level = .screenSaver; p.isReleasedWhenClosed = false; p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]; p.contentView = NSHostingView(rootView: CleaningView(dark: dark).environment(\.colorScheme, .dark)); p.setFrame(f, display: true); p.orderFrontRegardless(); panels.append(p)
         }
         // A safety net, so a broken trackpad can never lock anyone out.
         let l = DispatchWorkItem { [weak self] in self?.stop() }; limit = l; DispatchQueue.main.asyncAfter(deadline: .now() + 300, execute: l)
@@ -311,7 +322,7 @@ final class Procs: ObservableObject {
     func refresh() {
         busy = true
         DispatchQueue.global(qos: .userInitiated).async {
-            let p = Port.parse(String(decoding: run("/usr/sbin/lsof", ["-nP", "-iTCP", "-sTCP:LISTEN", "-F", "pcn"]).out, as: UTF8.self)), me = Int(getuid())
+            let p = (Port.parse(String(decoding: run("/usr/sbin/lsof", ["-nP", "-iTCP", "-sTCP:LISTEN", "-F", "pcn"]).out, as: UTF8.self)) + Port.parse(String(decoding: run("/usr/sbin/lsof", ["-nP", "-iUDP", "-F", "pcn"]).out, as: UTF8.self), udp: true)).sorted { ($0.port, $0.pid) < ($1.port, $1.pid) }, me = Int(getuid())
             let l = String(decoding: run("/bin/ps", ["-Aceo", "pid=,uid=,pcpu=,rss=,comm=", "-r"]).out, as: UTF8.self).split(separator: "\n").compactMap { l -> Proc? in let f = l.split(separator: " ", maxSplits: 4, omittingEmptySubsequences: true); guard f.count == 5, let i = Int32(f[0]), let u = Int(f[1]) else { return nil }; return Proc(id: i, name: f[4].trimmingCharacters(in: .whitespaces), cpu: Double(f[2].replacingOccurrences(of: ",", with: ".")) ?? 0, memory: (Int64(f[3]) ?? 0) * 1024, mine: u == me) }
             DispatchQueue.main.async { self.ports = p; self.list = l; self.busy = false }
         }
@@ -395,7 +406,7 @@ final class AutoClean {
         let d = UserDefaults.standard, last = d.double(forKey: "t.cleanedAt"), now = Date().timeIntervalSince1970; if last == 0 { d.set(now, forKey: "t.cleanedAt"); return }
         guard now - last > Double(max(1, Tools.shared.tools.cleanEvery)) * 86400, CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!) > 120 else { return }; d.set(now, forKey: "t.cleanedAt")
         let open = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
-        DispatchQueue.global(qos: .utility).async { let e = CleanEngine(home: FileManager.default.homeDirectoryForCurrentUser, running: open), c = e.scan().filter { ["caches", "logs"].contains($0.id) }, r = e.clean(c); if r.freed > 0 { DispatchQueue.main.async { Banner.shared.show("Cleaned \(bytes(r.freed))", symbol: "sparkles") } } }
+        DispatchQueue.global(qos: .utility).async { let e = CleanEngine(home: FileManager.default.homeDirectoryForCurrentUser, running: open), c = e.scan().filter { ["caches", "logs"].contains($0.id) }, r = e.clean(c); if r.freed + r.trashed > 0 { DispatchQueue.main.async { Banner.shared.show(Cleaner.words(r.freed, r.trashed), symbol: "sparkles") } } }
     }
 }
 /// Notices an app landing in the Trash and offers to remove the rest of it.

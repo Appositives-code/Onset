@@ -13,19 +13,21 @@ struct RGB: Codable, Equatable, Hashable {
     /// How bright the color looks, from 0 to 1.
     var luminance: Double { 0.2126 * r + 0.7152 * g + 0.0722 * b }
     func mixed(with o: RGB, _ k: Double) -> RGB { RGB(r + (o.r - r) * k, g + (o.g - g) * k, b + (o.b - b) * k) }
+    /// The same color, dark enough to read on white.
+    var deep: RGB { let l = luminance; return l > 0.38 ? mixed(with: .black, 1 - 0.38 / l) : self }
 }
 
 /// Reads and writes groups of settings. Settings added in later versions take their defaults, so old saves keep working.
 enum Saved {
     static func write<T: Encodable>(_ v: T, _ key: String, _ d: UserDefaults) { if let j = try? JSONEncoder().encode(v) { d.set(j, forKey: key) } }
     static func read<T: Codable>(_ key: String, _ base: T, _ d: UserDefaults) -> T { d.data(forKey: key).map { merge($0, base) } ?? base }
+    private static func blend(_ base: Any?, _ saved: Any) -> Any { guard let b = base as? [String: Any], let s = saved as? [String: Any] else { return saved }; return b.merging(s) { blend($0, $1) } }
     static func merge<T: Codable>(_ saved: Data, _ base: T) -> T {
         guard let b = try? JSONEncoder().encode(base), var o = try? JSONSerialization.jsonObject(with: b) as? [String: Any],
               let s = try? JSONSerialization.jsonObject(with: saved) as? [String: Any] else { return base }
         for (k, v) in s {
-            var t = o; t[k] = v
-            // One unreadable setting falls back to its default without losing the rest.
-            if let j = try? JSONSerialization.data(withJSONObject: t), (try? JSONDecoder().decode(T.self, from: j)) != nil { o = t }
+            // One unreadable setting falls back to its default without losing the rest. A group saved before it gained a setting keeps what it had.
+            for w in [v, blend(o[k], v)] { var t = o; t[k] = w; if let j = try? JSONSerialization.data(withJSONObject: t), (try? JSONDecoder().decode(T.self, from: j)) != nil { o = t; break } }
         }
         return (try? JSONSerialization.data(withJSONObject: o)).flatMap { try? JSONDecoder().decode(T.self, from: $0) } ?? base
     }
@@ -45,14 +47,26 @@ struct Skin: Codable, Equatable {
     var angle = 0.0
     /// How much color sits on top of glass.
     var tint = 0.35
-    init(_ f: Finish, _ top: RGB = .black, _ bottom: RGB = RGB(hex: 0x0b2a5c), angle: Double = 0, tint: Double = 0.35) { finish = f; self.top = top; self.bottom = bottom; self.angle = angle; self.tint = tint }
+    /// A light surface with dark text. Missing from older settings, which were all dark.
+    var light: Bool?
+    var pale: Bool { light == true }
+    init(_ f: Finish, _ top: RGB = .black, _ bottom: RGB = RGB(hex: 0x0b2a5c), angle: Double = 0, tint: Double = 0.35, light: Bool? = nil) { finish = f; self.top = top; self.bottom = bottom; self.angle = angle; self.tint = tint; self.light = light }
     var points: (UnitPoint, UnitPoint) {
         let a = angle * .pi / 180, x = sin(a) / 2, y = cos(a) / 2
         return (UnitPoint(x: 0.5 - x, y: 0.5 - y), UnitPoint(x: 0.5 + x, y: 0.5 + y))
     }
     var gradient: LinearGradient { LinearGradient(colors: [top.color, bottom.color], startPoint: points.0, endPoint: points.1) }
-    /// Darkens pale colors enough for white text to stay readable.
+    /// How much black, or white on a light surface, it takes for the text to stay readable.
     var scrim: Double {
+        if pale {
+            switch finish {
+            case .system: return 0
+            case .solid: return max(0, min(0.8, (0.8 - top.luminance) * 1.15))
+            case .gradient, .moonlight: return max(0, min(0.8, (0.8 - min(top.luminance, bottom.luminance)) * 1.15))
+            case .clear: return 0.5
+            case .frosted: return 0.4
+            }
+        }
         switch finish {
         case .system: return 0
         case .solid: return max(0, min(0.65, (top.luminance - 0.3) * 1.1))
@@ -66,11 +80,14 @@ struct Skin: Codable, Equatable {
         ("Black", Skin(.solid)), ("Horizon", Skin(.gradient, RGB(hex: 0x05070b), RGB(hex: 0x16407f))), ("Moonlight", moonlight), ("Midnight", Skin(.gradient, RGB(hex: 0x0a0a12), RGB(hex: 0x2b1d5c))),
         ("Ember", Skin(.gradient, RGB(hex: 0x0c0706), RGB(hex: 0x6a2413))), ("Forest", Skin(.gradient, RGB(hex: 0x050a08), RGB(hex: 0x0f4a38))), ("Graphite", Skin(.gradient, RGB(hex: 0x0b0c0e), RGB(hex: 0x3a3f47))),
         ("Clear", Skin(.clear, tint: 0.1)), ("Frost", Skin(.frosted, tint: 0.3))]
+    /// Light surfaces, for the open notch.
+    static let pales: [(String, Skin)] = [
+        ("Paper", Skin(.solid, RGB(hex: 0xf7f6f3), light: true)), ("Daylight", Skin(.gradient, RGB(hex: 0xe3efff), RGB(hex: 0xfff0dc), light: true)), ("Haze", Skin(.frosted, RGB(hex: 0xffffff), RGB(hex: 0xdfeaf8), tint: 0.35, light: true))]
 }
 
 /// Real glass from macOS 26 when it is there, and the closest system material before that.
 struct Glass: NSViewRepresentable {
-    let clear: Bool; var corner: CGFloat = 0
+    let clear: Bool; var corner: CGFloat = 0, light = false
     static let native = NSClassFromString("NSGlassEffectView") as? NSView.Type
     func makeNSView(context: Context) -> NSView {
         let host = NSView()
@@ -82,6 +99,7 @@ struct Glass: NSViewRepresentable {
     }
     func updateNSView(_ host: NSView, context: Context) {
         guard let v = host.subviews.first else { return }
+        let want: NSAppearance.Name = light ? .aqua : .darkAqua; if host.appearance?.name != want { host.appearance = NSAppearance(named: want) }
         if let e = v as? NSVisualEffectView { e.material = clear ? .fullScreenUI : .hudWindow; e.alphaValue = clear ? 0.6 : 1; return }
         if v.responds(to: NSSelectorFromString("setStyle:")) { v.setValue(clear ? 1 : 0, forKey: "style") }
         if v.responds(to: NSSelectorFromString("setCornerRadius:")) { v.setValue(corner, forKey: "cornerRadius") }
@@ -114,6 +132,7 @@ struct Sheen: View {
 extension Skin {
     /// The bright edge that glass and moonlight have by themselves.
     var rim: LinearGradient? {
+        if pale { return LinearGradient(colors: [.black.opacity(0.05), .black.opacity(0.18)], startPoint: .top, endPoint: .bottom) }
         switch finish {
         case .clear: return LinearGradient(stops: [.init(color: .white.opacity(0.65), location: 0), .init(color: .white.opacity(0.12), location: 0.45), .init(color: .white.opacity(0.45), location: 1)], startPoint: .topLeading, endPoint: .bottomTrailing)
         case .moonlight: let c = Color(red: 0.80, green: 0.87, blue: 1); return LinearGradient(stops: [.init(color: c.opacity(0.10), location: 0), .init(color: c.opacity(0.22), location: 0.5), .init(color: c.opacity(0.7), location: 1)], startPoint: .leading, endPoint: .trailing)
@@ -132,9 +151,9 @@ struct SkinFill: View {
             case .solid: skin.top.color
             case .gradient: skin.gradient
             case .moonlight: skin.gradient; Moonlight()
-            case .clear, .frosted: Glass(clear: skin.finish == .clear, corner: corner); skin.gradient.opacity(skin.tint)
+            case .clear, .frosted: Glass(clear: skin.finish == .clear, corner: corner, light: skin.pale); skin.gradient.opacity(skin.tint)
             }
-            Color.black.opacity(skin.scrim)
+            (skin.pale ? Color.white : .black).opacity(skin.scrim)
             if skin.finish == .clear { Sheen() }
         }
     }
@@ -143,7 +162,7 @@ struct SkinFill: View {
 enum HUDStyle: String, Codable, CaseIterable, Identifiable {
     case sides, bar, slim, icon
     var id: String { rawValue }
-    var title: String { ["sides": "Beside the notch", "bar": "Below the notch", "slim": "Thin line", "icon": "Icon and number"][rawValue]! }
+    var title: String { ["sides": "Beside the island", "bar": "Below the island", "slim": "Thin line", "icon": "Icon and number"][rawValue]! }
 }
 enum WaveStyle: String, Codable, CaseIterable, Identifiable {
     case bars, live, dots, still
@@ -156,15 +175,27 @@ enum Outline: String, Codable, CaseIterable, Identifiable {
     var title: String { ["off": "None", "soft": "Soft white", "accent": "Accent color", "artwork": "Artwork color"][rawValue]! }
 }
 
+enum PlayerLook: String, Codable, CaseIterable, Identifiable {
+    case glass, simple
+    var id: String { rawValue }
+    var title: String { ["glass": "Glass over the cover", "simple": "Simple"][rawValue]! }
+}
+
 /// Everything about how the notch looks and moves.
 struct NotchLook: Codable, Equatable {
     var skin = Skin(.solid)
     var accent = RGB(hex: 0x5aa9ff)
-    var openWidth = 740.0, openHeight = 152.0
-    var extraWidth = 0.0, extraHeight = 0.0
-    var simulatedWidth = 190.0
-    var pill = false
-    var corner = 26.0, closedCorner = 11.0
+    var style = IslandStyle.glass
+    /// The size slider: 1 is the island's own size, from `Island`.
+    var scale = 1.0
+    /// How dark, or in the light style how white, the glass is.
+    var depth = 0.5
+    /// Clear glass that bends light at its rim, with words that turn black over something bright. Off, the island uses the softer glass that macOS offers to every app.
+    var lens = true
+    /// The hairline of light along the lower edge.
+    var dawn = true
+    /// On displays without a camera notch: hang from the edge like one, instead of floating below it.
+    var hangs = false
     var outline = Outline.off, outlineWidth = 1.0
     var shadow = true, artGlow = true
     var speed = 0.38, bounce = 0.22
@@ -174,11 +205,20 @@ struct NotchLook: Codable, Equatable {
     var duo = true
     var ears = EarStyle.mini
     var hiddenTabs: [String] = [], tabOrder: [String] = []
+    var player = PlayerLook.glass
+    /// Swiping across the open notch turns the page. Off, it changes the track on the Now page.
+    var swipePages = true
     /// The parts that need a differently sized window.
-    var frame: [Double] { [openWidth, openHeight, extraWidth, extraHeight, simulatedWidth, pill ? 1 : 0] }
-    static let widths = 600.0...980.0, heights = 152.0...300.0
-    var safeWidth: CGFloat { CGFloat(min(Self.widths.upperBound, max(Self.widths.lowerBound, openWidth))) }
-    var safeHeight: CGFloat { CGFloat(min(Self.heights.upperBound, max(Self.heights.lowerBound, openHeight))) }
+    var frame: [Double] { [scale, hangs ? 1 : 0] }
+}
+
+extension NotchLook {
+    /// Settings from before the styles keep a material that was chosen by hand.
+    static func saved(_ d: UserDefaults) -> NotchLook {
+        var l = Saved.read("look", NotchLook(), d)
+        if let j = d.data(forKey: "look"), let o = try? JSONSerialization.jsonObject(with: j) as? [String: Any], o["style"] == nil, l.skin != Skin(.solid) { l.style = .custom }
+        return l
+    }
 }
 
 /// The layers Onset can place behind the menu bar and the Dock.
@@ -215,4 +255,10 @@ extension View {
     func steadyIfNeeded() -> some View { transaction { if Effects.plain { $0.animation = nil; $0.disablesAnimations = true } } }
     /// Lets one symbol turn into another.
     @ViewBuilder func morphs() -> some View { if Effects.plain { self } else { contentTransition(.symbolEffect(.replace)) } }
+    /// Puts controls on the system's own glass. A notch that is already glass keeps them plain, because glass on glass turns muddy.
+    @ViewBuilder func onGlass(_ on: Bool) -> some View {
+        if !on || Prefs.shared.look.face.finish.glass { self }
+        else if !Effects.plain, #available(macOS 26.0, *) { glassEffect(.clear.interactive(), in: .capsule) }
+        else { background(Theme.ink.opacity(0.14), in: Capsule()).overlay(Capsule().strokeBorder(Theme.ink.opacity(0.16), lineWidth: 0.8)) }
+    }
 }

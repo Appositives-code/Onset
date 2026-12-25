@@ -5,6 +5,7 @@ import MetalKit
 import PDFKit
 import SceneKit
 import SwiftUI
+import WebKit
 
 /// `Onset --self-test` checks sensors, cleaning and uninstalling against a throwaway home folder.
 enum SelfTest {
@@ -43,9 +44,17 @@ enum SelfTest {
         let dl = Downloads.scan(dir); check("downloads are followed", dl.map(\.name) == ["a.pdf", "b.zip"] && dl.last?.share == 0.25 && dl.first?.share == nil, "\(dl.map(\.name))")
         check("new files never replace old ones", FinderHelp.free("c.txt", in: dir).lastPathComponent != "c.txt" && FinderHelp.free("d.txt", in: dir).lastPathComponent == "d.txt"); check("package names are checked", BrewDesk.valid("python@3.12") && !BrewDesk.valid("--force") && !BrewDesk.valid("a; b"))
     }
-    static func run() {
+    /// All of it, or one part, so the parts can run side by side: `core`, `convert`, `living` or `phone`.
+    static func run(_ part: String? = nil) {
+        KeyTap.quiet = true // a check must never make macOS ask for something
+        if let part, ["convert", "living", "phone", "beyond"].contains(part) {
+            let b = FileManager.default.temporaryDirectory.appendingPathComponent("onset-test-\(UUID().uuidString)"); try! FileManager.default.createDirectory(at: b, withIntermediateDirectories: true); defer { try? FileManager.default.removeItem(at: b) }
+            if part == "convert" { converting(b) } else if part == "phone" { phone(b) } else if part == "beyond" { beyond(b) } else { living(b) }
+            print(failed == 0 ? "ALL PASSED" : "\(failed) FAILED"); return
+        }
         let fm = FileManager.default, r = SMC.shared.read()
         check("sensors read", r.sensors.count > 3, "\(r.sensors.count) sensors, cpu \(r.cpu ?? -1), gpu \(r.gpu ?? -1), fans \(r.fans.map { Int($0.rpm) }), watts \(r.watts ?? -1)")
+        let brief = SMC.shared.read(all: false); check("the short reading agrees with the full one", brief.cpu.map { abs($0 - (r.cpu ?? 0)) < 12 } == (r.cpu != nil ? true : nil) && (brief.gpu == nil) == (r.gpu == nil) && brief.fans.count == r.fans.count, "\(brief.cpu ?? -1) and \(r.cpu ?? -1), \(brief.sensors.count) sensors")
         check("sensor names unique", Set(r.sensors.map(\.name)).count == r.sensors.count)
 
         let base = fm.temporaryDirectory.appendingPathComponent("onset-test-\(UUID().uuidString)"), home = base.appendingPathComponent("home"), root = base.appendingPathComponent("root"), bin = base.appendingPathComponent("bin")
@@ -73,7 +82,7 @@ enum SelfTest {
         check("installers and builds not preselected", cats.filter { ["installers", "dev"].contains($0.id) }.flatMap(\.items).allSatisfy { !$0.on })
         for i in cats.indices where cats[i].id == "installers" { for j in cats[i].items.indices { cats[i].items[j].on = true } }
         let c = e.clean(cats)
-        check("cleans what was chosen", !has(home, "Library/Caches/org.sample.Player") && !has(home, "Library/Logs/Sample") && !has(home, "Downloads/tool.dmg") && c.freed > 0 && c.trashed > 0 && c.failed.isEmpty, "freed \(c.freed), trashed \(c.trashed)")
+        check("cleans what was chosen", !has(home, "Library/Caches/org.sample.Player") && !has(home, "Library/Logs/Sample") && !has(home, "Downloads/tool.dmg") && c.trashed > 0 && c.failed.isEmpty && ((try? fm.contentsOfDirectory(atPath: bin.path)) ?? []).count >= 3, "freed \(c.freed), trashed \(c.trashed)")
         check("leaves everything else, including link targets", has(home, "Documents/precious.txt") && has(home, "Library/Caches/com.apple.bird/keep") && has(home, "Library/Caches/org.sample.Open/a.bin") && has(home, "Library/Developer/Xcode/DerivedData/p/o") && has(home, "Downloads/thesis.pdf"))
         let rogue = CleanItem(url: home.appendingPathComponent("Documents/precious.txt"), name: "x", note: nil, root: home, size: 1, on: true)
         check("refuses paths outside its folders", !e.allowed(rogue) && !e.allowed(CleanItem(url: home.appendingPathComponent("Library/Caches"), name: "x", note: nil, root: home, size: 1, on: true)))
@@ -94,7 +103,7 @@ enum SelfTest {
         check("keeps other apps' files", keep.allSatisfy { has(home, $0) } && has(root, "Applications/Sample Beta.app") && has(root, "Applications/Other.app"), "lost: \(keep.filter { !has(home, $0) })")
         check("admin step refuses unsafe paths", !UninstallEngine.adminPathOK("/System/Library/x") && !UninstallEngine.adminPathOK("/Library/Caches/../../etc/x") && !UninstallEngine.adminPathOK("/Applications/") && UninstallEngine.adminPathOK("/Library/LaunchDaemons/a.plist"))
         check("reads Focus file format", FocusWatcher.activeMode(Data(#"{"data":[{"storeAssertionRecords":[{"assertionDetails":{"assertionDetailsModeIdentifier":"m1"}}]}]}"#.utf8)) == "m1" && FocusWatcher.activeMode(Data(#"{"data":[{}]}"#.utf8)) == nil)
-        extras(base); looks(); layouts(base); converting(base)
+        extras(base); looks(); layouts(base); if part == nil { converting(base); living(base); phone(base); beyond(base) }
         print(failed == 0 ? "ALL PASSED" : "\(failed) FAILED")
     }
 }
@@ -131,7 +140,13 @@ extension SelfTest {
         t.cancel(); check("timer formats", Countdown.clock(65) == "1:05" && Countdown.clock(3661) == "1:01:01")
 
         // Updating in place
-        let apps = base.appendingPathComponent("apps"), old = apps.appendingPathComponent("Onset.app"), me = Bundle.main.bundleURL
+        let apps = base.appendingPathComponent("apps"), old = apps.appendingPathComponent("Onset.app"); var me = Bundle.main.bundleURL
+        // A copy with its own settings has another identifier, so these checks use a twin with the real one.
+        if Bundle.main.bundleIdentifier != "app.cove.Cove" {
+            let twin = base.appendingPathComponent("twin/Onset.app"), info = twin.appendingPathComponent("Contents/Info.plist")
+            try! FileManager.default.createDirectory(at: twin.deletingLastPathComponent(), withIntermediateDirectories: true); try! FileManager.default.copyItem(at: me, to: twin)
+            let d = NSMutableDictionary(contentsOf: info)!; d["CFBundleIdentifier"] = "app.cove.Cove"; d.write(to: info, atomically: true); Onset.run("/usr/bin/codesign", ["-f", "-s", "-", twin.path]); me = twin
+        }
         func install(_ v: String, _ b: String) { try? FileManager.default.removeItem(at: old); try! FileManager.default.createDirectory(at: old.appendingPathComponent("Contents"), withIntermediateDirectories: true)
             NSDictionary(dictionary: ["CFBundleIdentifier": "app.cove.Cove", "CFBundleShortVersionString": v, "CFBundleVersion": b]).write(to: old.appendingPathComponent("Contents/Info.plist"), atomically: true); FileManager.default.createFile(atPath: old.appendingPathComponent("Contents/old").path, contents: Data()) }
         try! FileManager.default.createDirectory(at: apps, withIntermediateDirectories: true)
@@ -168,6 +183,20 @@ extension SelfTest {
 
 extension SelfTest {
     static func ears() {
+        // The greeting is on screen for a few seconds, so its model has to be there almost at once. A build made for testing is far slower, and isn't timed.
+        for k in EarKind.allCases {
+            let t = Date(), s = EarScene.scene(k, spin: false), took = Date().timeIntervalSince(t)
+            #if DEBUG
+            print("INFO \(k.rawValue) model made in \(Int(took * 1000)) ms")
+            #else
+            check("the \(k.rawValue) model is made in time", took < 0.6, "\(Int(took * 1000)) ms")
+            #endif
+            guard let gpu = MTLCreateSystemDefaultDevice() else { print("SKIP \(k.rawValue) model is drawn: no graphics device"); continue }
+            let r = SCNRenderer(device: gpu, options: nil); r.scene = s; r.pointOfView = s.rootNode.childNodes { n, _ in n.camera != nil }.first
+            let i = r.snapshot(atTime: 0, with: CGSize(width: 60, height: 60), antialiasingMode: .multisampling4X), b = i.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:))
+            let seen = b.map { b in (0..<b.pixelsHigh).reduce(0) { n, y in n + (0..<b.pixelsWide).filter { (b.colorAt(x: $0, y: y)?.alphaComponent ?? 0) > 0.5 }.count } } ?? 0, all = b.map { $0.pixelsHigh * $0.pixelsWide } ?? 1
+            check("the \(k.rawValue) model is drawn, and fits", seen > all / 12 && seen < all * 3 / 4, "\(seen * 100 / max(1, all))% of the picture")
+        }
         check("AirPods are known by name and by number", EarKind.bluetooth(name: "Sam's AirPods Pro", major: 4, minor: 6) == .airPods && EarKind.bluetooth(name: "Blue", vendor: 0x4C, product: 0x2014, major: 4, minor: 6) == .airPods)
         check("everything else worn on the head is headphones", EarKind.bluetooth(name: "AirPods Max", major: 4, minor: 6) == .headphones && EarKind.bluetooth(name: "WH-1000XM5", major: 4, minor: 1) == .headphones && EarKind.bluetooth(name: "x", major: 4, minor: 6) == .headphones)
         check("speakers and mice aren't headphones", EarKind.bluetooth(name: "Kitchen speaker", major: 4, minor: 6) == nil && EarKind.bluetooth(name: "Boom", major: 4, minor: 5) == nil && EarKind.bluetooth(name: "Magic Mouse", major: 5, minor: 2) == nil)
@@ -187,21 +216,35 @@ extension SelfTest {
             if let a, let png = NSBitmapImageRep(data: a)?.representation(using: .png, properties: [:]), let d = pictures { try? png.write(to: d.appendingPathComponent("ear-\(k.rawValue).png")) }
         }
     }
+    /// The island's own sizes, and that nothing inside asks for more.
+    static func island() {
+        let had = Prefs.shared.look; Prefs.shared.look = NotchLook(); defer { Prefs.shared.look = had }
+        check("at rest the island is 99 by 25, 3 below the edge", Island.restSize == CGSize(width: 99, height: 25) && NotchModel(notch: Island.restSize, real: false).top == 3)
+        check("open it is 351 wide", Island.openWidth == 351)
+        check("no page wants more room than there is under the row of pages", NotchModel.Tab.allCases.allSatisfy { Island.page($0) <= Island.full })
+        let m = NotchModel(notch: Island.restSize, real: false), tall = NotchModel.Tab.allCases.map { m.height(Island.page($0)) }
+        check("every page fits between 150 and 311", tall.allSatisfy { $0 >= 150 && $0 <= 311 }, "\(tall.map { Int($0) })")
+        let steps: [Tour.Step] = [.hello, .look, .features, .permit(.sound), .swipe, .pages, .ready]
+        check("so does every step of the first launch", steps.allSatisfy { m.height($0.height, bar: false) <= 311 && $0.height + Island.pad * 2 <= 311 }, "\(steps.map { Int(m.height($0.height, bar: false)) })")
+        for h in HUDStyle.allCases { Prefs.shared.look.hud = h; for (n, a) in Snapshots.alerts { let w = a.brief(Prefs.shared.look, real: false).floating; check("the \(n) alert fits, \(h.rawValue)", w <= 351, "\(Int(w))") } }
+        Prefs.shared.look.scale = 1.2; check("the size slider makes all of it larger", Island.restSize.width > 99 && Island.openWidth > 351)
+        let s = IslandShape(round: 12.5).path(in: CGRect(x: 0, y: 0, width: 99, height: 25)); check("the ends are fully round", !s.contains(CGPoint(x: 1, y: 1)) && s.contains(CGPoint(x: 1, y: 12.5)) && s.boundingRect.width == 99)
+    }
     static func looks() {
         ears()
         // Saved settings survive new versions and damaged values
-        let half = Data(#"{"pill":true,"corner":"broken","unknown":1}"#.utf8), l = Saved.merge(half, NotchLook())
-        check("old settings keep what they had and gain new defaults", l.pill && l.corner == NotchLook().corner && l.hud == .sides)
+        let half = Data(#"{"hangs":true,"scale":"broken","pill":true,"unknown":1}"#.utf8), l = Saved.merge(half, NotchLook())
+        check("old settings keep what they had and gain new defaults", l.hangs && l.scale == 1 && l.hud == .sides)
         check("damaged settings fall back to the defaults", Saved.merge(Data("nope".utf8), NotchLook()) == NotchLook())
         var w = NotchLook(); w.skin = Skin(.gradient, RGB(hex: 0x123456), RGB(hex: 0xffffff), angle: 40); w.tabOrder = ["convert"]
+        if !Effects.plain, #available(macOS 26.0, *) { check("the clear glass and its light meter are there", Lens.ready && LightMeter.ready) }
+        check("words on glass turn dark over something bright, and don't flicker", NotchModel.bright(0.9, was: false) && !NotchModel.bright(0.57, was: false) && NotchModel.bright(0.57, was: true) && !NotchModel.bright(0.2, was: true))
         check("a look survives saving", (try? JSONDecoder().decode(NotchLook.self, from: JSONEncoder().encode(w))) == w)
         w.skin = Skin.moonlight; check("moonlight survives saving", (try? JSONDecoder().decode(NotchLook.self, from: JSONEncoder().encode(w)))?.skin == Skin.moonlight && Set(Skin.presets.map(\.0)).count == Skin.presets.count)
-        w.openWidth = 9999; w.openHeight = -4; check("sizes stay in range", w.safeWidth == 980 && w.safeHeight == 152)
+        island()
         check("white text stays readable on pale colors", Skin(.solid, .white).scrim > 0.6 && Skin(.solid).scrim == 0 && Skin(.gradient, .black, .white).scrim > 0.6)
         w.hiddenTabs = NotchModel.Tab.allCases.map(\.rawValue); check("one tab always remains", NotchModel.Tab.shown(w) == [.now])
         w.hiddenTabs = ["now"]; check("tabs follow the chosen order", NotchModel.Tab.shown(w).first == .convert && !NotchModel.Tab.shown(w).contains(.now) && NotchModel.Tab.shown(w).count == NotchModel.Tab.allCases.filter { $0.feat == nil }.count - 1)
-        let pill = NotchShape(flare: 6, round: 11, pill: true).path(in: CGRect(x: 0, y: 0, width: 200, height: 30)).boundingRect
-        check("a pill floats below the edge", pill.minY == 3 && pill.maxY <= 30)
         let f = NSRect(x: 0, y: 0, width: 1440, height: 900)
         check("finds the menu bar", Backdrops.barFrame(f, visible: NSRect(x: 0, y: 60, width: 1440, height: 816), safeTop: 0, extra: 4) == NSRect(x: 0, y: 872, width: 1440, height: 28) && Backdrops.barFrame(f, visible: f, safeTop: 0, extra: 0) == nil)
 
@@ -356,10 +399,12 @@ extension SelfTest {
 /// `Onset --snapshots <folder>` draws each view with sample media and live stats, for checking layout.
 enum Snapshots {
     /// One of every alert.
-    static let alerts: [(String, Transient)] = [("volume", .level(.volume, 0.62, muted: false)), ("bright", .level(.brightness, 0.8, muted: false)), ("charge", .power(charging: true, percent: 84)), ("low", .lowBattery(9)), ("device", .device(name: "AirPods Pro", symbol: "airpodspro", battery: 72, connected: true)), ("ears", .ears(name: "AirPods Pro", .airPods, EarPower(["device_batteryLevelLeft": "84%", "device_batteryLevelRight": "79%", "device_batteryLevelCase": "60%"]), connected: true)), ("event", .event(title: "Design review", minutes: 8)), ("heat", .heat(97.4)), ("lock", .lock(true)), ("timer", .timerDone(25)), ("mic", .mic(muted: true)), ("charged", .charged(80)), ("update", .update("1.2")), ("converted", .converted("photo.jpg", failed: 0)), ("message", .message(Note(app: "Messages", bundle: "com.apple.MobileSMS", title: "Sample Friend", body: "Are we still on for lunch tomorrow?")))]
-    static func run(to dir: URL) {
+    static let alerts: [(String, Transient)] = [("volume", .level(.volume, 0.62, muted: false)), ("bright", .level(.brightness, 0.8, muted: false)), ("charge", .power(charging: true, percent: 84)), ("low", .lowBattery(9)), ("device", .device(name: "AirPods Pro", symbol: "airpodspro", battery: 72, connected: true)), ("ears", .ears(name: "AirPods Pro", .airPods, EarPower(["device_batteryLevelLeft": "84%", "device_batteryLevelRight": "79%", "device_batteryLevelCase": "60%"]), connected: true)), ("event", .event(title: "Design review", minutes: 8)), ("heat", .heat(97.4)), ("lock", .lock(true)), ("timer", .timerDone(25)), ("mic", .mic(muted: true)), ("charged", .charged(80)), ("update", .update("1.2")), ("converted", .converted("photo.jpg", failed: 0)), ("message", .message(Note(app: "Messages", bundle: "com.apple.MobileSMS", title: "Sample Friend", body: "Are we still on for lunch tomorrow?"))), ("arrived", .arrived(URL(fileURLWithPath: "/System/Applications/Notes.app"), count: 1)), ("link", .link(URL(string: "https://example.com/page")!))]
+    /// All pictures, or one part: `notch`, `tools`, `pages` or `living`. Parts may run side by side only in copies of Onset with their own settings, as `check.sh` makes.
+    static func run(to dir: URL, only: String? = nil) {
+        func want(_ p: String) -> Bool { only == nil || only == p }
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        NSApp.setActivationPolicy(.prohibited)
+        NSApp.setActivationPolicy(.prohibited); KeyTap.quiet = true
         Stats.shared.watchers = 1
         for _ in 0..<12 { Stats.shared.sample(); pump(0.25) }
         Battery.shared.update()
@@ -369,9 +414,12 @@ enum Snapshots {
         let b64 = NSBitmapImageRep(data: art.tiffRepresentation!)!.representation(using: .png, properties: [:])!.base64EncodedString()
         func song(_ on: Bool) { Media.shared.apply(["title": "First Light", "artist": "Sample Artist", "album": "Sample", "track": "t", "duration": 214.0, "elapsedtime": 71.0, "playbackrate": 1.0, "playing": on, "art": b64]) }
         func notch(_ n: String, real: Bool = false, open: Bool = false, tab: NotchModel.Tab = .now) {
-            let m = NotchModel(notch: CGSize(width: 190, height: real ? 32 : 24), real: real); m.open = open; m.tab = tab
-            shot(NotchView(model: m, close: {}).background(LinearGradient(colors: [.blue.opacity(0.4), .teal.opacity(0.5)], startPoint: .top, endPoint: .bottom)), CGSize(width: NotchModel.openSize.width + 60, height: open ? NotchModel.openSize.height + 58 : n == "t-message" ? 100 : 70), dir.appendingPathComponent(n + ".png"), dark: true)
+            let m = NotchModel(notch: real ? CGSize(width: 190, height: 32) : Island.restSize, real: real); m.open = open; m.tab = tab
+            shot(NotchView(model: m, close: {}).background(LinearGradient(colors: [.blue.opacity(0.4), .teal.opacity(0.5)], startPoint: .top, endPoint: .bottom)), CGSize(width: real && !open ? 520 : 400, height: open ? m.height(Island.page(tab)) + 36 : ["t-message", "t-arrived"].contains(n) ? 116 : 70), dir.appendingPathComponent(n + ".png"), dark: true)
         }
+        if want("island") { states(dir, song) }
+        if want("living") { living(dir, song) { notch($0, real: $1, open: $2, tab: $3) } }
+        if want("notch") {
         notch("c0-idle"); song(true); notch("c1-music"); notch("c1-music-real", real: true)
         for (n, t) in alerts { Activities.shared.present(t, for: 9); pump(0.5); notch("t-" + n) }
         Activities.shared.present(.lock(false), for: 0.01); pump(0.6)
@@ -384,8 +432,10 @@ enum Snapshots {
         notch("o9-calendar", open: true, tab: .calendar); ConvertDesk.shared.files = [URL(fileURLWithPath: "/tmp/photo.png")]; notch("p1-convert", real: true, open: true, tab: .convert); ConvertDesk.shared.files = []
         let saved = Prefs.shared.look; song(true); Activities.shared.present(.level(.volume, 0.62, muted: false), for: 9); pump(0.4)
         for h in HUDStyle.allCases { Prefs.shared.look.hud = h; notch("h-\(h.rawValue)", real: true) }
-        Activities.shared.dismiss(); pump(0.4); Prefs.shared.look = NotchLook(); Prefs.shared.look.skin = Skin.presets[1].1; Prefs.shared.look.outline = .accent; notch("s1-gradient", open: true); for (n, k) in Skin.presets where n == "Moonlight" || n == "Clear" { Prefs.shared.look.skin = k; Prefs.shared.look.outline = .off; notch("s1-" + n.lowercased(), open: true); notch("s1-" + n.lowercased() + "-closed") }; Prefs.shared.look.skin = Skin.presets[1].1; Prefs.shared.look.pill = true; notch("s2-pill"); notch("s2-pill-open", open: true); Prefs.shared.look = saved
+        Activities.shared.dismiss(); pump(0.4); Prefs.shared.look = NotchLook(); Prefs.shared.look.style = .custom; Prefs.shared.look.skin = Skin.presets[1].1; Prefs.shared.look.outline = .accent; notch("s1-gradient", open: true); for (n, k) in Skin.presets where n == "Moonlight" || n == "Clear" { Prefs.shared.look.skin = k; Prefs.shared.look.outline = .off; notch("s1-" + n.lowercased(), open: true); notch("s1-" + n.lowercased() + "-closed") }; Prefs.shared.look.skin = Skin.presets[1].1; Prefs.shared.look.hangs = true; notch("s2-hangs", real: true); Prefs.shared.look = saved
         shot(LockView().background(Color(red: 0.1, green: 0.2, blue: 0.4)), CGSize(width: 380, height: 260), dir.appendingPathComponent("l1-lock.png"), dark: true); song(false)
+        }
+        if want("tools") {
         Wheel.shared.set(.convert, files: [URL(fileURLWithPath: "/tmp/photo.png")]); shot(WheelView().background(Color.gray), CGSize(width: 340, height: 340), dir.appendingPathComponent("l2-wheel.png"), dark: true)
         Launcher.shared.apps = AppEntry.scan(["/System/Applications"]); Launcher.shared.layout.sync(Launcher.shared.apps.map(\.id)); let skin = Prefs.shared.launch.skin; Prefs.shared.launch.skin = Skin.presets[1].1
         let ring = Prefs.shared.launch.ring, sys = Launcher.shared.apps.map(\.id); Prefs.shared.launch.ring = Array(sys.prefix(8)); Launcher.shared.cursor = 2; shot(AppWheelView().background(Color.gray), CGSize(width: 400, height: 400), dir.appendingPathComponent("l5-appwheel.png"), dark: true)
@@ -393,23 +443,98 @@ enum Snapshots {
         shot(LauncherPage().background(Color(nsColor: .windowBackgroundColor)), CGSize(width: 670, height: 1000), dir.appendingPathComponent("l7-settings.png"), dark: true)
         Prefs.shared.launch.skin = skin; Prefs.shared.launch.ring = Array(sys.prefix(24)); Launcher.shared.cursor = 14; shot(AppWheelView().background(Color.white), CGSize(width: 560, height: 560), dir.appendingPathComponent("l6-appwheel-24.png"), dark: true); Prefs.shared.launch.ring = ring; Prefs.shared.launch.skin = Skin.presets[1].1
         shot(LauncherView(compact: false), CGSize(width: 1280, height: 800), dir.appendingPathComponent("l3-launcher.png"), dark: true); Launcher.shared.query = "cal"; shot(LauncherView(compact: true), CGSize(width: 860, height: 600), dir.appendingPathComponent("l4-search.png"), dark: true); Launcher.shared.query = ""; Prefs.shared.launch.skin = skin
-        for x in AppearancePage.Part.allCases { shot(AppearancePage(part: x).background(Color(nsColor: .windowBackgroundColor)), CGSize(width: 670, height: 900), dir.appendingPathComponent("a-\(x.rawValue).png"), dark: true) }
-        for g in Feat.Group.allCases { shot(FeaturesPage(group: g).background(Color(nsColor: .windowBackgroundColor)), CGSize(width: 670, height: 1000), dir.appendingPathComponent("f-\(g).png"), dark: true) }
+        }
+        if want("parts") { for x in AppearancePage.Part.allCases { shot(AppearancePage(part: x).background(Color(nsColor: .windowBackgroundColor)), CGSize(width: 670, height: 900), dir.appendingPathComponent("a-\(x.rawValue).png"), dark: true) }
+        for g in Feat.Group.allCases { shot(FeaturesPage(group: g).background(Color(nsColor: .windowBackgroundColor)), CGSize(width: 670, height: 1000), dir.appendingPathComponent("f-\(g).png"), dark: true) } }
+        if want("tools") {
         for g in Feat.Group.allCases { shot(Scroll { ForEach(Feat.allCases.filter { $0.group == g && FeatureOptions.has($0) }) { f in Panel { Text(f.title).font(.headline); FeatureOptions(f: f) } } }.toggleStyle(Trailing()).background(Color(nsColor: .windowBackgroundColor)), CGSize(width: 670, height: 2200), dir.appendingPathComponent("g-\(g).png"), dark: true) }
         shot(CommandView(), CGSize(width: 640, height: 430), dir.appendingPathComponent("k-command.png"), dark: true); shot(RadialView().background(Color.gray), CGSize(width: 340, height: 340), dir.appendingPathComponent("k-radial.png"), dark: true); shot(ScratchView(), CGSize(width: 420, height: 440), dir.appendingPathComponent("k-notes.png"), dark: true)
         shot(ClipView(), CGSize(width: 720, height: 440), dir.appendingPathComponent("k-clips.png"), dark: true); shot(CompanionView().background(Color.gray), CGSize(width: 44, height: 34), dir.appendingPathComponent("k-companion.png"), dark: true)
-        let nav = Nav()
+        }
+        if want("convert") { converter(dir) }
+        if want("more") { island(dir, song) }
+        if want("work") { workshop(dir) }
+        if want("beyond") { beyond(dir) }
+        guard want("pages") || want("dark") else { return }; let nav = Nav(); Launcher.shared.apps = AppEntry.scan(["/System/Applications"])
         for p in Page.allCases { nav.page = p; if p == .uninstaller { Uninstaller.shared.load(); pump(0.8) }
-            shot(Shell(nav: nav), CGSize(width: 860, height: 580), dir.appendingPathComponent("w-\(p.rawValue).png"), dark: p == .temperature || p == .uninstaller) }
+            for d in [false, true] where want(d ? "dark" : "pages") { shot(Shell(nav: nav), CGSize(width: 1000, height: 710), dir.appendingPathComponent("w-\(p.rawValue)\(d ? "-dark" : "").png"), dark: d) } }
+    }
+    /// What phases two and three added to the island.
+    private static func island(_ dir: URL, _ song: (Bool) -> Void) {
+        let back = LinearGradient(colors: [Color(red: 0.2, green: 0.45, blue: 0.85), Color(red: 0.95, green: 0.65, blue: 0.5)], startPoint: .topLeading, endPoint: .bottomTrailing), had = Tools.shared.on
+        Tools.shared.pose(had.union([.weather, .lyrics, .mixer, .agents, .earModes])); defer { Tools.shared.pose(had) }
+        func pic(_ n: String, _ tab: NotchModel.Tab, open: Bool = true) { let m = NotchModel(notch: Island.restSize, real: false); m.open = open; m.tab = tab; shot(NotchView(model: m, close: {}).background(back), wait: 1.2, CGSize(width: 400, height: open ? m.height(Island.page(tab)) + 36 : 40), dir.appendingPathComponent(n + ".png"), dark: true) }
+        song(true); Lyrics.shared.preview([Lyric(at: Media.shared.position - 9, text: "Streetlights hum the same old song"), Lyric(at: Media.shared.position - 1.6, text: "And the light came over the hill"), Lyric(at: Media.shared.position + 3, text: "Slowly, then all at once")], 1); pic("a1-words", .now)
+        Lyrics.shared.stop(); let own = Media.shared.track; Media.shared.track?.bundle = "com.apple.Music"; UpNext.shared.preview([.init(id: 4, title: "Harbor Lights", artist: "June Avenue"), .init(id: 5, title: "Paper Boats", artist: "The Low Tide"), .init(id: 6, title: "Second Summer", artist: "Marlowe")]); pic("a2-next", .now); UpNext.shared.preview([]); Media.shared.track = own; song(false)
+        EarModes.shared.preview("AirPods Pro", .quiet); pic("a3-power", .power); EarModes.shared.preview(nil, nil)
+        let now = Date(), codes: [Int] = [2, 0, 3, 61, 80, 2, 0, 1]; var hours: [Weather.Hour] = [], days: [Weather.Day] = []
+        for i in 0..<8 { let at: Date = now.addingTimeInterval(Double(i + 1) * 3600), warm: Double = 18 + Double(i % 4); hours.append(Weather.Hour(at: at, celsius: warm, code: codes[i], day: i < 5)) }
+        for i in 0..<6 { let at: Date = now.addingTimeInterval(Double(i) * 86400), warm: Double = 21 + Double(i % 3); days.append(Weather.Day(at: at, code: codes[i], high: warm, low: 11)) }
+        Weather.shared.preview(.init(name: "Springfield", region: "Illinois", lat: 39.8, lon: -89.6), .init(celsius: 18.4, code: 2, day: true, high: 21.5, low: 11, rise: now.addingTimeInterval(-18000), set: now.addingTimeInterval(21600), hours: hours, feels: 16.8, uv: 6.3, rain: 35, wind: 14, days: days), detail: true); pic("a4-weather", .weather); Weather.shared.preview(nil, nil)
+        Agents.shared.preview([.init(id: "claude", name: "Claude Code", symbol: "brain", input: 420_000, output: 88_000, working: true, needs: true, folder: "website"), .init(id: "codex", name: "Codex", symbol: "brain", input: 90_000, output: 12_000, working: true, folder: "server", limit: 41), .init(id: "gemini", name: "Gemini", symbol: "brain", input: 12_000, output: 900)]); pic("a5-agents", .agents); pic("a6-asking", .now, open: false); Agents.shared.preview([])
+        Awake.shared.preview(now.addingTimeInterval(5400)); pic("a7-awake", .now, open: false); Awake.shared.preview(nil)
+    }
+    /// The tools of phase five and the parts of Settings.
+    private static func workshop(_ dir: URL) {
+        func pic<V: View>(_ v: V, _ w: CGFloat, _ h: CGFloat, _ n: String) { shot(v, wait: 0.5, CGSize(width: w, height: h), dir.appendingPathComponent(n + ".png"), dark: true) }
+        let nav = MainWindow.shared.nav; nav.page = .settings; for t in SettingsPage.Part.allCases { nav.tab = t; shot(Shell(nav: nav), wait: 0.5, CGSize(width: 1000, height: 820), dir.appendingPathComponent("b1-\(t.rawValue).png"), dark: true) }
+        let bar = CommandBar.shared; bar.preview("re", [Command(id: "script:a", title: "Resize photos", note: "Script", symbol: "terminal") {}, Command(id: "blank:markdown", title: "New Markdown note", note: "In the front Finder window", symbol: "text.alignleft") {}, Command(id: "tool", title: "Record sound only", note: "Onset", symbol: "waveform") {}]); pic(CommandView(), 640, 430, "b2-command")
+        bar.preview(":", Emoji.all.prefix(120).map(CommandBar.emoji)); pic(CommandView(), 640, 430, "b3-emoji"); bar.preview("", [])
+        let back = LinearGradient(colors: [.indigo, .orange], startPoint: .topLeading, endPoint: .bottomTrailing); RadialMenu.shared.preview(1, [.init(name: "Mail", target: "x", symbol: "envelope"), .init(name: "Notes", target: "y", symbol: "note.text"), .init(name: "Calendar", target: "z", symbol: "calendar"), .init(name: "Work", target: "group", symbol: "square.grid.2x2", items: [])], inside: true); pic(RadialView().background(back), 340, 340, "b4-group")
+        let g = CGContext(data: nil, width: 1200, height: 700, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!; let c = [CGColor(red: 0.2, green: 0.45, blue: 0.85, alpha: 1), CGColor(red: 0.95, green: 0.65, blue: 0.5, alpha: 1)]; g.drawLinearGradient(CGGradient(colorsSpace: nil, colors: c as CFArray, locations: nil)!, start: .zero, end: CGPoint(x: 1200, y: 700), options: [])
+        let e = ShotEditor(g.makeImage()!, scale: 2); e.water = Watermark(on: true, text: "onset.app", spot: .bottomRight, pale: 0.8); pic(EditorView(e: e, close: {}), 900, 640, "b5-editor"); e.water.spot = .tiled; if let i = e.result, let d = NSBitmapImageRep(cgImage: i).representation(using: .png, properties: [:]) { try? d.write(to: dir.appendingPathComponent("b6-watermark.png")) }
+        var one = Clipboard.Clip(text: "221B Baker Street"), two = Clipboard.Clip(text: "https://example.com/a-long-link"); one.label = "Delivery address"; two.pinned = true; Clipboard.shared.preview([one, two, Clipboard.Clip(text: "Buy oat milk and coffee")]); pic(ClipView(), 720, 440, "b7-clips"); Clipboard.shared.preview([])
+        let k = CleanCategory(id: "chats", title: "Files from chats", symbol: "bubble.left.and.text.bubble.right", blurb: "Downloads that came from WhatsApp, Telegram, Slack and other chat apps more than 30 days ago", disposal: .trash, items: [.init(url: URL(fileURLWithPath: "/tmp/a"), name: "Menu.pdf", note: "WhatsApp", root: URL(fileURLWithPath: "/tmp"), size: 2_400_000, on: true)], blocked: false); Cleaner.shared.preview([k], "Moved 1.2 GB to the Trash"); pic(CleanerPage().environment(\.page, .cleaner).environment(\.hue, .mac).background(Color(nsColor: .windowBackgroundColor)), 760, 620, "b8-cleaner")
+    }
+    /// The converter with real files, made here and thrown away after.
+    private static func converter(_ dir: URL) {
+        let t = FileManager.default.temporaryDirectory.appendingPathComponent("onset-look-\(UUID().uuidString)"); try? FileManager.default.createDirectory(at: t, withIntermediateDirectories: true); defer { try? FileManager.default.removeItem(at: t) }
+        var files: [URL] = []
+        for (i, h) in [7.0, 13, 19].enumerated() {
+            let u = t.appendingPathComponent(["Morning walk.png", "Lake.png", "Evening.png"][i]), c = MainActor.assumeIsolated { () -> CGImage? in let r = ImageRenderer(content: Sky(hour: h).frame(width: 600, height: 400)); r.scale = 1; return r.cgImage }
+            if let c { try? NSBitmapImageRep(cgImage: c).representation(using: .png, properties: [:])?.write(to: u); files.append(u) }
+        }
+        let wav = t.appendingPathComponent("Voice memo.wav"), f = AVAudioFormat(standardFormatWithSampleRate: 8000, channels: 1)!
+        if let o = try? AVAudioFile(forWriting: wav, settings: f.settings), let b = AVAudioPCMBuffer(pcmFormat: f, frameCapacity: 8000 * 24) { b.frameLength = b.frameCapacity; for i in 0..<Int(b.frameLength) { let x = Double(i) / 8000; b.floatChannelData![0][i] = Float(sin(x * 900) * abs(sin(x * 1.7) * sin(x * 0.45 + 0.4)) * 0.8) }; try? o.write(from: b) }
+        let back = LinearGradient(colors: [Color(red: 0.2, green: 0.45, blue: 0.85), Color(red: 0.95, green: 0.65, blue: 0.5)], startPoint: .topLeading, endPoint: .bottomTrailing), w = Wheel.shared, sq = CGSize(width: 340, height: 340)
+        w.set(.convert, files: files); w.preview(1); shot(WheelView().background(back), wait: 1.2, sq, dir.appendingPathComponent("a1-wheel-convert.png"), dark: true)
+        w.set(.tools, files: Array(files.prefix(1))); w.preview(4); shot(WheelView().background(Sky(hour: 13)), wait: 1.2, sq, dir.appendingPathComponent("a2-wheel-tools.png"), dark: true)
+        w.set(.actions, files: files); w.preview(nil); shot(WheelView().background(Color.white), wait: 1.2, sq, dir.appendingPathComponent("a3-wheel-actions.png"), dark: false)
+        RadialMenu.shared.preview(3); shot(RadialView().background(back), wait: 1.2, sq, dir.appendingPathComponent("a4-radial.png"), dark: true)
+        shot(ToolForm(tool: Tool.all.first { $0.id == "trim" }!, files: [wav], close: {}), wait: 1.5, CGSize(width: 480, height: 270), dir.appendingPathComponent("b1-trim.png"), dark: true)
+        shot(ToolForm(tool: Tool.all.first { $0.id == "rotate" }!, files: files, close: {}), wait: 1.2, CGSize(width: 480, height: 230), dir.appendingPathComponent("b2-rotate.png"), dark: false)
+        let nav = Nav(), size = CGSize(width: 1000, height: 710); nav.page = .convert
+        shot(Shell(nav: nav), size, dir.appendingPathComponent("c1-page.png"), dark: false); ConvertDesk.shared.files = files; shot(Shell(nav: nav), wait: 1.5, size, dir.appendingPathComponent("c2-page-files.png"), dark: true); shot(Shell(nav: nav), wait: 1.5, size, dir.appendingPathComponent("c3-page-files-light.png"), dark: false)
+        for (n, l) in [("d1-island", files), ("d2-island-sound", [wav])] { ConvertDesk.shared.files = l; let m = NotchModel(notch: Island.restSize, real: false); m.open = true; m.tab = .convert; shot(NotchView(model: m, close: {}).background(back), wait: 1.5, CGSize(width: 400, height: m.height(Island.page(.convert)) + 36), dir.appendingPathComponent(n + ".png"), dark: true) }
+        ConvertDesk.shared.files = []
     }
     /// Runs the app for a while. Finished objects are let go after each step, as they are after each event in the running app.
     static func pump(_ s: Double) { let end = Date().addingTimeInterval(s); repeat { autoreleasepool { _ = RunLoop.main.run(until: min(end, Date().addingTimeInterval(0.25))) } } while Date() < end }
-    static func shot<V: View>(_ v: V, _ s: CGSize, _ u: URL, dark: Bool) {
+    /// Glass is drawn by the window server, so with ONSET_GLASS=1 the pictures come from there. Each one holds only Onset's own window, off the edge of the screen.
+    /// One of Onset's own windows, as the window server shows it.
+    static func window(_ w: NSWindow) -> CGImage? {
+        typealias F = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+        guard let p = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else { return nil }
+        return unsafeBitCast(p, to: F.self)(.null, CGWindowListOption.optionIncludingWindow.rawValue, UInt32(w.windowNumber), CGWindowImageOption([.boundsIgnoreFraming, .bestResolution]).rawValue)?.takeRetainedValue()
+    }
+    fileprivate static let served: ((NSWindow, Double) -> CGImage?)? = {
+        typealias F = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+        guard ProcessInfo.processInfo.environment["ONSET_GLASS"] != nil, let p = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else { return nil }
+        let f = unsafeBitCast(p, to: F.self); NSApp.setActivationPolicy(.accessory)
+        return { w, wait in w.orderFrontRegardless(); if wait > 0 { pump(wait) }; return f(.null, CGWindowListOption.optionIncludingWindow.rawValue, UInt32(w.windowNumber), CGWindowImageOption([.boundsIgnoreFraming, .bestResolution]).rawValue)?.takeRetainedValue() }
+    }()
+    static func shot<V: View>(_ v: V, wait: Double = 0.6, _ s: CGSize, _ u: URL, dark: Bool) {
         let w = NSWindow(contentRect: NSRect(origin: NSPoint(x: -5000, y: -5000), size: s), styleMask: .borderless, backing: .buffered, defer: false)
         w.isReleasedWhenClosed = false; w.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-        let h = NSHostingView(rootView: v); h.frame = NSRect(origin: .zero, size: s); w.contentView = h; w.layoutIfNeeded(); pump(0.6)
+        let h = NSHostingView(rootView: v); h.sizingOptions = []; h.frame = NSRect(origin: .zero, size: s); w.contentView = h; w.layoutIfNeeded(); pump(wait)
+        // macOS draws no 3D while the display sleeps, so each model's own picture is laid inside its view. Anything covering the view still covers it.
+        if CGDisplayIsAsleep(CGMainDisplayID()) != 0 {
+            func fill(_ v: NSView) { if let s = v as? SCNView { let i = NSImageView(image: s.snapshot()); i.imageScaling = .scaleProportionallyUpOrDown; i.frame = s.bounds; s.addSubview(i) } else { v.subviews.forEach(fill) } }
+            fill(h); pump(0.3)
+        }
+        if let f = served, let i = f(w, 1) { try? NSBitmapImageRep(cgImage: i).representation(using: .png, properties: [:])?.write(to: u); w.contentView = nil; w.close(); return }
         guard let r = h.bitmapImageRepForCachingDisplay(in: h.bounds) else { return }
-        h.cacheDisplay(in: h.bounds, to: r); try? r.representation(using: .png, properties: [:])?.write(to: u); w.close()
+        h.cacheDisplay(in: h.bounds, to: r); try? r.representation(using: .png, properties: [:])?.write(to: u); w.contentView = nil; w.close()
     }
 }
 
@@ -461,6 +586,42 @@ enum LiveCheck {
         }
         exit(SelfTest.failed == 0 ? 0 : 1)
     }
+    /// Opens, closes and pages the real island while watching every frame the display asks for. The app runs as it always does meanwhile, because a hand-turned event loop would make SwiftUI draw many times for each frame.
+    static func motion() -> Never {
+        NSApp.setActivationPolicy(.accessory); KeyTap.quiet = true; NotchController.showEverywhere = true; NotchController.pointer = { NSPoint(x: -9999, y: -9999) }
+        Stats.shared.start(); Battery.shared.start(); NotchManager.shared.start()
+        Thread.detachNewThread {
+            func wait(_ s: Double) { Thread.sleep(forTimeInterval: s) }
+            func main<T>(_ f: () -> T) -> T { DispatchQueue.main.sync(execute: f) }
+            func spent() -> Double { var r = rusage(); getrusage(RUSAGE_SELF, &r); return Double(r.ru_utime.tv_sec + r.ru_stime.tv_sec) + Double(r.ru_utime.tv_usec + r.ru_stime.tv_usec) / 1e6 }
+            final class Watch: NSObject { var at: [Double] = [], gap = 1.0 / 60; @objc func tick(_ l: CADisplayLink) { at.append(CACurrentMediaTime()); gap = l.targetTimestamp - l.timestamp } }
+            wait(3)
+            let c = main { Media.shared.apply(["title": "Test", "track": "t", "playing": true, "duration": 100.0]); if let v = ProcessInfo.processInfo.environment["ONSET_LENS"] { Prefs.shared.look.lens = v == "1" }; print("INFO clear glass", Lens.on); return NotchManager.shared.controllers[0] }
+            let w = Watch(); main { c.panel.contentView!.displayLink(target: w, selector: #selector(Watch.tick(_:))).add(to: .main, forMode: .common) }; wait(1)
+            func part(_ n: String, _ f: () -> Void) {
+                let s0 = main { w.at = []; return islandSteps }, cpu = spent(), from = CACurrentMediaTime(); f()
+                let used = spent() - cpu, busy = used / (CACurrentMediaTime() - from) * 100, (at, gap, steps) = main { (w.at, w.gap, islandSteps - s0) }
+                let d = zip(at.dropFirst(), at).map(-), late = d.filter { $0 > gap * 1.5 }, lost = d.map { max(0, ($0 / gap).rounded() - 1) }.reduce(0, +)
+                guard d.count > 20 else { print(String(format: "SKIP %@: the display is asleep, so there were no frames to count. %d steps at %.1f ms of work each", n, steps, used / Double(max(1, steps)) * 1000)); return }
+                let share = 1 - lost / max(1, Double(d.count) + lost)
+                SelfTest.check(n, share > 0.9, String(format: "%.0f of %.0f frames a second, %d late, slowest %.0f ms, %.0f%% of one core, drawn %.1f times for each frame", share / gap, 1 / gap, late.count, (d.max() ?? 0) * 1000, busy, Double(steps) / Double(d.count)))
+            }
+            func open(_ on: Bool, _ s: Double) { main { c.setOpen(on) }; wait(s) }
+            for _ in 0..<2 { open(true, 0.7); open(false, 0.9) } // warm up
+            part("opening and closing") { for _ in 0..<5 { open(true, 0.6); open(false, 0.6) } }
+            part("turning back halfway") { for _ in 0..<8 { open(true, 0.14); open(false, 0.14) }; wait(0.6) }
+            open(true, 0.8); part("changing pages") { for _ in 0..<2 { for t in NotchModel.Tab.shown(Prefs.shared.look) where t != .camera { main { c.model.pick(t) }; wait(0.4) } } }; open(false, 0.8)
+            part("alerts coming and going") {
+                for (n, t) in Snapshots.alerts.prefix(8) {
+                    let from = main { () -> Double in let l = w.at.last ?? 0; Activities.shared.present(t, for: 3); return l }; wait(0.5)
+                    let b = main { w.at.filter { $0 >= from } }, m = zip(b.dropFirst(), b).map(-).max() ?? 0; if m > 0.04 { print(String(format: "INFO the %@ alert stalls for %.0f ms", n, m * 1000)) }
+                }
+                main { Activities.shared.dismiss() }; wait(0.5)
+            }
+            exit(SelfTest.failed == 0 ? 0 : 1)
+        }
+        NSApp.run(); exit(1)
+    }
     static func run() -> Never {
         func ck(_ n: String, _ ok: Bool, _ d: String = "") { SelfTest.check(n, ok, d) }
         let pump = Snapshots.pump
@@ -474,15 +635,19 @@ enum LiveCheck {
         Stats.shared.start(); Battery.shared.start(); Volume.shared.start(); Media.shared.start(); Power.shared.start(); NotchManager.shared.start()
         pump(3)
         let c = NotchManager.shared.controllers[0], f = c.screen.frame
+        /// The island as it really is on this screen. The picture holds only Onset's own window.
+        func pic(_ n: String) { if let d = SelfTest.pictures, let i = Snapshots.window(c.panel) { try? NSBitmapImageRep(cgImage: i).representation(using: .png, properties: [:])?.write(to: d.appendingPathComponent(n + ".png")) } }
+        pic("live-rest"); ck("the island is centered, 3 points below the edge", c.model.real || (c.model.top == 3 && abs(c.panel.frame.midX - f.midX) < 0.6 && c.panel.frame.maxY == f.maxY))
+        if SelfTest.pictures != nil { let e = Prefs.shared.look.ears; for s in [EarStyle.mini, .card] { Prefs.shared.look.ears = s; Activities.shared.present(.ears(name: "AirPods Pro", .airPods, EarPower(["device_batteryLevelLeft": "84%", "device_batteryLevelRight": "79%", "device_batteryLevelCase": "60%"]), connected: true)); pump(2.6); pic("live-ears-\(s.rawValue)"); Activities.shared.dismiss(); pump(0.6) }; Prefs.shared.look.ears = e }
         ck("notch panel on screen", onscreen(c.panel), "\(c.model.notch), shape \(c.model.shape)")
         ck("clicks pass through when the pointer is away", c.panel.ignoresMouseEvents)
         at = NSPoint(x: f.midX, y: f.maxY - 5); c.mouseMoved(); pump(0.8)
-        ck("hover opens and accepts clicks", c.model.open && !c.panel.ignoresMouseEvents, "\(c.model.shape)")
+        ck("hover opens and accepts clicks", c.model.open && !c.panel.ignoresMouseEvents, "\(c.model.shape)"); pic("live-open")
         at = NSPoint(x: f.midX, y: f.midY); c.mouseMoved(); pump(1)
         ck("leaving closes it", !c.model.open && c.panel.ignoresMouseEvents)
         ck("media bridge running", Media.shared.listening)
-        if Effects.virtual, Media.shared.track == nil { print("SKIP media bridge track: nothing is playing on this virtual Mac") } else { ck("media bridge", Media.shared.track != nil, "track found \(Media.shared.track != nil), art \(Media.shared.art != nil)") }
-        if let v = Volume.shared.level { ck("volume read and set (unchanged)", Volume.shared.set(v), "\(v)") } else { print("SKIP volume: output has no volume control") }
+        if Media.shared.track == nil { print("SKIP media bridge track: nothing is playing") } else { ck("media bridge", Media.shared.track != nil, "track found \(Media.shared.track != nil), art \(Media.shared.art != nil)") }
+        if Hush.on { print("SKIP volume set: tests never touch the volume") } else if let v = Volume.shared.level { ck("volume read and set (unchanged)", Volume.shared.set(v), "\(v)") } else { print("SKIP volume: output has no volume control") }
         var x: Float = 0
         if Effects.virtual { print("SKIP brightness read: a virtual Mac has no built-in display") } else { ck("brightness read", KeyTap.builtInDisplay.map { onset_display_get($0, &x) } ?? false, "\(x)") }
         if Effects.virtual { print("SKIP keyboard light read: a virtual Mac has no keyboard light") } else { ck("keyboard light read", onset_kbd_get(&x), "\(x)") }
@@ -492,8 +657,14 @@ enum LiveCheck {
         Activities.shared.present(.message(Note(app: "Test", bundle: nil, title: "Hi", body: "There"))); pump(0.6); ck("message card drops down", c.model.shape.height > c.model.notch.height + 30, "\(c.model.shape)")
         Activities.shared.dismiss(); pump(0.3)
         let bar = Prefs.shared.bar; Prefs.shared.bar.on = true; Backdrops.shared.start(); pump(0.4)
-        let full = (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []).contains { w in w[kCGWindowLayer as String] as? Int == 0 && (w[kCGWindowBounds as String] as? NSDictionary).flatMap { CGRect(dictionaryRepresentation: $0) } == NSScreen.screens.first.map { CGRect(origin: .zero, size: $0.frame.size) } }
-        if full { print("SKIP menu bar layer behind the menu bar: a full-screen app hides the menu bar"); ck("menu bar layer stays away from a full-screen app", Backdrops.shared.windows.first.map { !onscreen($0) } ?? false) } else { ck("menu bar layer sits behind the menu bar", Backdrops.shared.windows.first.map { onscreen($0) && $0.level.rawValue < NSWindow.Level.mainMenu.rawValue && $0.ignoresMouseEvents } ?? false) }; Prefs.shared.bar = bar; pump(0.2); ck("menu bar layer goes away", Backdrops.shared.windows.isEmpty || bar.on)
+        // Moving between desktops takes a moment, so it waits until the screen and the layer agree.
+        // In full screen a window reaches the top edge, where the menu bar would be. Chrome splits its own into strips, so it needn't fill the screen.
+        func fills() -> Bool { let wide = NSScreen.screens.first?.frame.width ?? 0; return (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []).contains { w in
+            guard w[kCGWindowLayer as String] as? Int == 0, let r = (w[kCGWindowBounds as String] as? NSDictionary).flatMap({ CGRect(dictionaryRepresentation: $0) }) else { return false }; return r.minY == 0 && r.width == wide && r.height > 30 } }
+        func layered(_ full: Bool) -> Bool { Backdrops.shared.windows.first.map { full ? !onscreen($0) : onscreen($0) && $0.level.rawValue < NSWindow.Level.mainMenu.rawValue && $0.ignoresMouseEvents } ?? false }
+        var full = fills(), tries = 0; while !layered(full), tries < 16 { pump(0.25); full = fills(); tries += 1 }
+        let what = "\(Backdrops.shared.windows.count) layers, on screen \(Backdrops.shared.windows.first.map(onscreen) ?? false), full screen \(full), in front \(NSWorkspace.shared.frontmostApplication?.localizedName ?? "nothing")"
+        if full { print("SKIP menu bar layer behind the menu bar: a full-screen app hides the menu bar"); ck("menu bar layer stays away from a full-screen app", layered(true), what) } else { ck("menu bar layer sits behind the menu bar", layered(false), what) }; Prefs.shared.bar = bar; pump(0.2); ck("menu bar layer goes away", Backdrops.shared.windows.isEmpty || bar.on)
         Launcher.shared.start(); pump(1.2); ck("launcher finds apps", Launcher.shared.apps.count > 10, "\(Launcher.shared.apps.count)"); let style = Prefs.shared.launch
         do {
             let l = Launcher.shared; Prefs.shared.launch.on = true; Prefs.shared.launch.wheel = true; Prefs.shared.launch.ring = ["com.apple.Notes", "com.apple.calculator", "com.apple.Chess"]; let front = NSWorkspace.shared.frontmostApplication; l.show(); pump(0.6)
@@ -515,13 +686,15 @@ enum LiveCheck {
             // The ring between middle and slices, the gap between two slices, just past the edge, and a corner: all were holes.
             let holes = [CGPoint(x: 0, y: 55), CGPoint(x: sin(edge) * 110, y: cos(edge) * 110), CGPoint(x: 165, y: 0), CGPoint(x: 160, y: 160), CGPoint(x: 0, y: -190)]
             let lost = holes.filter { NSWindow.windowNumber(at: NSPoint(x: mid.x + $0.x, y: mid.y + $0.y), belowWindowWithWindowNumber: 0) != w.windowNumber }
-            ck("wheel has no holes a file can fall through", lost.isEmpty, "\(lost)")
+            // While the Mac is locked, macOS lays its own window over everything, so there is nothing to learn here.
+            if (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool == true { print("SKIP wheel has no holes a file can fall through: the Mac is locked") }
+            else { ck("wheel has no holes a file can fall through", lost.isEmpty, "\(lost)") }
             for a in stride(from: 0.0, to: 2 * .pi, by: 0.1) { hand = NSPoint(x: mid.x + sin(a) * 180, y: mid.y + cos(a) * 180); Wheel.shared.dragged(.shift) }
             ck("wheel stays put while files go around it", Wheel.shared.panel === w && w.frame == home)
         } else { ck("wheel opens", false) }
         hand = NSPoint(x: mid.x + 320, y: mid.y); Wheel.shared.dragged(.shift); let away = !Wheel.shared.visible; Wheel.shared.dragged(.shift); ck("wheel closes when files are taken away, and stays closed", away && !Wheel.shared.visible)
         Wheel.shared.dragged([]); Wheel.shared.dragged(.shift); ck("pressing the key again brings it back", Wheel.shared.visible); Wheel.shared.reset(); board.releaseGlobally(); Prefs.shared.convert.wheel = wheel; Wheel.pointer = { NSEvent.mouseLocation }; Wheel.board = { NSPasteboard(name: .drag) }
-        Outputs.shared.refresh(); print("INFO outputs \(Outputs.shared.list.map(\.name)), launcher shortcut taken \(Launcher.shared.shortcutFailed), real glass \(Glass.native != nil)")
+        Outputs.shared.refresh(); pump(0.6); print("INFO outputs \(Outputs.shared.list.map(\.name)), launcher shortcut taken \(Launcher.shared.shortcutFailed), real glass \(Glass.native != nil)")
         NotchManager.shared.locked(); pump(0.6)
         ck("lock layer accepts the notch", onscreen(c.panel))
         c.setOpen(true); ck("cannot be opened while locked", !c.model.open)
@@ -594,7 +767,404 @@ enum ToolsCheck {
         func window(_ n: String, _ open: () -> Void, _ close: () -> Void) { let c = NSApp.windows.filter(\.isVisible).count; open(); pump(0.6); let o = NSApp.windows.filter(\.isVisible).count; close(); pump(0.4); check("\(n) opens and closes", o > c && NSApp.windows.filter(\.isVisible).count <= c) }
         window("command bar", { CommandBar.shared.toggle() }, { CommandBar.shared.toggle() }); window("radial menu", { RadialMenu.shared.toggle() }, { RadialMenu.shared.toggle() }); window("scratchpad", { Scratchpad.shared.toggle() }, { Scratchpad.shared.toggle() }); window("clipboard window", { ClipWindow.shared.toggle() }, { ClipWindow.shared.toggle() })
         CommandBar.shared.show(); for (q, a) in [("2+3*4", "14"), ("10 km in mi", "6.2"), ("safari", "Safari"), ("dark", "Switch light and dark")] { CommandBar.shared.query = q; pump(0.8); check("command bar answers \(q)", CommandBar.shared.list.first?.title.hasPrefix(a) == true || CommandBar.shared.list.contains { $0.title == a }) }; CommandBar.shared.hide()
+        let odd = FaceDoor.shared.rehearse(); check("the face curtain covers every display and opens again" + (odd.map { ": " + $0 } ?? ""), odd == nil)
         let snap = t.file(); check("settings survive a round trip", t.load(snap) && t.file() == snap)
         for f in Feat.allCases { t.set(f, before.contains(f)) }; t.end(); pump(0.5); check("everything shuts down", !Input.shared.running); print(bad == 0 ? "ALL PASS" : "\(bad) FAILED"); return bad == 0
+    }
+}
+
+/// Sound, weather, the phone, the tour, timers, gestures and the search in Onset's window. Nothing here touches this Mac's settings or shelf.
+extension SelfTest {
+    private static func songs(_ base: URL, _ now: Date) {
+        let l = Lyric.parse("[offset:+500]\n[00:10.50]<00:10.50>Hold <00:11.00>the <00:11.50>line\n[00:20.00]Plain one here\n[00:30.00][00:40.00]<00:30.00>Again\n")
+        check("lyrics know single words", l.count == 4 && l[0].at == 10 && l[0].text == "Hold the line" && l[0].words.map(\.at) == [10, 10.5, 11] && l[1].text == "Plain one here" && l[1].words.isEmpty && l[2].text == "Again" && l[2].words.isEmpty, "\(l)")
+        check("words light up on time", l[0].sung(9, next: 20) == 0 && l[0].sung(10.6, next: 20) == 9 && l[0].sung(12, next: 20) == 13 && l[1].sung(19.4, next: 30) == 0 && l[1].sung(20.5, next: 30) == 5 && l[1].sung(29, next: 30) == 14)
+        check("a lyric file is matched to its song", LyricFiles.pick(["Other - Song.lrc", "The Band - My Song (Live).lrc", "The Band - My Song.lrc", "My Song.lrc"], title: "My Song (feat. Someone)", artist: "The Band") == 2 && LyricFiles.pick(["My Song.lrc", "x.lrc"], title: "My Song - Remastered 2011", artist: "Whoever") == 0 && LyricFiles.pick(["Unrelated.lrc"], title: "My Song", artist: "The Band") == nil)
+        let d = base.appendingPathComponent("words"), u = base.appendingPathComponent("download.lrc"), t = Media.Track(key: "1", title: "Café / Night", artist: "Ana", album: "", bundle: "")
+        try? Data("[00:01.00]Hello".utf8).write(to: u); let n = LyricFiles.add([u], to: d, song: t); check("your own lyrics are kept and found", n == 1 && FileManager.default.fileExists(atPath: d.appendingPathComponent("Ana - Café - Night.lrc").path) && LyricFiles.find(t, in: d)?.first?.text == "Hello" && FileManager.default.fileExists(atPath: u.path))
+        try? Data("not lyrics".utf8).write(to: u); check("a file with no timed words is refused", LyricFiles.add([u], to: d, song: nil) == 0)
+        let q = UpNext.read("true\n5\tA song\tSomeone\n6\tAnother\t\nbroken\n"); check("what's next is read", q.shuffled && q.songs == [.init(id: 5, title: "A song", artist: "Someone"), .init(id: 6, title: "Another", artist: "")]); check("only Apple Music has a list of what's next", UpNext.can("com.apple.Music") && !UpNext.can("com.spotify.client") && !UpNext.can(nil))
+        check("listening modes can be asked for on this macOS", EarModes.possible)
+        // The forecast
+        let h = now.timeIntervalSince1970, o: [String: Any] = ["current": ["temperature_2m": 18.4, "weather_code": 2, "is_day": 1, "apparent_temperature": 16.5, "wind_speed_10m": 20, "uv_index": 6.4], "hourly": ["time": [h + 3600], "temperature_2m": [19], "weather_code": [0], "is_day": [1]], "daily": ["time": [h, h + 86400], "temperature_2m_max": [21, 22], "temperature_2m_min": [10, 11], "sunrise": [h - 100, h], "sunset": [h + 100, h], "weather_code": [2, 61], "precipitation_probability_max": [35, 80]]]
+        let r = Weather.read(o, now: now); check("the forecast has UV, rain, wind and days", r?.uv == 6.4 && r?.rain == 35 && r?.wind == 20 && r?.feels == 16.5 && r?.days.count == 2 && r?.days.last?.code == 61); check("the sun and wind are put into words", Weather.sun(2.4) == "UV low" && Weather.sun(6.4) == "UV high" && Weather.sun(12) == "UV extreme" && Weather.speed(16.09, .us) == "10 mph" && Weather.speed(16.09, .metric) == "16 km/h")
+        // Keep awake
+        check("time left awake reads right", Awake.left(now + 1799, now) == "30 min" && Awake.left(now + 7200, now) == "2 h" && Awake.left(now + 5000, now) == "1 h 24 min" && Awake.left(now + 1, now) == "1 min")
+        // Assistants
+        let ask = AgentLine.claude(Data(#"{"type":"assistant","timestamp":"2026-01-02T03:04:05.000Z","cwd":"/a/b","message":{"id":"m","stop_reason":"tool_use","content":[{"type":"text"},{"type":"tool_use","name":"Edit"}],"usage":{"output_tokens":5}}}"#.utf8))
+        check("a request from an assistant is noticed", ask?.ask == "Edit" && ask?.output == 5 && AgentLine.waits("Edit", for: 8, running: false) && !AgentLine.waits("Edit", for: 3, running: false) && !AgentLine.waits("Bash", for: 60, running: true) && AgentLine.waits("Bash", for: 60, running: false) && AgentLine.waits("AskUserQuestion", for: 2, running: true) && !AgentLine.waits("WebFetch", for: 90, running: false) && !AgentLine.waits("Edit", for: 9000, running: false))
+        let cx = AgentLine.codex(Data(#"{"timestamp":"2026-01-02T03:04:05.000Z","payload":{"type":"function_call","arguments":"{\"sandbox_permissions\":\"require_escalated\"}"}}"#.utf8)); check("Codex asking for approval is noticed", cx?.ask == "approval")
+        let gm = AgentLine.gemini(Data(#"{"sessionId":"s","messages":[{"type":"user","timestamp":"2026-01-02T03:04:05.000Z"},{"type":"gemini","timestamp":"2026-01-02T03:05:05.000Z","tokens":{"input":100,"cached":40,"output":10,"thoughts":5}}]}"#.utf8)); check("Gemini chats are counted", gm?.input == 60 && gm?.output == 15 && gm?.cached == 40 && gm?.ended == true)
+        let cp = AgentLine.copilot(Data(#"{"type":"assistant.message","id":"x","timestamp":"2026-01-02T03:04:05.000Z","data":{"outputTokens":7}}"#.utf8)); check("Copilot sessions are counted", cp?.output == 7 && AgentLine.copilot(Data(#"{"type":"assistant.turn_end","id":"y"}"#.utf8))?.ended == true)
+    }
+    static func living(_ base: URL) {
+        let fm = FileManager.default, now = Date(timeIntervalSince1970: 1_800_000_000)
+
+        // Equalizer
+        check("a flat equalizer changes nothing", [60.0, 300, 1000, 4000, 12000].allSatisfy { abs(Equalizer.response(Equalizer.flat, at: $0)) < 0.01 })
+        check("the deep slider only lifts the deep end", Equalizer.response([6, 0, 0, 0, 0], at: 40) > 4.5 && abs(Equalizer.response([6, 0, 0, 0, 0], at: 6000)) < 0.3)
+        let e = Equalizer(); e.set([0, 0, 6, 0, 0], rate: 48000); var top: Float = 0
+        for i in 0..<9600 { let y = e.run(Float(sin(2 * .pi * 1000 * Double(i) / 48000)) * 0.25, 0); if i > 4800 { top = max(top, abs(y)) } }
+        check("sound follows the drawn curve", abs(Double(top) / 0.25 - pow(10, 6.0 / 20)) < 0.06, String(format: "%.2f times louder", top / 0.25))
+        let old = Saved.merge(Data(#"{"apps":{"a":{"volume":0.5,"output":"","pinned":false,"hidden":false}}}"#.utf8), SoundPrefs()); check("app volumes saved before the equalizer are kept", old.apps["a"]?.volume == 0.5 && old.apps["a"]?.tone == nil)
+
+        // Weather
+        let t = now.timeIntervalSince1970
+        let sky: [String: Any] = ["current": ["temperature_2m": 18.4, "weather_code": 2, "is_day": 1], "hourly": ["time": [t - 1800, t + 1800, t + 5400], "temperature_2m": [17, 18, 19], "weather_code": [0, 3, 61], "is_day": [1, 1, 0]],
+                                  "daily": ["temperature_2m_max": [21.5, 20], "temperature_2m_min": [11, 10], "sunrise": [t - 21600, t], "sunset": [t + 21600, t]]]
+        let r = Weather.read(sky, now: now); check("reads a forecast and leaves out hours that have passed", r?.hours.map(\.code) == [3, 61] && r?.high == 21.5 && r?.day == true)
+        check("the sun is halfway at midday and gone at night", r.map { abs((Weather.along($0, now) ?? 0) - 0.5) < 0.001 && Weather.along($0, now.addingTimeInterval(30000)) == nil } ?? false)
+        check("a damaged forecast is refused", Weather.read(["current": ["temperature_2m": "warm"]], now: now) == nil && Weather.read([:], now: now) == nil)
+        check("finds towns", Weather.places(["results": [["name": "Springfield", "latitude": 39.8, "longitude": -89.6, "admin1": "Illinois", "country": "United States"], ["name": "Broken"]]]).map(\.region) == ["Illinois, United States"])
+        check("every kind of weather has a picture", (0...99).allSatisfy { c in [true, false].allSatisfy { NSImage(systemSymbolName: Weather.symbol(c, day: $0), accessibilityDescription: nil) != nil } })
+
+        // The tour
+        let store = UserDefaults(suiteName: "app.cove.devcheck.tour")!; store.removePersistentDomain(forName: "app.cove.devcheck.tour"); defer { store.removePersistentDomain(forName: "app.cove.devcheck.tour") }
+        let tour = Tour(store); tour.needed = { [.accessibility, .calendar] }; tour.begin(); var seen: [String] = []; while let s = tour.step, seen.count < 20 { seen.append(s.key); tour.next() }
+        check("the tour asks only for what was chosen, then ends", seen == ["hello", "look", "features", "permit.accessibility", "permit.calendar", "swipe", "click", "pages", "ready"] && tour.step == nil, seen.joined(separator: " "))
+        check("finishing it is remembered", store.bool(forKey: "welcomed") && store.string(forKey: "tour.at") == nil)
+        tour.begin(); tour.next(); tour.next(); tour.next(); tour.next(); let again = Tour(store); again.needed = tour.needed
+        check("opening the app again returns to the same step", again.resume() && again.step?.key == "permit.calendar", again.step?.key ?? "none")
+        again.back(); check("back goes to the permission before", again.step == .permit(.accessibility)); again.back(); check("and then to the features", again.step == .features); again.end()
+        tour.begin(); tour.back(); check("the tour can't go back past its start", tour.step == .hello)
+
+        workshop(base)
+
+        // Cleaning when something can't be moved, and never through a link
+        do {
+            let home = base.appendingPathComponent("stuck"), caches = home.appendingPathComponent("Library/Caches"), docs = home.appendingPathComponent("Documents"), bin = home.appendingPathComponent("bin"); for u in [caches.appendingPathComponent("org.sample.Busy"), docs, bin] { try! fm.createDirectory(at: u, withIntermediateDirectories: true) }
+            try! Data(repeating: 1, count: 9000).write(to: caches.appendingPathComponent("org.sample.Busy/a.bin")); try! Data(repeating: 1, count: 9000).write(to: docs.appendingPathComponent("precious.txt")); try! fm.createSymbolicLink(at: caches.appendingPathComponent("org.sample.Link"), withDestinationURL: docs)
+            var e = CleanEngine(home: home, running: []); e.protectedFolders = false; e.trash = { u in if u.lastPathComponent.hasPrefix("org.sample") { throw CocoaError(.fileWriteNoPermission) }; try fm.moveItem(at: u, to: bin.appendingPathComponent(UUID().uuidString)) }
+            let items = ["org.sample.Busy", "org.sample.Link"].map { CleanItem(url: caches.appendingPathComponent($0), name: $0, note: nil, root: caches, size: 9000, on: true) }, r = e.clean([CleanCategory(id: "caches", title: "", symbol: "", blurb: "", disposal: .trash, items: items)])
+            check("a folder that can't be moved is emptied, and links are never followed", !fm.fileExists(atPath: caches.appendingPathComponent("org.sample.Busy/a.bin").path) && fm.fileExists(atPath: docs.appendingPathComponent("precious.txt").path) && r.trashed > 0, "\(r)")
+        }
+        // A cover in front of the clock
+        let big = LockPlan.numbers(CGSize(width: 1512, height: 982)); check("the clock is found on a cover that fills the screen", big.minX > 0.3 && big.maxX < 0.7 && abs(big.midX - 0.5) < 0.001 && big.minY > 0.25 && big.maxY < 0.5, "\(big)")
+        check("a cover may overlap the clock, never hide it", Standout.fits(0.2) && !Standout.fits(0.5) && !Standout.fits(0))
+
+        // Timers
+        let w = Stopwatch(); w.toggle(now); w.lap(now + 10); w.lap(now + 25); w.toggle(now + 30)
+        check("the stopwatch keeps time and laps", w.time(now + 90) == 30 && w.laps == [15, 10] && !w.running && w.active); w.toggle(now + 100); check("the stopwatch carries on after a pause", w.time(now + 105) == 35); w.reset(); check("the stopwatch clears", !w.active && w.laps.isEmpty)
+        check("clocks read right", Stopwatch.clock(65) == "1:05" && Stopwatch.clock(3725) == "1:02:05" && Stopwatch.clock(5.27, tenths: true) == "0:05.2")
+        Countdown.shared.start(60); Stopwatch.shared.toggle(); let going = Live.now; Activities.shared.locked = true; let hidden = Live.now; Activities.shared.locked = false; Countdown.shared.cancel(); Stopwatch.shared.reset()
+        check("the most pressing activity leads", Array(going.prefix(2)) == [.timer, .stopwatch], going.map(\.rawValue).joined(separator: " ")); check("activities stay private while locked", !hidden.contains { $0 != .music })
+        check("a short timer shows minutes, then seconds", LiveDrop.short(601) == "11" && LiveDrop.short(60) == "60" && LiveDrop.short(4.2) == "5")
+
+        // Lyrics and the Lock Screen
+        check("a sung line fills by the next one", SungLines.share(10, 10, 14) == 0 && SungLines.share(14, 10, 14) == 1 && (0.4...0.7).contains(SungLines.share(12, 10, 14)) && SungLines.share(17, 10, 60) == 1)
+        check("the Lock Screen fits small and large displays", LockPlan.scale(1117) == 1 && LockPlan.scale(500) == 0.62 && LockPlan.scale(2880) == 1.3)
+        check("the Lock Screen's parts don't overlap", LockPlan.cover + LockPlan.side < LockPlan.player && LockPlan.player + LockPlan.playerHeight < LockPlan.words && LockPlan.words + 60 < 1117 * LockPlan.reach)
+
+        songs(base, now)
+
+        // Corners, gestures and room for menus
+        check("a notched display only needs its bottom corners", Corners.corners(notch: true).count == 2 && Corners.corners(notch: false).count == 4 && Corners.corners(notch: false).allSatisfy { let b = Corners.path(12, $0).boundingBoxOfPath; return abs(b.width - 12) < 0.01 && abs(b.height - 12) < 0.01 })
+        let pulls = stride(from: CGFloat(0), through: 400, by: 20).map { NotchController.give($0, open: false) }
+        check("the notch gives under the fingers, less and less", pulls.first == 0 && zip(pulls, pulls.dropFirst()).allSatisfy { $0 < $1 } && pulls.last! < 22 && NotchController.give(-50, open: false) == 0 && NotchController.give(-50, open: true) < 0)
+        check("menus and icons are measured on the tighter side", MenuRoom.room([10...200, 1000...1300], mid: 700, half: 95) == 205 && MenuRoom.room([10...640], mid: 700, half: 95) == 0 && MenuRoom.room([], mid: 700, half: 95) > 5000)
+        let box = CGRect(x: 0, y: 0, width: 90, height: 26), near = Droplet(gap: 2, size: 26).path(in: box), far = Droplet(gap: 6, size: 26).path(in: box), between = CGPoint(x: Droplet.lead + 1, y: 13)
+        check("the drop holds on, then lets go", near.contains(between) && !far.contains(CGPoint(x: Droplet.lead + 3, y: 13)) && far.contains(CGPoint(x: Droplet.lead + 6 + 13, y: 13)))
+        let m = NotchModel(notch: CGSize(width: 190, height: 32), real: false), tabs = NotchModel.Tab.shown(Prefs.shared.look); m.tab = tabs[0]
+        let before = m.turn(-1), next = m.turn(1), way = m.way, back = m.turn(-1); check("swiping turns pages and stops at the ends", !before && next && way == 1 && back && m.way == -1 && m.tab == tabs[0])
+        check("following one player ignores the others", Media.follows("com.spotify.client", only: "") && Media.follows("com.spotify.client", only: "com.spotify.client") && !Media.follows("com.apple.Safari", only: "com.spotify.client"))
+
+        // The window
+        let placed = Page.areas.flatMap(\.1); check("every page is in the sidebar once", Set(placed) == Set(Page.allCases) && placed.count == Page.allCases.count)
+        check("every page has a picture", Page.allCases.allSatisfy { NSImage(systemSymbolName: $0.symbol, accessibilityDescription: nil) != nil } && NotchModel.Tab.allCases.allSatisfy { NSImage(systemSymbolName: $0.symbol, accessibilityDescription: nil) != nil && !$0.title.isEmpty })
+        let lost = Page.allCases.filter { p in Spot.find(p.title).first.map { $0.page != p || $0.title != p.title } ?? true }; check("search finds every page by name", lost.isEmpty, lost.map(\.title).joined(separator: ", "))
+        check("search finds settings by other words", Spot.find("spotify").first?.page == .music && Spot.find("pomodoro").first?.page == .settings && Spot.find("bass").first?.page == .music && Spot.find("celsius").contains { $0.page == .settings } && Spot.find("qzxv").isEmpty)
+        check("search finds every tool", Feat.allCases.allSatisfy { f in Spot.find(f.title).contains { $0.feat == f || $0.title == f.title } }, Feat.allCases.filter { f in !Spot.find(f.title).contains { $0.feat == f || $0.title == f.title } }.map(\.title).joined(separator: ", ")); check("no two search results are the same", Set(Spot.all.map(\.id)).count == Spot.all.count)
+
+        // One zip of what is on the shelf
+        let d = base.appendingPathComponent("zips"), a = d.appendingPathComponent("one/note.txt"), b = d.appendingPathComponent("two/note.txt"), out = d.appendingPathComponent("out")
+        for u in [a, b] { try! fm.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true); try! Data(u.path.utf8).write(to: u) }; try! fm.createDirectory(at: out, withIntermediateDirectories: true)
+        let z = Shelf.pack([a, b], into: out), names = z.map { String(decoding: Onset.run("/usr/bin/zipinfo", ["-1", $0.path]).out, as: UTF8.self) } ?? "", z2 = Shelf.pack([a, b], into: out)
+        check("the shelf zips everything, even two files with one name", names.contains("note.txt") && names.contains("note 2.txt") && z?.lastPathComponent == "Files.zip" && z2 != nil && z2 != z, names.replacingOccurrences(of: "\n", with: " "))
+        check("zipping leaves the files alone", fm.fileExists(atPath: a.path) && fm.fileExists(atPath: b.path))
+    }
+
+    /// Sending between a phone and this Mac, with a real server that only this Mac can reach.
+    /// Scripts, new files, chat downloads, radial groups, zooming on clicks, sound without a picture and words on pictures.
+    static func workshop(_ base: URL) {
+        let fm = FileManager.default, d = base.appendingPathComponent("workshop"); try! fm.createDirectory(at: d, withIntermediateDirectories: true)
+        func file(_ n: String, _ s: String) -> URL { let u = d.appendingPathComponent(n); try? fm.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true); try! Data(s.utf8).write(to: u); return u }
+        // Scripts
+        let hi = file("say-hello_there.sh", "echo 'first line'; echo second"), bad = file("broken.zsh", "echo no >&2; exit 3"), note = file("notes.txt", "hello"); _ = file(".hidden.sh", "echo x"); _ = file("add.applescript", "return 20 + 22")
+        check("scripts are found and named", Set(Scripts.all(in: d).map(\.lastPathComponent)) == ["say-hello_there.sh", "broken.zsh", "add.applescript"] && Scripts.name(hi) == "Say hello there" && Scripts.command(note) == nil)
+        let a = Scripts.result(hi), b = Scripts.result(bad), c = Scripts.result(d.appendingPathComponent("add.applescript")); check("a script runs and says what happened", a.ok && a.line == "first line" && a.all == "first line\nsecond" && !b.ok && b.line == "no" && c.line == "42", "\(a.line), \(b.line), \(c.line)")
+        // New files
+        let made = Blank.allCases.map { k -> Bool in let u = d.appendingPathComponent("Untitled." + k.ext); try? k.data.write(to: u); guard k == .word || k == .rich else { return fm.fileExists(atPath: u.path) }; return (try? NSAttributedString(url: u, options: [:], documentAttributes: nil))?.string.trimmingCharacters(in: .whitespacesAndNewlines) == "" }
+        check("every kind of new file opens again", !made.contains(false), "\(made)")
+        // Chat downloads
+        check("downloads are matched to the chat app they came from", ChatFiles.app(agent: "WhatsApp", bundle: "net.whatsapp.WhatsApp") == "WhatsApp" && ChatFiles.app(agent: "Slack", bundle: nil) == "Slack" && ChatFiles.app(agent: "Messages", bundle: "com.apple.MobileSMS") == "Messages" && ChatFiles.app(agent: "Safari", bundle: "com.apple.Safari") == nil && ChatFiles.app(agent: nil, bundle: nil, folder: "Telegram Desktop") == "Telegram" && ChatFiles.app(agent: nil, bundle: nil) == nil)
+        let dl = d.appendingPathComponent("dl"); for (n, who) in [("cat.jpg", "WhatsApp"), ("plan.pdf", "Slack"), ("book.pdf", "Safari")] { var u = file("dl/" + n, n), v = URLResourceValues(); v.quarantineProperties = [kLSQuarantineAgentNameKey as String: who]; try? u.setResourceValues(v) }; _ = file("dl/Telegram Desktop/song.mp3", "x")
+        let found = ChatFiles.find(in: dl), n = ChatFiles.sort(in: dl); check("chat downloads are sorted, and everything else stays", Set(found.map(\.app)) == ["WhatsApp", "Slack", "Telegram"] && n == 3 && fm.fileExists(atPath: dl.appendingPathComponent("From chats/WhatsApp/cat.jpg").path) && fm.fileExists(atPath: dl.appendingPathComponent("book.pdf").path), "\(found.map(\.app))")
+        // Radial groups
+        let r = RadialMenu(), group = ToolPrefs.Quick(name: "Work", target: "group", items: [.init(name: "Mail", target: "/x"), .init(name: "Notes", target: "/y")]); r.preview(1, [.init(name: "Lock", target: "lock"), group]); r.choose()
+        check("a group on the radial menu opens in place, and the middle goes back", r.items.map(\.name) == ["Mail", "Notes"] && r.above.count == 1 && { r.hover = nil; r.choose(); return r.items.count == 2 && r.items[1].group && r.above.isEmpty }())
+        let old = #"{"id":"6F9619FF-8B86-D011-B42D-00CF4FC964FF","name":"Lock","target":"lock","symbol":"lock"}"#; check("a radial menu saved by an older version still reads", (try? JSONDecoder().decode(ToolPrefs.Quick.self, from: Data(old.utf8)))?.name == "Lock" && (try? JSONDecoder().decode(ToolPrefs.Quick.self, from: JSONEncoder().encode(group))) == group)
+        // Ports
+        let udp = Port.parse("p10\ncmDNSResponder\nf5\nn*:5353\nn*:*\nn10.0.0.2:55000->1.1.1.1:443\n", udp: true); check("open UDP ports are read, conversations are not", udp.count == 1 && udp[0].port == 5353 && udp[0].udp)
+        // Zoom on clicks
+        let k = [AutoZoom.Click(at: 2, x: 0.9, y: 0.9), .init(at: 3, x: 0.2, y: 0.5), .init(at: 9, x: 0.5, y: 0.5)], g = AutoZoom.groups(k), at = { AutoZoom.look($0, g) }
+        check("the picture moves in on clicks and back out", g.map(\.count) == [2, 1] && at(0) == .init() && at(2).scale > 1.79 && at(4).scale > 1.79 && abs(at(3).x - 0.2778) < 0.001 && at(6) == .init() && at(9.2).scale > 1.79, "\(at(2)) \(at(3))")
+        var last = at(0), jump = 0.0; for i in 1...720 { let l = at(Double(i) / 60); jump = max(jump, abs(l.scale - last.scale), abs(l.x - last.x), abs(l.y - last.y)); last = l; let e = 0.5 / l.scale; if l.x < e - 1e-9 || l.x > 1 - e + 1e-9 { jump = 9 } }; check("it moves smoothly and never past the edge", jump < 0.07, String(format: "%.3f a frame at most", jump))
+        let film = d.appendingPathComponent("clip.mp4"), zoomed = d.appendingPathComponent("zoomed.mp4"); check("a test movie is made", movie(film))
+        var ok = false, done = false; Task { ok = await AutoZoom.export(film, [.init(at: 0.7, x: 0.75, y: 0.25)], CMTimeRange(start: .zero, duration: CMTime(value: 2, timescale: 1)), to: zoomed); done = true }; let end = Date() + 25; while !done, Date() < end { Snapshots.pump(0.05) }
+        func color(_ u: URL, _ t: Double, _ x: Double, _ y: Double) -> [Double] { let i = AVAssetImageGenerator(asset: AVURLAsset(url: u)); i.requestedTimeToleranceBefore = .zero; i.requestedTimeToleranceAfter = .zero; guard let p = try? i.copyCGImage(at: CMTime(seconds: t, preferredTimescale: 600), actualTime: nil), let c = NSBitmapImageRep(cgImage: p).colorAt(x: Int(Double(p.width) * x), y: Int(Double(p.height) * y)) else { return [] }; return [c.redComponent, c.greenComponent, c.blueComponent] }
+        // The top right quarter of the movie is red. Zoomed in on it, red reaches past the middle.
+        let before = color(zoomed, 0.05, 0.42, 0.55), during = color(zoomed, 1.2, 0.42, 0.55); check("a zoomed copy shows the spot that was clicked, larger", ok && before.count == 3 && before[2] > 0.5 && before[0] < 0.4 && during.count == 3 && during[0] > 0.6 && during[2] < 0.4, "\(before.map { Int($0 * 100) }) \(during.map { Int($0 * 100) })")
+        // Sound without a picture. The samples are made up and only ever go into the file.
+        let take = SoundTake(), sound = d.appendingPathComponent("sound.m4a"); var saved: URL?; do { try take.open(sound, mac: true, mic: true) } catch { check("a sound file opens", false, "\(error)") }
+        for i in 0..<100 { if let s = tone(i, 2) { take.write(s, voice: false) }; if let s = tone(i, 1) { take.write(s, voice: true) }; if i % 10 == 9 { Snapshots.pump(0.01) } }
+        done = false; Task { saved = await take.close(); done = true }; let stop = Date() + 10; while !done, Date() < stop { Snapshots.pump(0.02) }
+        let s = AVURLAsset(url: sound), tracks = s.tracks(withMediaType: .audio); check("sound alone is saved with the Mac and the microphone apart", saved != nil && tracks.count == 2 && abs(s.duration.seconds - 1) < 0.15, "\(tracks.count) tracks, \(s.duration.seconds) s")
+        // Words on pictures
+        let g0 = CGContext(data: nil, width: 400, height: 300, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!; g0.setFillColor(CGColor(red: 0.2, green: 0.3, blue: 0.6, alpha: 1)); g0.fill(CGRect(x: 0, y: 0, width: 400, height: 300)); let plain = g0.makeImage()!
+        func changed(_ w: Watermark) -> [Int] { guard let o = Painter.stamp(plain, w, scale: 1) else { return [] }; let p = NSBitmapImageRep(cgImage: o); var q = [0, 0, 0, 0]; for y in stride(from: 0, to: 300, by: 2) { for x in stride(from: 0, to: 400, by: 2) where (p.colorAt(x: x, y: y)?.greenComponent ?? 0) > 0.42 { q[(y < 150 ? 0 : 2) + (x < 200 ? 0 : 1)] += 1 } }; return q }
+        let corner = changed(.init(on: true, text: "onset.app", spot: .topLeft)), tiled = changed(.init(on: true, text: "onset.app", spot: .tiled)), off = changed(.init(on: true, text: "  "))
+        check("a watermark lands where it should", corner.count == 4 && corner[0] > 5 && corner[1] + corner[2] + corner[3] == 0 && tiled.allSatisfy { $0 > 5 } && off == [0, 0, 0, 0], "\(corner) \(tiled)")
+        // Pinching, keep awake, fans and cleaning words
+        check("a pinch is an event macOS understands", { let e = Pinch.event(0.1, phase: 2).flatMap(NSEvent.init(cgEvent:)); return e?.type == .magnify && abs((e?.magnification ?? 0) - 0.1) < 0.001 }())
+        let p = Power(); var told: [String] = []; p.pose(fan: 60); p.rest { told.append($0); return "ok" }; let idle = Power(); idle.rest { told.append("wrong " + $0); return "ok" }
+        check("the fans go back to macOS before sleep", told == ["fan auto"] && p.fanPercent == nil, "\(told)")
+        check("the emoji grid starts with faces and has nothing twice", Emoji.all.first?.0 == "\u{1F600}" && Set(Emoji.all.map(\.0)).count == Emoji.all.count && Emoji.all.count > 900, "\(Emoji.all.count)")
+        let was = Tools.shared.file(), pp = Prefs.shared; Tools.shared.tools.notes = [.init(text: "keep me")]; Tools.shared.set(.snippets, true); pp.openOnHover = false; pp.fahrenheit = true; pp.idleLeft = .nothing; pp.look.dawn = false; let changed = Tools.shared.file()
+        Tools.shared.reset(); let fresh = Tools.shared.on.isEmpty && pp.openOnHover && !pp.fahrenheit && pp.idleLeft == .temperature && pp.look == NotchLook() && Tools.shared.tools.notes.first?.text == "keep me"
+        check("starting over puts settings back and keeps notes", fresh); check("a settings file brings everything back, plain switches too", Tools.shared.load(changed) && !pp.openOnHover && pp.fahrenheit && pp.idleLeft == .nothing && !pp.look.dawn && Tools.shared.has(.snippets))
+        let bin = d.appendingPathComponent("backups"); try? fm.createDirectory(at: bin, withIntermediateDirectories: true); for i in 10..<22 { try? Data("x".utf8).write(to: bin.appendingPathComponent("Settings 2020-01-\(i) 10.00.00.json")) }; let kept = SettingsFile.keep(in: bin); check("only the last ten copies of the settings stay", kept != nil && (try? fm.contentsOfDirectory(atPath: bin.path))?.count == 10 && fm.fileExists(atPath: kept!.path)); _ = Tools.shared.load(was)
+        let older = Saved.merge(Data(#"{"rules":{"minutes":0,"onPower":true,"onDisplay":false,"apps":["a"],"all":false}}"#.utf8), EnergyPrefs()); check("a group of settings saved by an older version keeps its values", older.rules.onPower && older.rules.apps == ["a"] && older.rules.grace == 0)
+        check("cleaning says where things went", Cleaner.words(0, 5_000_000).contains("Trash") && !Cleaner.words(5_000_000, 0).contains("Trash"))
+        let mine = Clipboard.Clip(text: "221B"), json = try! JSONEncoder().encode(mine); check("a described clip still reads without a description", (try? JSONDecoder().decode(Clipboard.Clip.self, from: json)) == mine)
+    }
+    /// A hundredth of a second of quiet sound.
+    private static func tone(_ i: Int, _ ch: Int) -> CMSampleBuffer? {
+        let n = 480; var f = AudioStreamBasicDescription(mSampleRate: 48000, mFormatID: kAudioFormatLinearPCM, mFormatFlags: kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsPacked, mBytesPerPacket: UInt32(ch * 2), mFramesPerPacket: 1, mBytesPerFrame: UInt32(ch * 2), mChannelsPerFrame: UInt32(ch), mBitsPerChannel: 16, mReserved: 0), d: CMAudioFormatDescription?, b: CMBlockBuffer?, o: CMSampleBuffer?
+        CMAudioFormatDescriptionCreate(allocator: nil, asbd: &f, layoutSize: 0, layout: nil, magicCookieSize: 0, magicCookie: nil, extensions: nil, formatDescriptionOut: &d); guard let d else { return nil }
+        let s = (0..<n * ch).map { Int16(200 * sin(Double($0 / ch + i * n) * 0.05)) }; CMBlockBufferCreateWithMemoryBlock(allocator: nil, memoryBlock: nil, blockLength: s.count * 2, blockAllocator: nil, customBlockSource: nil, offsetToData: 0, dataLength: s.count * 2, flags: 0, blockBufferOut: &b); guard let b else { return nil }
+        CMBlockBufferReplaceDataBytes(with: s, blockBuffer: b, offsetIntoDestination: 0, dataLength: s.count * 2)
+        CMAudioSampleBufferCreateReadyWithPacketDescriptions(allocator: nil, dataBuffer: b, formatDescription: d, sampleCount: n, presentationTimeStamp: CMTime(value: CMTimeValue(i * n), timescale: 48000), packetDescriptions: nil, sampleBufferOut: &o); return o
+    }
+    /// Two seconds of blue with a red top right quarter.
+    private static func movie(_ u: URL) -> Bool {
+        guard let w = try? AVAssetWriter(outputURL: u, fileType: .mp4) else { return false }; let i = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 320, AVVideoHeightKey: 200]), a = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: i, sourcePixelBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA, kCVPixelBufferWidthKey as String: 320, kCVPixelBufferHeightKey as String: 200]); w.add(i); w.startWriting(); w.startSession(atSourceTime: .zero)
+        for f in 0..<60 {
+            var p: CVPixelBuffer?; CVPixelBufferCreate(nil, 320, 200, kCVPixelFormatType_32BGRA, [kCVPixelBufferCGBitmapContextCompatibilityKey: true] as CFDictionary, &p); guard let p else { return false }; CVPixelBufferLockBaseAddress(p, [])
+            let g = CGContext(data: CVPixelBufferGetBaseAddress(p), width: 320, height: 200, bitsPerComponent: 8, bytesPerRow: CVPixelBufferGetBytesPerRow(p), space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
+            g.setFillColor(CGColor(red: 0.1, green: 0.2, blue: 0.9, alpha: 1)); g.fill(CGRect(x: 0, y: 0, width: 320, height: 200)); g.setFillColor(CGColor(red: 0.95, green: 0.1, blue: 0.1, alpha: 1)); g.fill(CGRect(x: 160, y: 100, width: 160, height: 100)); CVPixelBufferUnlockBaseAddress(p, [])
+            let end = Date() + 3; while !i.isReadyForMoreMediaData, Date() < end { usleep(2000) }; a.append(p, withPresentationTime: CMTime(value: CMTimeValue(f), timescale: 30))
+        }
+        i.markAsFinished(); w.endSession(atSourceTime: CMTime(value: 2, timescale: 1)); var done = false; w.finishWriting { done = true }; let end = Date() + 5; while !done, Date() < end { Snapshots.pump(0.02) }; return w.status == .completed
+    }
+    static func phone(_ base: URL) {
+        func ask(_ s: String) -> PhoneAsk? { PhoneAsk(Data(s.utf8)) }
+        let a = ask("POST /abc/file?name=a%20b.jpg&n=2 HTTP/1.1\r\nHost: x\r\nContent-Length: 12"); check("reads a request from the phone", a?.method == "POST" && a?.path == ["abc", "file"] && a?.query["name"] == "a b.jpg" && a?.length == 12)
+        check("refuses requests that don't add up", ask("GET abc HTTP/1.1") == nil && ask("hello") == nil && ask("GET / HTTP/2") == nil && ask("POST /a HTTP/1.1\r\nContent-Length: 5\r\nContent-Length: 6")?.length == nil && ask("POST /a HTTP/1.1\r\nContent-Length: -4")?.length == nil)
+        let bad = ["../../etc/passwd", ".zshrc", "", "...", "a/b\\c:d", "photo\u{202E}gpj.app", "x\n.txt", String(repeating: "é", count: 400) + ".jpg"].map(PhoneLink.safeName)
+        check("file names from the phone are made safe", bad.allSatisfy { n in !n.isEmpty && !n.hasPrefix(".") && n.utf8.count < 255 && !n.contains { "/\\:\n\u{202E}".contains($0) } } && bad.last!.hasSuffix(".jpg") && PhoneLink.safeName("Holiday 1.HEIC") == "Holiday 1.HEIC", bad.map { String($0.prefix(18)) }.joined(separator: " | "))
+        check("only web links count as links", PhoneLink.link("https://example.com/a?b=1") != nil && ["javascript:alert(1)", "file:///etc/hosts", "https://a b", "hello", "ssh://x", "https://"].allSatisfy { PhoneLink.link($0) == nil })
+        check("only the home network is let in", ["10.1.2.3", "192.168.1.9", "172.16.0.1", "172.31.9.9", "127.0.0.1"].allSatisfy { PhoneLink.nearby(.init($0)) } && ["8.8.8.8", "172.32.0.1", "192.169.1.1", "11.0.0.1", "2001:db8::1"].allSatisfy { !PhoneLink.nearby(.init($0)) })
+        check("every visit gets its own secret", Set((0..<50).map { _ in PhoneLink.secret() }).count == 50 && PhoneLink.secret().count == 32)
+
+        let fm = FileManager.default, d = base.appendingPathComponent("from phone"), send = base.appendingPathComponent("send.bin"), give = base.appendingPathComponent("for phone.txt"), folder = base.appendingPathComponent("a folder")
+        let bytes = Data((0..<3_000_000).map { UInt8(truncatingIfNeeded: $0 &* 31) }); try! bytes.write(to: send); try! Data("hello phone".utf8).write(to: give); try! fm.createDirectory(at: folder, withIntermediateDirectories: true); try! Data("x".utf8).write(to: folder.appendingPathComponent("x"))
+        let l = PhoneLink(fixed: d); func until(_ ok: () -> Bool) { let end = Date() + 6; while !ok(), Date() < end { Snapshots.pump(0.05) } }
+        l.open(host: "127.0.0.1"); until { l.address != nil }
+        guard let u = l.address else { check("opens a way in for the phone", false, l.problem ?? "timed out"); return }
+        check("opens a way in for the phone", l.code != nil && u.host == "127.0.0.1")
+        /// The answer's code and what came back.
+        func curl(_ path: String, _ more: [String] = []) -> (Int, Data) {
+            let o = Onset.run("/usr/bin/curl", ["-s", "--max-time", "8", "-w", "\n%{http_code}"] + more + ["\(u.scheme!)://\(u.host!):\(u.port!)\(path)"]).out; guard let cut = o.lastIndex(of: 10) else { return (0, Data()) }
+            return (Int(String(decoding: o[(cut + 1)...], as: UTF8.self)) ?? 0, Data(o[..<cut]))
+        }
+        let page = curl(u.path); check("the phone gets its page", page.0 == 200 && String(decoding: page.1, as: UTF8.self).contains("<html"))
+        check("nobody gets in without the address", curl("/").0 == 404 && curl("/" + PhoneLink.secret()).0 == 404 && curl("/" + String(u.path.dropFirst().dropLast())).0 == 404 && curl(u.path + "/list").0 == 404)
+
+        // A phone, as the page sees it: every message sealed with its key.
+        let box = base.appendingPathComponent("box"); func bytesOf(_ s: String) -> Data { var t = s.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/"); while t.count % 4 != 0 { t += "=" }; return Data(base64Encoded: t) ?? Data() }
+        func post(_ d: Data, _ who: String = "") -> (Int, Data) { try! d.write(to: box); return curl(u.path + "/box" + (who.isEmpty ? "" : "?d=" + who), ["-X", "POST", "-H", "Expect:", "--data-binary", "@" + box.path]) }
+        func ask(_ who: String, _ key: Data, _ h: [String: Any], _ body: Data = Data()) -> (head: [String: Any], body: Data)? {
+            guard let s = PhoneSeal.close(PhoneSeal.pack(h, body), key, "ask:" + who) else { return nil }; let r = post(s, who); guard r.0 == 200 else { return nil }
+            return PhoneSeal.open(r.1, key, "answer:" + who + ":" + PhoneSeal.hex(s.prefix(12))).flatMap(PhoneSeal.unpack)
+        }
+        let first = bytesOf(String(l.scanned.split(separator: "#").last ?? "")), code = l.scanned
+        check("the key is only in the code, never in the address or the page", first.count == 32 && !(l.address?.absoluteString ?? "#").contains("#") && !String(decoding: page.1, as: UTF8.self).contains(PhoneSeal.words(first)))
+        check("someone on the same Wi-Fi can't read or send without the key", post(PhoneSeal.close(PhoneSeal.pack(["k": "pair"]), PhoneSeal.key(), "ask:")!).0 == 403 && post(Data("{}".utf8)).0 == 403 && ask("", first, ["k": "list"]) == nil && l.devices.isEmpty)
+        let hello = ask("", first, ["k": "pair", "name": "iPhone\nof mine"])?.head, id = hello?["id"] as? String ?? "", key = bytesOf(hello?["key"] as? String ?? ""); until { l.scanned != code }
+        check("a phone that scans the code gets a key of its own", id.count == 12 && key.count == 32 && key != first && l.devices.first?.name == "iPhoneof mine")
+        check("a code works once, and then a new one shows", l.scanned != code && ask("", first, ["k": "pair", "name": "Copy"]) == nil && l.devices.count == 1)
+
+        func part(_ x: String, _ i: Int, _ d: Data, last: Bool, name: String = "My photo.bin", size: Int? = nil, n: Int = 1) -> [String: Any]? { ask(id, key, ["k": "part", "x": x, "i": i, "last": last, "name": name, "size": size ?? bytes.count, "n": n, "of": 2], d)?.head }
+        let cut = 2_000_000, sent = (1...2).map { n in part("f\(n)", 0, bytes.prefix(cut), last: false, n: n)?.isEmpty == true && part("f\(n)", 1, bytes.dropFirst(cut), last: true, n: n)?.isEmpty == true }; until { l.arrivals.count == 2 }
+        check("files from the phone arrive whole, and never replace each other", sent == [true, true] && ["My photo.bin", "My photo 2.bin"].allSatisfy { (try? Data(contentsOf: d.appendingPathComponent($0))) == bytes } && l.arrivals.count == 2, "\(sent) \(l.arrivals.map(\.lastPathComponent))")
+        check("a piece sent twice is kept once", part("f2", 1, bytes.dropFirst(cut), last: true, n: 2)?.isEmpty == true && part("f3", 0, Data("ab".utf8), last: false, name: "twice.txt", size: 4)?.isEmpty == true && part("f3", 0, Data("ab".utf8), last: false, name: "twice.txt", size: 4)?.isEmpty == true && part("f3", 1, Data("cd".utf8), last: true, name: "twice.txt", size: 4)?.isEmpty == true && (try? Data(contentsOf: d.appendingPathComponent("twice.txt"))) == Data("abcd".utf8) && !fm.fileExists(atPath: d.appendingPathComponent("My photo 3.bin").path))
+        check("pieces out of order, or more than was promised, are refused", part("f4", 1, Data("x".utf8), last: true)?["e"] as? String == "order" && part("f5", 0, Data("too long".utf8), last: true, name: "long.txt", size: 3)?["e"] as? String == "order" && part("f6", 0, Data("x".utf8), last: true, name: "short.txt", size: 9)?["e"] as? String == "order" && !["long.txt", "short.txt"].contains { fm.fileExists(atPath: d.appendingPathComponent($0).path) })
+        let tape = PhoneSeal.close(PhoneSeal.pack(["k": "part", "x": "tape", "i": 0, "last": true, "name": "tape.txt", "size": 1], Data("t".utf8)), key, "ask:" + id)!; let played = (post(tape, id).0, post(tape, id).0)
+        check("a recorded message can't be played back", played == (200, 403), "\(played)")
+        var bent = PhoneSeal.close(PhoneSeal.pack(["k": "list"]), key, "ask:" + id)!; bent[bent.count - 20] ^= 1; check("a message changed on the way is refused", post(bent, id).0 == 403)
+        check("macOS checks files from the phone before they open", (try? d.appendingPathComponent("My photo.bin").resourceValues(forKeys: [.quarantinePropertiesKey]))?.quarantineProperties?[kLSQuarantineAgentNameKey as String] as? String == "Onset")
+        check("a file can't be put outside the folder", part("f7", 0, Data("x".utf8), last: true, name: "../../escape.txt", size: 1)?.isEmpty == true && !fm.fileExists(atPath: base.appendingPathComponent("escape.txt").path) && !fm.fileExists(atPath: base.deletingLastPathComponent().appendingPathComponent("escape.txt").path))
+        l.offer([give, folder, send]); until { l.offers.count == 3 }; Snapshots.pump(0.1)
+        let list = ask(id, key, ["k": "list"])?.head["files"] as? [[String: Any]] ?? []; check("the phone sees what the Mac offers, with folders zipped", Set(list.compactMap { $0["name"] as? String }) == ["for phone.txt", "a folder.zip", "send.bin"], "\(list)")
+        func number(_ n: String) -> Int { list.first { $0["name"] as? String == n }?["id"] as? Int ?? -1 }
+        let whole = (0..<2).compactMap { ask(id, key, ["k": "get", "id": number("send.bin"), "i": $0]) }
+        check("the phone can fetch an offer and nothing else", ask(id, key, ["k": "get", "id": number("for phone.txt"), "i": 0])?.body == Data("hello phone".utf8) && whole.map(\.body).reduce(Data(), +) == bytes && whole.map { $0.head["last"] as? Bool ?? false } == [false, true] && ask(id, key, ["k": "get", "id": 99, "i": 0])?.head["e"] as? String == "gone" && ask(id, key, ["k": "get", "id": number("send.bin"), "i": -1])?.head["e"] as? String == "gone")
+
+        // The real page, in the same engine an iPhone uses.
+        let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 390, height: 760)); web.load(URLRequest(url: URL(string: l.scanned)!)); until { l.devices.count == 2 }
+        check("the page pairs by itself", l.devices.count == 2, l.devices.map(\.name).joined(separator: ", "))
+        func js(_ s: String) -> Any? { var out: Any?, done = false; web.evaluateJavaScript(s) { v, _ in out = v; done = true }; until { done }; return out }
+        until { js("document.getElementById('main').className") as? String == "" }
+        _ = js("(() => { const t = new DataTransfer(), a = new Uint8Array(4500000).map((_, i) => i * 7); t.items.add(new File([a], 'From the page.bin')); t.items.add(new File(['é'], 'Small one.txt')); const p = document.getElementById('pick'); p.files = t.files; p.dispatchEvent(new Event('change')) })(); 1")
+        until { fm.fileExists(atPath: d.appendingPathComponent("Small one.txt").path) }
+        check("the page sends files, sealed, in pieces", (try? Data(contentsOf: d.appendingPathComponent("From the page.bin"))) == Data((0..<4_500_000).map { UInt8(truncatingIfNeeded: $0 &* 7) }) && (try? Data(contentsOf: d.appendingPathComponent("Small one.txt"))) == Data("é".utf8), js("document.getElementById('say').textContent + ': ' + document.getElementById('more').textContent") as? String ?? "")
+        _ = js("Object.defineProperty(document, 'visibilityState', { get: () => 'visible' }); 1") // it has no window here
+        until { js("document.querySelectorAll('#list button').length") as? Int == 3 && js("document.getElementById('main').className") as? String == "" }
+        // This bare window can't save files the way Safari does, so the bytes are looked at where the page makes the file.
+        _ = js("(() => { const make = URL.createObjectURL; URL.createObjectURL = b => { b.arrayBuffer().then(x => { const a = new Uint8Array(x); window.sum = a.length + ':' + a.every((v, i) => v === (i * 31 & 255)) }); return make.call(URL, b) }; HTMLAnchorElement.prototype.click = () => { window.saved = true } })(); [...document.querySelectorAll('#list button')].find(b => b.textContent.startsWith('send.bin')).click(); 1")
+        until { js("window.sum || ''") as? String != "" }; let sum = js("window.sum") as? String ?? ""
+        check("the page gets files from the Mac whole, and saves them", sum == "3000000:true" && js("window.saved === true && document.querySelector('.got').download") as? String == "send.bin", sum + " " + (js("document.getElementById('say').textContent + ': ' + document.getElementById('more').textContent + ' [' + document.getElementById('list').textContent + ']'") as? String ?? "no page"))
+        web.reload(); Snapshots.pump(1.5); until { js("document.getElementById('main').className") as? String == "" }; check("opening the page again doesn't need the code again", l.devices.count == 2 && js("document.getElementById('say').textContent") as? String == "Send to your Mac")
+        l.remove(l.devices[0]); Snapshots.pump(0.2); check("a phone that is removed is shut out", ask(id, key, ["k": "list"]) == nil && l.devices.count == 1); web.stopLoading()
+
+        let f = NSRect(x: 0, y: 0, width: 1000, height: 800); check("the drop spot comes out on the side you chose", EdgeDrop.near(NSPoint(x: 950, y: 400), f, left: false, reach: 70, zone: 1) && !EdgeDrop.near(NSPoint(x: 900, y: 400), f, left: false, reach: 70, zone: 1) && EdgeDrop.near(NSPoint(x: 150, y: 400), f, left: true, reach: 200, zone: 1) && !EdgeDrop.near(NSPoint(x: 950, y: 400), f, left: true, reach: 70, zone: 1) && !EdgeDrop.near(NSPoint(x: 990, y: 20), f, left: false, reach: 70, zone: 1))
+        l.close(); Snapshots.pump(0.3); check("closing the way in shuts it", curl(u.path).0 == 0 && l.address == nil && l.offers.isEmpty)
+        check("nothing half received is left behind", !((try? fm.contentsOfDirectory(atPath: fm.temporaryDirectory.path)) ?? []).contains { $0.hasPrefix("onset-phone-") })
+    }
+}
+
+/// The drop beside the notch, at one point on its way out.
+private struct NeckStep: View {
+    let gap: CGFloat
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Rectangle().fill(.black).frame(width: 16, height: 32)
+            LiveDrop(live: .stopwatch, size: 26).modifier(Budding(gap: gap, size: 26, skin: Prefs.shared.look.skin)).offset(x: 16, y: 3)
+        }.frame(width: 60, height: 32, alignment: .topLeading)
+    }
+}
+
+/// A cover with something standing on it, for the pictures.
+func peak() -> NSImage {
+    NSImage(size: NSSize(width: 512, height: 512), flipped: false) { r in
+        NSGradient(colors: [NSColor(red: 0.95, green: 0.55, blue: 0.35, alpha: 1), NSColor(red: 0.2, green: 0.3, blue: 0.62, alpha: 1)])!.draw(in: r, angle: 90)
+        let vase = NSBezierPath(); vase.move(to: NSPoint(x: 190, y: 40)); vase.curve(to: NSPoint(x: 226, y: 300), controlPoint1: NSPoint(x: 110, y: 150), controlPoint2: NSPoint(x: 220, y: 230)); vase.line(to: NSPoint(x: 212, y: 372)); vase.line(to: NSPoint(x: 300, y: 372)); vase.line(to: NSPoint(x: 286, y: 300)); vase.curve(to: NSPoint(x: 322, y: 40), controlPoint1: NSPoint(x: 292, y: 230), controlPoint2: NSPoint(x: 402, y: 150)); vase.close()
+        NSGradient(colors: [NSColor(red: 0.1, green: 0.4, blue: 0.38, alpha: 1), NSColor(red: 0.6, green: 0.9, blue: 0.8, alpha: 1)])!.draw(in: vase, angle: 20); return true
+    }
+}
+/// Both layers of the Lock Screen over a made-up wallpaper, where the real ones go.
+private struct LockStage: View {
+    let screen: CGSize, k: CGFloat
+    var body: some View {
+        ZStack(alignment: .top) {
+            LinearGradient(colors: [Color(red: 0.1, green: 0.2, blue: 0.35), Color(red: 0.3, green: 0.25, blue: 0.4)], startPoint: .top, endPoint: .bottom)
+            LockSky(size: screen)
+            LockPlayer().padding(.horizontal, 4).frame(width: 430 * k, height: max(150, LockPlan.playerHeight * k)).offset(y: LockPlan.player * k)
+        }.frame(width: screen.width, height: screen.height)
+    }
+}
+
+/// A made-up desktop: a bright sky, dark hills, and fine lines that show how the glass bends them.
+struct Desktop: View {
+    var kind = 0
+    var body: some View {
+        Canvas { c, s in
+            let sky: [Color] = kind == 1 ? [.white, Color(white: 0.93)] : kind == 2 ? [Color(white: 0.05), Color(white: 0.02)] : [Color(red: 0.20, green: 0.42, blue: 0.86), Color(red: 0.62, green: 0.70, blue: 0.95), Color(red: 1.0, green: 0.78, blue: 0.55)]
+            c.fill(Path(CGRect(origin: .zero, size: s)), with: .linearGradient(Gradient(colors: sky), startPoint: .zero, endPoint: CGPoint(x: s.width * 0.3, y: s.height)))
+            guard kind == 0 else { for i in 0..<9 { c.fill(Path(CGRect(x: 24, y: 46 + CGFloat(i) * 30, width: s.width * [0.8, 0.6, 0.72][i % 3], height: 7)), with: .color(kind == 1 ? .black.opacity(0.35) : .white.opacity(0.3))) }; return }
+            c.fill(Path(ellipseIn: CGRect(x: s.width * 0.62, y: s.height * 0.34, width: 84, height: 84)), with: .color(Color(red: 1, green: 0.95, blue: 0.82)))
+            for i in 0..<4 { var p = Path(); let y = s.height * (0.5 + CGFloat(i) * 0.13); p.move(to: CGPoint(x: 0, y: s.height)); p.addLine(to: CGPoint(x: 0, y: y)); for x in stride(from: CGFloat(0), through: s.width, by: 8) { p.addLine(to: CGPoint(x: x, y: y + sin(x / (46 + CGFloat(i) * 17) + CGFloat(i) * 2) * (24 - CGFloat(i) * 3))) }; p.addLine(to: CGPoint(x: s.width, y: s.height)); c.fill(p, with: .color(Color(red: 0.20 - Double(i) * 0.04, green: 0.34 - Double(i) * 0.06, blue: 0.52 - Double(i) * 0.09))) }
+            var bar = Path(); bar.addRect(CGRect(x: 0, y: 0, width: s.width, height: 31)); c.fill(bar, with: .color(.white.opacity(0.12)))
+            c.draw(Text("Finder   File   Edit").font(.system(size: 13, weight: .medium)).foregroundColor(.white), at: CGPoint(x: 72, y: 15.5))
+        }
+    }
+}
+extension Snapshots {
+    /// Pictures of one moment after another, for judging a movement.
+    static func film(_ n: String, _ m: NotchModel, tall: CGFloat, at t: [Double], _ dir: URL, first: (NotchModel) -> Void = { _ in }, _ go: (NotchModel) -> Void) {
+        guard let f = served else { return }; let s = CGSize(width: 420, height: tall)
+        let w = NSWindow(contentRect: NSRect(origin: NSPoint(x: -5000, y: -5000), size: s), styleMask: .borderless, backing: .buffered, defer: false)
+        w.isReleasedWhenClosed = false; w.appearance = NSAppearance(named: .darkAqua); let v = NSHostingView(rootView: NotchView(model: m, close: {}).background { Desktop() }); w.contentView = v; w.orderFrontRegardless(); if n != "f-hello" { pump(0.9) }
+        first(m); let start = Date(); go(m)
+        for (i, x) in t.enumerated() { while Date().timeIntervalSince(start) < x { _ = RunLoop.main.run(until: Date().addingTimeInterval(0.004)) }; let at = Date().timeIntervalSince(start); if let p = f(w, 0) { try? NSBitmapImageRep(cgImage: p).representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent(String(format: "%@-%d-%.2f.png", n, i, at))) } }
+        w.contentView = nil; w.close()
+    }
+    /// Every state of the island on a desktop, for looking at the glass. Run with ONSET_GLASS=1.
+    static func states(_ dir: URL, _ song: (Bool) -> Void) {
+        let had = Tools.shared.on, look = Prefs.shared.look, idle = (Prefs.shared.idleLeft, Prefs.shared.idleRight)
+        Tools.shared.pose(had.union([.weather, .phone, .lyrics, .mixer, .agents, .scratchpad])); Prefs.shared.look = NotchLook()
+        defer { Tools.shared.pose(had); Prefs.shared.look = look; Prefs.shared.idleLeft = idle.0; Prefs.shared.idleRight = idle.1 }
+        /// ONSET_ONLY holds the first letters to draw, so copies can share the work.
+        let only = ProcessInfo.processInfo.environment["ONSET_ONLY"]; func want(_ n: String) -> Bool { only.map { $0.contains(n.prefix(1)) } ?? true }
+        func pic(_ n: String, open: Bool = false, tab: NotchModel.Tab = .now, desk: Int = 0, tall: CGFloat = 80) {
+            guard want(n) else { return }; if tab == .phone { PhoneLink.shared.open(host: "127.0.0.1"); pump(0.6) }; defer { if tab == .phone { PhoneLink.shared.close() } }
+            let m = NotchModel(notch: Island.restSize, real: false); m.open = open; m.tab = tab; m.lit(desk == 1 ? 0.95 : 0.3)
+            shot(NotchView(model: m, close: {}).background { Desktop(kind: desk) }, wait: n.hasPrefix("b-ears") ? 2.4 : 0.6, CGSize(width: 420, height: open ? m.height(Island.page(tab)) + 30 : tall), dir.appendingPathComponent(n + ".png"), dark: true)
+        }
+        Prefs.shared.idleLeft = .nothing; Prefs.shared.idleRight = .nothing; pic("a1-rest"); Prefs.shared.idleLeft = .temperature; Prefs.shared.idleRight = .battery; pic("a2-rest-readings"); song(true); pic("a3-music")
+        Countdown.shared.start(1500); pic("a4-two"); song(false); pic("a5-timer"); Countdown.shared.cancel()
+        for (n, t) in alerts where want("b") { Activities.shared.present(t, for: 9); pump(0.5); pic("b-" + n, tall: ["message", "arrived"].contains(n) ? 116 : 80) }
+        for h in HUDStyle.allCases where want("b") { Prefs.shared.look.hud = h; Activities.shared.present(.level(.volume, 0.62, muted: false), for: 9); pump(0.4); pic("b-volume-\(h.rawValue)") }; Prefs.shared.look.hud = .sides
+        Prefs.shared.look.ears = .card; Activities.shared.present(.ears(name: "AirPods Pro", .airPods, EarPower(["device_batteryLevelLeft": "84%", "device_batteryLevelRight": "79%", "device_batteryLevelCase": "60%"]), connected: true), for: 9); pump(0.4); pic("b-ears-card", tall: 130); Prefs.shared.look.ears = .mini
+        Activities.shared.dismiss(); pump(0.5); song(true)
+        for t in NotchModel.Tab.shown(Prefs.shared.look) where t != .camera { pic("c-\(t.rawValue)", open: true, tab: t) }
+        for s in IslandStyle.plain { Prefs.shared.look.style = s; for d in 0..<3 { pic("d-\(s.rawValue)-\(d)", open: true, tab: .now, desk: d) } }; Prefs.shared.look = NotchLook()
+        // A Mac with a camera notch, closed and open.
+        for (n, on) in [("d-notch-closed", false), ("d-notch-open", true)] where want("d") {
+            let m = NotchModel(notch: CGSize(width: 185, height: 32), real: true); m.open = on
+            shot(NotchView(model: m, close: {}).background { Desktop() }, CGSize(width: 420, height: on ? m.height(Island.page(.now)) + 30 : 80), dir.appendingPathComponent(n + ".png"), dark: true)
+        }
+        PermitBook.shared.pretend = [:]; Tour.shared.needed = { Permit.allCases }
+        while want("e") {
+            if Tour.shared.step == nil { Tour.shared.begin() } else { Tour.shared.next() }
+            guard let s = Tour.shared.step else { break }; let m = NotchModel(notch: Island.restSize, real: false)
+            shot(NotchView(model: m, close: {}).background { Desktop() }, CGSize(width: 420, height: s.small == nil ? m.height(s.height, bar: false) + 30 : 80), dir.appendingPathComponent("e-\(s.key).png"), dark: true)
+        }
+        PermitBook.shared.pretend = nil
+        guard want("f") else { song(false); return }
+        Tour.shared.begin(); film("f-hello", NotchModel(notch: Island.restSize, real: false), tall: 300, at: [0.5, 0.9, 1.3, 1.6, 1.9, 2.3, 3.2], dir) { _ in }; Tour.shared.end(); pump(0.6)
+        // Opened and closed once first, so the film shows the movement and not the first drawing.
+        func turn(_ m: NotchModel, _ on: Bool) { withAnimation(Theme.spring) { m.open = on } }
+        let still: (NotchModel) -> Void = { m in turn(m, true); pump(1); turn(m, false); pump(1.2) }
+        film("f-open", NotchModel(notch: Island.restSize, real: false), tall: 270, at: [0.02, 0.05, 0.08, 0.12, 0.16, 0.22, 0.3, 0.45], dir, first: still) { m in turn(m, true) }
+        film("f-close", NotchModel(notch: Island.restSize, real: false), tall: 270, at: [0.02, 0.06, 0.1, 0.15, 0.2, 0.3, 0.45, 0.9], dir, first: { m in still(m); turn(m, true); pump(1) }) { m in turn(m, false) }
+        song(false)
+    }
+    static func living(_ dir: URL, _ song: (Bool) -> Void, _ notch: (String, Bool, Bool, NotchModel.Tab) -> Void) {
+        func out(_ n: String) -> URL { dir.appendingPathComponent(n + ".png") }
+        let had = Tools.shared.on; Tools.shared.pose(had.union([.weather, .phone, .lyrics, .mixer])); defer { Tools.shared.pose(had) }
+        let now = Date(), day = Calendar.current.startOfDay(for: now), noon = day.addingTimeInterval(13 * 3600)
+        let codes = [2, 0, 3, 61, 80, 2, 0, 1]; var hours: [Weather.Hour] = []
+        for i in 0..<8 { let at: Date = noon.addingTimeInterval(Double(i + 1) * 3600), warm: Double = 18 + Double((i + 1) % 4); hours.append(Weather.Hour(at: at, celsius: warm, code: codes[i], day: i < 5)) }
+        let town = Weather.Place(name: "Springfield", region: "Illinois", lat: 39.8, lon: -89.6)
+        let report = Weather.Report(celsius: 18.4, code: 2, day: true, high: 21.5, low: 11, rise: now.addingTimeInterval(-18000), set: now.addingTimeInterval(21600), hours: hours)
+        Weather.shared.preview(town, report)
+        let desk = LinearGradient(colors: [Color.blue.opacity(0.4), Color.teal.opacity(0.5)], startPoint: .top, endPoint: .bottom)
+        notch("n2-weather", true, true, .weather); song(true); notch("n3-player", true, true, .now)
+        let look = Prefs.shared.look; Prefs.shared.look.player = .simple; notch("n3-player-simple", true, true, .now); Prefs.shared.look = look
+        // Two things at once: the second gets its own drop.
+        Countdown.shared.start(1500); notch("n4-split", true, false, .now); notch("n4-split-small", false, false, .now); Countdown.shared.cancel(); song(false)
+        Stopwatch.shared.toggle(now.addingTimeInterval(-83)); Stopwatch.shared.lap(now.addingTimeInterval(-50)); Stopwatch.shared.lap(now.addingTimeInterval(-12)); notch("n5-stopwatch", true, true, .timer); notch("n5-stopwatch-closed", true, false, .now); Stopwatch.shared.reset()
+        // The neck, at a few points on its way out.
+        let gaps: [CGFloat] = [-26, -12, -4, 1, 3, 4.5, 6], neck = HStack(spacing: 26) { ForEach(gaps, id: \.self) { NeckStep(gap: $0) } }.padding(20).background(Color.teal.opacity(0.6))
+        shot(neck, CGSize(width: 640, height: 72), out("n6-neck"), dark: true)
+        PhoneLink.shared.open(host: "127.0.0.1"); pump(0.6); notch("n7-phone", true, true, .phone); PhoneLink.shared.close()
+        // The Lock Screen while a song plays.
+        song(true); let screen = CGSize(width: 1512, height: 982), k = LockPlan.scale(screen.height), lock = Prefs.shared.lock
+        Lyrics.shared.preview([Lyric(at: 69, text: "And the light came over the hill"), Lyric(at: 73, text: "Slowly, then all at once")], 0)
+        for f in ClockFace.allCases {
+            Prefs.shared.lock.face = f; let z: CGFloat = f == .wide ? 1 : 0.6, s = CGSize(width: screen.width * z, height: screen.height * z)
+            shot(LockStage(screen: screen, k: k).scaleEffect(z).frame(width: s.width, height: s.height), s, out("n8-lock-\(f.rawValue)"), dark: true)
+        }
+        // The whole cover, with a made-up mountain on it.
+        Prefs.shared.lock = lock; Prefs.shared.lock.full = true; Media.shared.apply(["title": "First Light", "artist": "Sample Artist", "album": "Sample 2", "track": "t2", "duration": 214.0, "elapsedtime": 71.0, "playbackrate": 1.0, "playing": true, "art": peak().tiffRepresentation.flatMap { NSBitmapImageRep(data: $0)?.representation(using: .png, properties: [:]) }?.base64EncodedString() ?? ""]); pump(0.4); let c = CGSize(width: screen.width * 0.6, height: screen.height * 0.6); Standout.shared.want(Media.shared.art, clock: LockPlan.numbers(screen)); pump(2)
+        print("cut out: \(Standout.shared.image != nil)"); shot(LockStage(screen: screen, k: k).scaleEffect(0.6).frame(width: c.width, height: c.height), c, out("n8-lock-full"), dark: true)
+        Prefs.shared.lock = lock
+        let paper = Color(nsColor: .windowBackgroundColor)
+        shot(MusicPage().background(paper), CGSize(width: 676, height: 640), out("n9-music"), dark: true); shot(LockPage().background(paper), CGSize(width: 676, height: 1080), out("n9-lock"), dark: true); song(false); Lyrics.shared.stop()
+        shot(VStack(spacing: 16) { ToneEditor(tone: .constant([6, 3, 0, 1, 4])) }.padding(24).background(paper), CGSize(width: 520, height: 260), out("n9-equalizer"), dark: true)
+        // The window's search.
+        for q in ["lock", "bass", "zzzz"] { let nav = Nav(); shot(Shell(nav: nav, query: q), CGSize(width: 880, height: 640), out("n10-search-\(q)"), dark: false) }
+        Weather.shared.preview(nil, nil)
     }
 }

@@ -120,9 +120,9 @@ struct EarRing: View {
     private var tint: Color { value <= 20 ? Theme.flare : Theme.accent }
     var body: some View {
         ZStack {
-            Circle().stroke(.white.opacity(0.16), lineWidth: size * 0.11)
+            Circle().stroke(Theme.ink.opacity(0.16), lineWidth: size * 0.11)
             Circle().trim(from: 0, to: CGFloat(value) / 100).stroke(tint, style: StrokeStyle(lineWidth: size * 0.11, lineCap: .round)).rotationEffect(.degrees(-90))
-            if words { Text("\(value)").font(.system(size: size * 0.36, weight: .semibold)).monospacedDigit().foregroundStyle(.white) }
+            if words { Text("\(value)").font(.system(size: size * 0.36, weight: .semibold)).monospacedDigit().foregroundStyle(Theme.ink) }
         }.frame(width: size, height: size).accessibilityElement(children: .ignore).accessibilityLabel("\(value) percent")
     }
 }
@@ -130,15 +130,15 @@ struct EarRing: View {
 struct EarCard: View {
     let name: String, kind: EarKind, power: EarPower, on: Bool
     var body: some View {
-        HStack(spacing: 14) {
-            EarSpin(kind: kind).frame(width: 66, height: 66).opacity(on ? 1 : 0.45)
+        HStack(spacing: 11) {
+            EarSpin(kind: kind).frame(width: 60, height: 60).opacity(on ? 1 : 0.45)
             VStack(alignment: .leading, spacing: 2) {
-                Text(name).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                Text(name).font(.system(size: 14, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.75)
                 Text(on ? "Connected" : "Disconnected").font(.system(size: 11.5)).foregroundStyle(Theme.dim)
             }
-            Spacer(minLength: 4)
-            if on { HStack(spacing: 9) { if let l = power.left { part("L", l) }; if let r = power.right { part("R", r) }; if let m = power.main, power.left == nil, power.right == nil { part("", m) }; if let b = power.box { part("Case", b) } } }
+            Spacer(minLength: 2)
+            if on { HStack(spacing: 8) { if let l = power.left { part("L", l) }; if let r = power.right { part("R", r) }; if let m = power.main, power.left == nil, power.right == nil { part("", m) }; if let b = power.box { part("Case", b) } } }
         }.frame(height: 68).accessibilityElement(children: .combine)
     }
-    private func part(_ t: String, _ v: Int) -> some View { VStack(spacing: 3) { EarRing(value: v, size: 30); if !t.isEmpty { Text(t).font(.system(size: 9.5, weight: .medium)).foregroundStyle(Theme.dim) } } }
+    private func part(_ t: String, _ v: Int) -> some View { VStack(spacing: 3) { EarRing(value: v, size: 30); if !t.isEmpty { Text(t).font(.system(size: 9.5, weight: .medium)).foregroundStyle(Theme.dim).fixedSize() } }.fixedSize() }
 }

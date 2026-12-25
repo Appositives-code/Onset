@@ -66,7 +66,7 @@ final class Layouts {
     static func index(_ f: CGRect, _ s: [CGRect]) -> Int { s.indices.max { a, b in func area(_ i: Int) -> CGFloat { let x = s[i].intersection(f); return x.isNull ? 0 : x.width * x.height }; return area(a) < area(b) } ?? 0 }
     func apply(_ s: Snap, to window: AXWin? = nil, repeats: Bool = true) {
         guard AXIsProcessTrusted() else { KeyTap.ask(); return }
-        let p = Tools.shared.windows; guard let w = window ?? AX.focused(), !p.skip.contains(w.bundle), let f = w.frame else { NSSound.beep(); return }
+        let p = Tools.shared.windows; guard let w = window ?? AX.focused(), !p.skip.contains(w.bundle), let f = w.frame else { Chime.refuse(); return }
         if s == .fullScreen { w.fullScreen.toggle(); return }; if w.fullScreen { w.fullScreen = false; DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { self.apply(s, to: w, repeats: repeats) }; return }
         let id = w.id, scr = Self.screens(), i = Self.index(f, scr.map(\.full)); guard scr.indices.contains(i) else { return }
         if s == .restore { if let b = before[id] { w.set(b); before[id] = nil; last = nil }; return }
@@ -126,7 +126,7 @@ final class EdgeSnap {
         if panel == nil {
             let p = NSPanel(contentRect: r, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
             p.isOpaque = false; p.backgroundColor = .clear; p.level = .floating; p.ignoresMouseEvents = true; p.hasShadow = false; p.isReleasedWhenClosed = false; p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
-            p.contentView = NSHostingView(rootView: RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.accent.opacity(0.22)).overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.accent.opacity(0.8), lineWidth: 2)).padding(6)); panel = p
+            p.contentView = NSHostingView(rootView: RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.accent.opacity(0.22)).overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.accent.opacity(0.8), lineWidth: 2)).padding(6).environment(\.colorScheme, .dark)); panel = p
         }
         guard let p = panel else { return }
         if !p.isVisible { p.setFrame(r.insetBy(dx: r.width * 0.04, dy: r.height * 0.04), display: true); p.alphaValue = 0; p.orderFrontRegardless() }

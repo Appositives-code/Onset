@@ -24,10 +24,30 @@ final class Shelf: ObservableObject {
         let p = NSOpenPanel(); p.allowsMultipleSelection = true; p.canChooseDirectories = true
         NSApp.activate(ignoringOtherApps: true); if p.runModal() == .OK { add(p.urls) }
     }
-    func take(_ providers: [NSItemProvider]) -> Bool {
+    func take(_ providers: [NSItemProvider]) -> Bool { Self.each(providers) { self.add([$0]) } }
+    /// Hands over every dropped file, one at a time. Returns false when there were none.
+    static func each(_ providers: [NSItemProvider], _ use: @escaping (URL) -> Void) -> Bool {
         var any = false
-        for p in providers where p.canLoadObject(ofClass: URL.self) { any = true; _ = p.loadObject(ofClass: URL.self) { u, _ in if let u { DispatchQueue.main.async { self.add([u]) } } } }
+        for p in providers where p.canLoadObject(ofClass: URL.self) { any = true; _ = p.loadObject(ofClass: URL.self) { u, _ in if let u { DispatchQueue.main.async { use(u) } } } }
         return any
+    }
+    @Published private(set) var zipping = false
+    /// Puts everything on the shelf into one zip in Downloads, and the zip on the shelf.
+    func zip() {
+        guard !zipping, !files.isEmpty else { return }; zipping = true; let l = files, d = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+        DispatchQueue.global(qos: .userInitiated).async {
+            let z = Self.pack(l, into: d)
+            DispatchQueue.main.async { self.zipping = false; if let z { self.files.insert(z, at: 0); self.save() } else { Banner.shared.show("The files couldn't be zipped", symbol: "doc.zipper") } }
+        }
+    }
+    static func pack(_ l: [URL], into d: URL) -> URL? {
+        let fm = FileManager.default, one = l.count == 1, t = fm.temporaryDirectory.appendingPathComponent("onset-zip-" + UUID().uuidString), box = t.appendingPathComponent("Files"); defer { try? fm.removeItem(at: t) }
+        guard let first = l.first, (try? fm.createDirectory(at: box, withIntermediateDirectories: true)) != nil else { return nil }
+        // Copies on the same disk share their data, so gathering the files takes no extra space.
+        for u in l { guard (try? fm.copyItem(at: u, to: FinderHelp.free(u.lastPathComponent, in: box))) != nil else { return nil } }
+        let name = (one ? first.deletingPathExtension().lastPathComponent : "Files") + ".zip", made = t.appendingPathComponent(name), out = FinderHelp.free(name, in: d)
+        guard run("/usr/bin/ditto", ["-ck", "--sequesterRsrc"] + (one ? ["--keepParent", box.appendingPathComponent(first.lastPathComponent).path] : [box.path]) + [made.path]).code == 0, (try? fm.moveItem(at: made, to: out)) != nil else { return nil }
+        return out
     }
 }
 
@@ -67,8 +87,13 @@ final class Countdown: ObservableObject {
     func cancel() { t?.invalidate(); end = nil; paused = nil; total = 0; round = nil; stage = nil }
     private func finish() {
         t?.invalidate()
-        if let r = round { NSSound(named: "Glass")?.play(); round = r + 1; stretch(); if round != nil, let s = stage { Activities.shared.present(.notice("timer", s.components(separatedBy: ",")[0], "\(Int(total / 60)) min", warn: false), for: 6) }; return }
-        let mins = Int((total / 60).rounded()); cancel(); NSSound(named: "Glass")?.play(); Activities.shared.present(.timerDone(mins), for: 8) }
+        if let r = round { Chime.play("Glass"); round = r + 1; stretch(); if round != nil, let s = stage { Activities.shared.present(.notice("timer", s.components(separatedBy: ",")[0], "\(Int(total / 60)) min", warn: false), for: 6) }; return }
+        let mins = Int((total / 60).rounded()), again = Tools.shared.tools.ringAgain; cancel(); Chime.play("Glass"); Haptic.tap(.levelChange); Away.post("Time's up", mins > 0 ? "Your \(mins) minute timer has finished." : "Your timer has finished."); Activities.shared.present(.timerDone(mins), for: again ? 60 : 8); if again { ring(24) } }
+    /// Rings again until the message has gone, a new timer starts or the minute is over.
+    private func ring(_ left: Int) {
+        guard left > 0 else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in guard let self, !self.active, case .timerDone = Activities.shared.current else { return }; Chime.play("Glass"); self.ring(left - 1) }
+    }
 }
 
 // MARK: Quick switches

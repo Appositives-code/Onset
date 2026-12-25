@@ -557,15 +557,15 @@ struct LauncherPage: View {
     @State private var confirm = false; @State private var note: String?
     var body: some View {
         Scroll {
-            HStack(alignment: .top) { Head(t: "Launcher", d: p.launch.wheel ? "Your apps in a wheel around the pointer" : "Every app on this Mac, one shortcut away"); Spacer(); Button("Open launcher") { l.show() }.buttonStyle(.borderedProminent).disabled(!p.launch.on) }
+            Head(t: "Launcher", d: p.launch.wheel ? "Your apps in a wheel around the pointer" : "Every app on this Mac, one shortcut away") { Button("Open launcher") { l.show() }.buttonStyle(.borderedProminent).disabled(!p.launch.on) }
             Panel {
                 Toggle("Use the launcher", isOn: $p.launch.on)
                 HStack { Text("Open and close").font(.system(size: 13)); Spacer(); ShortcutField(value: $p.launch.shortcut) }
                 if !p.launch.wheel { HStack { Text("Switch between full screen and compact").font(.system(size: 13)); Spacer(); ShortcutField(value: $p.launch.modeShortcut) } }
                 if p.launch.shortcut?.tap == true { Text(AXIsProcessTrusted() ? "Press \(p.launch.shortcut!.text) together and let go." : "\(p.launch.shortcut!.text) needs Accessibility access. Until you allow it, use \(Launcher.spare.text).").font(.system(size: 12)).foregroundStyle(.secondary) }
                 if l.shortcutFailed { Text("Another app already uses that shortcut. Choose a different one.").font(.system(size: 12)).foregroundStyle(Theme.ember) }
-                HStack { Text("Open from a screen corner").font(.system(size: 13)); Spacer(); Picker("Corner", selection: $p.launch.corner) { ForEach(LaunchPrefs.Corner.allCases) { Text($0.title).tag($0) } }.labelsHidden().frame(width: 150) }
-                HStack { Text("Style").font(.system(size: 13)); Spacer(); Picker("Style", selection: style) { Text("Wheel").tag(0); Text("Full screen").tag(1); Text("Compact").tag(2) }.pickerStyle(.segmented).labelsHidden().frame(width: 260) }
+                HStack { Text("Open from a screen corner").font(.system(size: 13)); Spacer(); Picker("Corner", selection: $p.launch.corner) { ForEach(LaunchPrefs.Corner.allCases) { Text($0.title).tag($0) } }.labelsHidden().frame(width: 150, alignment: .trailing) }
+                HStack { Text("Style").font(.system(size: 13)); Spacer(); Picker("Style", selection: style) { Text("Wheel").tag(0); Text("Full screen").tag(1); Text("Compact").tag(2) }.pickerStyle(.segmented).labelsHidden().frame(width: 260, alignment: .trailing) }
             }.toggleStyle(Trailing())
             if p.launch.wheel { Panel { RingPicker(); Toggle("Include apps in your home folder", isOn: $p.launch.scanHome).toggleStyle(Trailing()) } } else { layout }
             Panel { Text("Background").font(.headline); SkinEditor(skin: $p.launch.skin, finishes: [.solid, .gradient, .moonlight, .clear, .frosted]) }
@@ -581,8 +581,8 @@ struct LauncherPage: View {
                 Stepper(value: $p.launch.columns, in: LaunchPrefs.columnRange) { HStack { Text("Columns"); Spacer(); Text("\(p.launch.columns)").monospacedDigit().foregroundStyle(.secondary) }.font(.system(size: 13)) }
                 Stepper(value: $p.launch.rows, in: LaunchPrefs.rowRange) { HStack { Text("Rows"); Spacer(); Text("\(p.launch.rows)").monospacedDigit().foregroundStyle(.secondary) }.font(.system(size: 13)) }
                 slide("Icon size", $p.launch.icon, 48...128, "\(Int(p.launch.icon)) pt")
-                HStack { Text("Turn pages").font(.system(size: 13)); Spacer(); Picker("Turn pages", selection: $p.launch.vertical) { Text("Sideways").tag(false); Text("Up and down").tag(true) }.pickerStyle(.segmented).labelsHidden().frame(width: 210) }
-                HStack { Text("Open on").font(.system(size: 13)); Spacer(); Picker("Open on", selection: $p.launch.home) { Text("The last page").tag(0); ForEach(1...max(1, l.pages.count, p.launch.home), id: \.self) { Text("Page \($0)").tag($0) } }.labelsHidden().frame(width: 150) }
+                HStack { Text("Turn pages").font(.system(size: 13)); Spacer(); Picker("Turn pages", selection: $p.launch.vertical) { Text("Sideways").tag(false); Text("Up and down").tag(true) }.pickerStyle(.segmented).labelsHidden().frame(width: 210, alignment: .trailing) }
+                HStack { Text("Open on").font(.system(size: 13)); Spacer(); Picker("Open on", selection: $p.launch.home) { Text("The last page").tag(0); ForEach(1...max(1, l.pages.count, p.launch.home), id: \.self) { Text("Page \($0)").tag($0) } }.labelsHidden().frame(width: 150, alignment: .trailing) }
                 Toggle(isOn: $p.launch.autoFill) { label("Fill gaps", "Keeps every page full. Turn this off to arrange pages yourself.") }
                 Toggle("Include apps in your home folder", isOn: $p.launch.scanHome)
             }.toggleStyle(Trailing())
