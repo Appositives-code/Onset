@@ -186,7 +186,7 @@ final class FaceDoor: ObservableObject {
         guard closed, say != .opening else { return }; say = .opening; beat?.invalidate(); beat = nil; eye.stop(); touch?.invalidate(); touch = nil; withAnimation(.easeOut(duration: 0.5)) { dawn = 1 }
         let end = { [self] in panels.forEach { $0.orderOut(nil); $0.contentView = nil }; panels = []; NSApp.presentationOptions = []; closed = false; say = .waiting; dawn = 0; asked = false; sentry?.dismiss(); sentry = nil; Input.shared.locked = false; NSApp.hide(nil); NSApp.unhideWithoutActivation() }
         if quick || Island.calm { end(); return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { NSAnimationContext.runAnimationGroup({ c in c.duration = 0.35; self.panels.forEach { $0.animator().alphaValue = 0 } }, completionHandler: end) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { NSAnimationContext.runAnimationGroup({ c in c.duration = 0.35; self.panels.forEach { $0.animator().alphaValue = 0 } }, completionHandler: end) }
     }
 
     // MARK: Your face
@@ -197,6 +197,53 @@ final class FaceDoor: ObservableObject {
     func pose(_ s: Say, _ d: Double) { say = s; dawn = d }
 }
 
+/// A face between four corners, drawn here in one line weight on a grid of 100.
+struct FaceLines: Shape {
+    enum Part { case corners, face, check }
+    /// `a` pulls the corners in, or opens the eyes. `b` joins the corners into a circle.
+    var part: Part, a = 0.0, b = 0.0
+    var animatableData: AnimatablePair<Double, Double> { get { .init(a, b) } set { a = newValue.first; b = newValue.second } }
+    func path(in r: CGRect) -> Path {
+        var p = Path(); let k = min(r.width, r.height) / 100
+        switch part {
+        case .corners:
+            let e = 46 - a * 5, arm = 21 * (1 - b), c = 18 + (e - 18) * b, soft = c * (0.33 + 0.118 * b)
+            for (sx, sy) in [(1.0, 1.0), (-1, 1), (-1, -1), (1, -1)] {
+                func at(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: 50 - sx * x, y: 50 - sy * y) }
+                p.move(to: at(e, min(arm, e - c))); p.addLine(to: at(e, e - c)); p.addCurve(to: at(e - c, e), control1: at(e, e - soft), control2: at(e - soft, e)); p.addLine(to: at(min(arm, e - c), e))
+            }
+        case .face:
+            for x in [30.0, 70] { p.move(to: CGPoint(x: x, y: 39 - 5.5 * a)); p.addLine(to: CGPoint(x: x, y: 39 + 5.5 * a)) }
+            p.move(to: CGPoint(x: 51.5, y: 35)); p.addLine(to: CGPoint(x: 51.5, y: 51)); p.addQuadCurve(to: CGPoint(x: 46, y: 56), control: CGPoint(x: 51.5, y: 56))
+            p.move(to: CGPoint(x: 33, y: 67)); p.addCurve(to: CGPoint(x: 67, y: 67), control1: CGPoint(x: 41, y: 77.5), control2: CGPoint(x: 59, y: 77.5))
+        case .check:
+            p.move(to: CGPoint(x: 31, y: 52)); p.addLine(to: CGPoint(x: 44.5, y: 65)); p.addLine(to: CGPoint(x: 70, y: 37))
+        }
+        return p.applying(.init(scaleX: k, y: k)).applying(.init(translationX: r.midX - 50 * k, y: r.midY - 50 * k))
+    }
+}
+/// The mark on the curtain. It breathes while it looks, blinks when you should, shakes for a stranger, and closes into a check when it knows you.
+struct FaceMark: View {
+    let say: FaceDoor.Say, size: Double
+    @Environment(\.accessibilityReduceMotion) private var still
+    private var pen: StrokeStyle { StrokeStyle(lineWidth: size * 0.058, lineCap: .round, lineJoin: .round) }
+    private var known: Bool { say == .opening }
+    var body: some View {
+        ZStack {
+            if say == .looking, !still { PhaseAnimator([0.15, 0.95]) { FaceLines(part: .corners, a: $0).stroke(style: pen) } animation: { _ in .easeInOut(duration: 0.75) } }
+            else { FaceLines(part: .corners, a: known ? 0.9 : say == .blink ? 0.6 : 0, b: known ? 1 : 0).stroke(style: pen) }
+            Group {
+                if say == .blink, !still { PhaseAnimator([0, 1, 2]) { FaceLines(part: .face, a: $0 == 1 ? 0.04 : 1).stroke(style: pen) } animation: { $0 == 1 ? .easeIn(duration: 0.09).delay(0.9) : .easeOut(duration: 0.15) } }
+                else { FaceLines(part: .face, a: 1).stroke(style: pen) }
+            }.scaleEffect(known ? 0.72 : 1).opacity(known ? 0 : 1)
+            FaceLines(part: .check).trim(from: 0, to: known ? 1 : 0).stroke(style: pen).animation(still ? nil : .easeOut(duration: 0.28).delay(0.14), value: known)
+        }
+        .frame(width: size, height: size).foregroundStyle(known ? Theme.accent : .white)
+        .animation(still ? .easeOut(duration: 0.15) : .spring(response: 0.36, dampingFraction: 0.58), value: say)
+        .keyframeAnimator(initialValue: 0.0, trigger: say == .stranger) { v, x in v.offset(x: say == .stranger && !still ? x * size * 0.09 : 0) } keyframes: { _ in KeyframeTrack { CubicKeyframe(1, duration: 0.07); CubicKeyframe(-1, duration: 0.09); CubicKeyframe(0.6, duration: 0.09); CubicKeyframe(-0.3, duration: 0.08); CubicKeyframe(0, duration: 0.08) } }
+        .opacity(say == .waiting || say == .nobody ? 0.45 : say == .locking ? 0 : 1).animation(.easeOut(duration: 0.25), value: say).accessibilityHidden(true)
+    }
+}
 /// Night over Onset's horizon. The sun comes up as it recognizes you.
 struct Curtain: View {
     let lead: Bool
@@ -223,6 +270,7 @@ struct Curtain: View {
                 Rectangle().fill(LinearGradient(colors: [.clear, Theme.accent, .white.opacity(0.9), Theme.accent, .clear], startPoint: .leading, endPoint: .trailing)).frame(width: w, height: 1.5).position(x: w / 2, y: line).opacity(0.5 + 0.5 * d.dawn)
                 if lead {
                     TimelineView(.everyMinute) { c in VStack(spacing: 2) { Text(c.date, format: .dateTime.hour(.defaultDigits(amPM: .omitted)).minute()).font(.system(size: h * 0.105, weight: .semibold).width(.expanded)).monospacedDigit(); Text(c.date, format: .dateTime.weekday(.wide).day().month(.wide)).font(.system(size: h * 0.02, weight: .medium)).opacity(0.75) } }.position(x: w / 2, y: h * 0.27)
+                    FaceMark(say: d.say, size: h * 0.165).position(x: w / 2, y: h * 0.457)
                     VStack(spacing: 18) {
                         Text(words).font(.system(size: 17, weight: .semibold)).contentTransition(.opacity).id(words).transition(.opacity)
                         HStack(spacing: 22) {
