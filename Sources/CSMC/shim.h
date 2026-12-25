@@ -6,6 +6,14 @@
 #import <Vision/Vision.h>
 #import "smc.h"
 #pragma clang diagnostic ignored "-Wnullability-completeness"
+/// AirDrop's own list of who is nearby. Undocumented, so every part is looked up first and `onset_air_ready` says whether all of them are there.
+bool onset_air_ready(void);
+void onset_air_look(void (^_Nullable found)(NSArray<NSDictionary<NSString *, NSString *> *> *_Nonnull people));
+/// Sends to someone from that list. `state`: 0 waiting for them, 1 on its way, 2 done, 3 didn't work or was declined.
+bool onset_air_send(NSString *_Nonnull person, NSArray<NSURL *> *_Nonnull files, void (^_Nonnull told)(int state, double share));
+void onset_air_cancel(NSString *_Nonnull person);
+/// For the self tests: plays four endings (sent, declined, failed, stopped) to the code that listens, with transfers that never start. Gives the last state of each.
+NSArray<NSNumber *> *_Nonnull onset_air_rehearse(void);
 bool  onset_display_get(CGDirectDisplayID d, float *v);
 bool  onset_display_set(CGDirectDisplayID d, float v);
 bool  onset_kbd_get(float *v);

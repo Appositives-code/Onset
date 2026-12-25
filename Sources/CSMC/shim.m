@@ -58,7 +58,9 @@ bool onset_raise_above_lock(int win) {
         lvl(c, space, 400);
         show(c, (__bridge CFArrayRef)@[@(space)]);
     }
-    return add(c, space, (__bridge CFArrayRef)@[@(win)], 7) == 0;
+    add(c, space, (__bridge CFArrayRef)@[@(win)], 7);
+    // Some versions of macOS give these calls no answer, so what comes back means nothing. What counts is whether the space really is above the Lock Screen.
+    int (*level)(int, int) = sl("SLSSpaceGetAbsoluteLevel"); return !level || level(c, space) >= 400;
 }
 
 bool onset_windows_open(CFArrayRef wins) {
@@ -198,4 +200,64 @@ static id printed(NSData *d) {
 float onset_face_far(NSData *a, NSData *b) {
     if (!onset_can_know_faces()) return -1;
     @try { id x = printed(a), y = printed(b); if (!x || !y) return -1; id n = ((id (*)(id, SEL, id, unsigned long, NSError **))objc_msgSend)(x, far(), y, 0, NULL); return [n isKindOfClass:NSNumber.class] ? [n floatValue] : -1; } @catch (NSException *e) { return -1; }
+}
+
+// AirDrop. Finding people and sending go through the same parts of macOS that its own window uses.
+typedef const void *Air;
+typedef struct { CFIndex version; void *info; const void *(*retain)(const void *); void (*release)(const void *); CFStringRef (*words)(const void *); } AirInfo;
+static void *air(const char *n) { static void *h; static dispatch_once_t once; dispatch_once(&once, ^{ h = dlopen("/System/Library/PrivateFrameworks/Sharing.framework/Sharing", RTLD_LAZY); }); return h ? dlsym(h, n) : NULL; }
+static NSString *airWord(const char *n) { CFStringRef *s = air(n); return s ? (__bridge NSString *)*s : nil; }
+bool onset_air_ready(void) {
+    static bool all; static dispatch_once_t once; dispatch_once(&once, ^{
+        const char *l[] = {"SFBrowserCreate", "SFBrowserSetClient", "SFBrowserSetDispatchQueue", "SFBrowserOpenNode", "SFBrowserCopyChildren", "SFBrowserGetRootNode", "SFBrowserInvalidate", "SFNodeCopyDisplayName", "SFOperationCreate", "SFOperationSetClient", "SFOperationSetProperty", "SFOperationSetDispatchQueue", "SFOperationResume", "SFOperationCancel", "kSFBrowserKindAirDrop", "kSFOperationKindSender", "kSFOperationItemsKey", "kSFOperationNodeKey"};
+        all = true; for (int i = 0; i < 18; i++) if (!air(l[i])) all = false; });
+    return all;
+}
+static Air airBrowser; static void (^airFound)(NSArray *); static NSMutableDictionary<NSString *, id> *airNodes, *airOps, *airTold;
+static void airChanged(Air b, Air node, CFStringRef p, CFIndex flags, CFIndex error, void *info) {
+    if (b != airBrowser || !airFound) return;
+    CFArrayRef (*kids)(Air, Air) = air("SFBrowserCopyChildren"); Air (*root)(Air) = air("SFBrowserGetRootNode"); CFStringRef (*name)(Air) = air("SFNodeCopyDisplayName"), (*second)(Air) = air("SFNodeCopySecondaryName"), (*machine)(Air) = air("SFNodeCopyComputerName");
+    NSArray *l = CFBridgingRelease(kids(b, root(b))); NSMutableArray *o = [NSMutableArray new]; NSMutableDictionary *nodes = [NSMutableDictionary new];
+    for (id n in l) {
+        NSString *who = CFBridgingRelease(name((__bridge Air)n)), *also = second ? CFBridgingRelease(second((__bridge Air)n)) : nil, *mac = machine ? CFBridgingRelease(machine((__bridge Air)n)) : nil; if (!who.length) continue;
+        NSString *key = [NSString stringWithFormat:@"%@|%@|%@", who, also ?: @"", mac ?: @""]; if (nodes[key]) continue;
+        nodes[key] = n; [o addObject:@{@"id": key, @"name": who, @"device": mac.length ? mac : also ?: @""}];
+    }
+    airNodes = nodes; airFound(o);
+}
+void onset_air_look(void (^found)(NSArray<NSDictionary<NSString *, NSString *> *> *)) {
+    if (airBrowser) { ((void (*)(Air))air("SFBrowserInvalidate"))(airBrowser); CFRelease(airBrowser); airBrowser = NULL; }
+    airFound = [found copy]; if (!found || !onset_air_ready()) return;
+    airBrowser = ((Air (*)(CFAllocatorRef, CFStringRef))air("SFBrowserCreate"))(NULL, (__bridge CFStringRef)airWord("kSFBrowserKindAirDrop")); if (!airBrowser) return;
+    AirInfo c = {0}; ((void (*)(Air, void *, AirInfo *))air("SFBrowserSetClient"))(airBrowser, airChanged, &c); ((void (*)(Air, dispatch_queue_t))air("SFBrowserSetDispatchQueue"))(airBrowser, dispatch_get_main_queue());
+    ((int (*)(Air, Air, CFStringRef, CFIndex))air("SFBrowserOpenNode"))(airBrowser, NULL, NULL, 0);
+}
+static void airOver(NSString *k, int state) { void (^f)(int, double) = airTold[k]; id op = airOps[k]; [airTold removeObjectForKey:k]; [airOps removeObjectForKey:k]; if (f) f(state, state == 2);
+    // It may still be telling this very thing, so it is let go of a little later. Whatever it says after this finds nobody listening. (Taking its listener away crashes inside macOS.)
+    if (op) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ __unused id kept = op; }); }
+static void airStep(Air op, CFIndex event, CFTypeRef results, void *info) {
+    NSString *k = [airOps allKeysForObject:(__bridge id)op].firstObject; if (!k) return;
+    NSDictionary *r = [(__bridge id)results isKindOfClass:NSDictionary.class] ? (__bridge NSDictionary *)results : @{}; NSString *bad = airWord("kSFOperationErrorKey"), *got = airWord("kSFOperationBytesCopiedKey"), *all = airWord("kSFOperationTotalBytesKey");
+    if (bad && r[bad]) { airOver(k, 3); return; }
+    double a = got ? [r[got] doubleValue] : 0, b = all ? [r[all] doubleValue] : 0; void (^f)(int, double) = airTold[k];
+    switch (event) { case 4: case 10: airOver(k, 3); break; case 9: airOver(k, 2); break; case 5: case 6: case 7: case 8: f(1, b > 0 ? MIN(1, a / b) : 0); break; default: if (b > 0 && a > 0) f(1, MIN(1, a / b)); }
+}
+static id airMake(NSString *k, void (^told)(int, double)) {
+    CFTypeRef raw = ((CFTypeRef (*)(CFAllocatorRef, CFStringRef))air("SFOperationCreate"))(NULL, (__bridge CFStringRef)airWord("kSFOperationKindSender")); if (!raw) return nil;
+    id op = CFBridgingRelease(raw); AirInfo c = {0}; if (!airOps) { airOps = [NSMutableDictionary new]; airTold = [NSMutableDictionary new]; } airOps[k] = op; airTold[k] = [told copy];
+    ((void (*)(Air, void *, AirInfo *))air("SFOperationSetClient"))((__bridge Air)op, airStep, &c); ((void (*)(Air, dispatch_queue_t))air("SFOperationSetDispatchQueue"))((__bridge Air)op, dispatch_get_main_queue()); return op;
+}
+bool onset_air_send(NSString *person, NSArray<NSURL *> *files, void (^told)(int, double)) {
+    id node = airNodes[person]; if (!onset_air_ready() || !node || !files.count || airOps[person]) return false;
+    void (*set)(Air, CFStringRef, CFTypeRef) = air("SFOperationSetProperty"); id op = airMake(person, told); if (!op) return false;
+    set((__bridge Air)op, (__bridge CFStringRef)airWord("kSFOperationItemsKey"), (__bridge CFTypeRef)files); set((__bridge Air)op, (__bridge CFStringRef)airWord("kSFOperationNodeKey"), (__bridge CFTypeRef)node);
+    ((void (*)(Air))air("SFOperationResume"))((__bridge Air)op); return true;
+}
+void onset_air_cancel(NSString *person) { id op = airOps[person]; if (op) { ((void (*)(Air))air("SFOperationCancel"))((__bridge Air)op); airOver(person, 3); } }
+NSArray<NSNumber *> *onset_air_rehearse(void) {
+    NSMutableArray *said = [NSMutableArray new]; if (!onset_air_ready()) return said; NSString *k = @"onset.rehearsal", *got = airWord("kSFOperationBytesCopiedKey"), *all = airWord("kSFOperationTotalBytesKey"), *bad = airWord("kSFOperationErrorKey");
+    for (int way = 0; way < 4; way++) { __block int last = 0; id op = airMake(k, ^(int s, double v) { last = s; }); if (!op) return said; Air o = (__bridge Air)op;
+        if (way == 0) { airStep(o, 7, (__bridge CFTypeRef)(got && all ? @{got: @50, all: @200} : @{}), NULL); if (last == 1) airStep(o, 9, NULL, NULL); } else if (way == 1) airStep(o, 4, NULL, NULL); else if (way == 2) airStep(o, 7, (__bridge CFTypeRef)(bad ? @{bad: @"no"} : @{}), NULL); else onset_air_cancel(k);
+        [said addObject:@(airOps[k] ? 0 : last)]; [airOps removeObjectForKey:k]; [airTold removeObjectForKey:k]; }
+    return said;
 }
