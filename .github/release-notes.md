@@ -30,4 +30,4 @@ curl -fsSL https://raw.githubusercontent.com/Appositives-code/Onset/main/install
 
 **Phones**: scan the new code once, because transfers are now encrypted.
 
-**Windows**: the Windows app is the same as in 2.0. It's in the list below for new installs, so there is nothing to update.
+**Windows**: the Windows app has not changed since 2.0, so there is nothing to update. New here? Get it from the [2.0 release](https://github.com/Appositives-code/Onset/releases/tag/v2.0).
