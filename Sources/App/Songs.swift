@@ -101,6 +101,29 @@ struct SungText: View {
         }.accessibilityElement(children: .ignore).accessibilityLabel(l.text)
     }
 }
+/// The words being sung in a small space: as many as fit, then the next few, in step with the song.
+struct SungBit: View {
+    let room: CGFloat
+    @ObservedObject var l = Lyrics.shared
+    @ObservedObject var m = Media.shared
+    /// The line in pieces that fit, always cut between words.
+    static func bits(_ s: String, _ room: CGFloat, _ z: CGFloat = 11) -> [String] {
+        var out: [String] = [], now = ""
+        for w in s.split(separator: " ") { let t = now.isEmpty ? String(w) : now + " " + w; if !now.isEmpty, Island.width(t, z) > room { out.append(now); now = String(w) } else { now = t } }
+        return now.isEmpty ? out : out + [now]
+    }
+    /// The piece that is being sung once this many letters of the line have been.
+    static func piece(_ b: [String], _ sung: Int) -> Int { var n = 0; for (i, x) in b.enumerated() { n += x.count + 1; if sung < n { return i } }; return max(0, b.count - 1) }
+    var body: some View {
+        if let i = l.now, l.lines.indices.contains(i), !l.lines[i].text.isEmpty {
+            let x = l.lines[i], b = Self.bits(x.text, room), next = l.lines.indices.contains(i + 1) ? l.lines[i + 1].at : nil
+            TimelineView(.periodic(from: .now, by: m.playing && b.count > 1 ? 0.2 : 60)) { _ in
+                let n = Self.piece(b, x.sung(l.position, next: next)), t = b.isEmpty ? "" : b[n]
+                Text(t).font(.system(size: 11, weight: .medium)).lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(.white.opacity(0.9)).id("\(i)-\(n)").transition(.opacity).animation(.easeOut(duration: 0.18), value: n)
+            }.frame(width: room).accessibilityElement(children: .ignore).accessibilityLabel(x.text)
+        }
+    }
+}
 struct LyricsView: View {
     @ObservedObject var l = Lyrics.shared
     @ObservedObject var t = Tools.shared

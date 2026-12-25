@@ -9,10 +9,10 @@ final class Porter {
     /// What the pages Onset serves may do: run their own script and talk to this Mac, and nothing else.
     static let strict = "Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data: blob:; form-action 'none'; base-uri 'none'\r\nX-Frame-Options: DENY\r\n"
     let q = DispatchQueue(label: "app.cove.porter", qos: .userInitiated)
-    fileprivate let answer: (PhoneAsk, Data) -> Reply, limit: Int, most: Int
+    fileprivate let answer: (WebAsk, Data) -> Reply, limit: Int, most: Int
     private var l: NWListener?, guests: [ObjectIdentifier: Guest] = [:]
     /// `answer` runs on the queue. `limit` is the most one request may carry.
-    init(limit: Int, most: Int = 24, _ answer: @escaping (PhoneAsk, Data) -> Reply) { self.limit = limit; self.most = most; self.answer = answer }
+    init(limit: Int, most: Int = 24, _ answer: @escaping (WebAsk, Data) -> Reply) { self.limit = limit; self.most = most; self.answer = answer }
 
     /// Says which port it got, or nothing when it couldn't open.
     func open(inside: Bool, port: UInt16? = nil, _ then: @escaping (UInt16?) -> Void) {
@@ -27,7 +27,7 @@ final class Porter {
             default: break }
         } }
         n.newConnectionHandler = { [weak self] c in
-            guard let self, self.guests.count < self.most, case .hostPort(let h, _) = c.endpoint, PhoneLink.nearby(h) else { c.cancel(); return }
+            guard let self, self.guests.count < self.most, case .hostPort(let h, _) = c.endpoint, Net.nearby(h) else { c.cancel(); return }
             let g = Guest(c, self); self.guests[ObjectIdentifier(g)] = g; g.start()
         }
         n.start(queue: q)
@@ -49,12 +49,12 @@ private final class Guest {
         c.receive(minimumIncompleteLength: 1, maximumLength: 1 << 18) { [weak self] d, _, done, e in
             guard let self, !self.over else { return }; if let d { self.got.append(d) }
             if let r = self.got.range(of: Data([13, 10, 13, 10])) {
-                guard let a = PhoneAsk(Data(self.got[..<r.lowerBound])) else { self.say(.init(code: 400)); return }; let rest = Data(self.got[r.upperBound...]); self.got = Data()
+                guard let a = WebAsk(Data(self.got[..<r.lowerBound])) else { self.say(.init(code: 400)); return }; let rest = Data(self.got[r.upperBound...]); self.got = Data()
                 if a.method == "GET" { self.say(self.home.answer(a, Data())) } else if let n = a.length { n <= self.home.limit ? self.body(a, rest, Int(n)) : self.say(.init(code: 413)) } else { self.say(.init(code: 411)) }
             } else if done || e != nil || self.got.count > 16_384 { self.leave() } else { self.listen() }
         }
     }
-    private func body(_ a: PhoneAsk, _ d: Data, _ n: Int) {
+    private func body(_ a: WebAsk, _ d: Data, _ n: Int) {
         if d.count >= n { say(home.answer(a, Data(d.prefix(n)))); return }; wait()
         c.receive(minimumIncompleteLength: 1, maximumLength: 1 << 20) { [weak self] x, _, _, _ in guard let self, !self.over else { return }; if let x, !x.isEmpty { self.body(a, d + x, n) } else { self.leave() } }
     }

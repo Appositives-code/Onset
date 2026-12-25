@@ -47,7 +47,7 @@ struct NowTab: View {
     var space: Namespace.ID?, lead = true
     var body: some View {
         let t = m.track
-        VStack(spacing: 13) {
+        VStack(spacing: 9) {
             HStack(spacing: 14) {
                 Button { m.openPlayer() } label: {
                     Artwork(size: 46, space: space, lead: lead).overlay { if t != nil, tools.has(.movingCovers) { CoverAlive(size: 46) } }
@@ -59,7 +59,7 @@ struct NowTab: View {
                 Spacer(minLength: 4)
                 if t == nil { HStack(spacing: 2.2) { ForEach(0..<6, id: \.self) { _ in Circle().fill(Theme.dim).frame(width: 2, height: 2) } }.accessibilityHidden(true) } else { Wave(on: m.playing, tint: Theme.tone(m.tint)) }
             }.frame(height: 46).padding(.horizontal, 6)
-            if t != nil { if next.open { UpNextView().frame(height: 81) } else if !words.lines.isEmpty { LyricsView().frame(height: 81).mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.24), .init(color: .black, location: 0.76), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)) } }
+            if t != nil { if next.open { UpNextView().frame(height: 85) } else if !words.lines.isEmpty { LyricsView().frame(height: 85).mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.24), .init(color: .black, location: 0.76), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)) } }
             Scrubber(inline: true).padding(.horizontal, 6).disabled(t == nil)
             HStack(spacing: 0) {
                 small("shuffle", "Shuffle") { m.send(.shuffle) }.opacity(t == nil ? 0 : 1).disabled(t == nil); Spacer(minLength: 0)
@@ -68,11 +68,11 @@ struct NowTab: View {
                 big("forward.fill", 17, "Next track") { m.send(.next) }; Spacer(minLength: 0)
                 if let t, UpNext.can(t.bundle) { MediaButton(s: "list.bullet", z: 13, t: next.open ? "Hide what's next" : "What's next", tint: next.open ? Theme.accent : Theme.dim) { next.toggle() }; Spacer(minLength: 0) }
                 OutputMenu().foregroundStyle(Theme.dim).contextMenu { Button("Repeat") { m.send(.repeats) } }
-            }.frame(height: 40)
-        }.padding(.top, 5)
+            }.frame(height: 36)
+        }
     }
     private func small(_ s: String, _ t: String, _ a: @escaping () -> Void) -> some View { MediaButton(s: s, z: 13, t: t, tint: Theme.dim, a: a) }
-    private func big(_ s: String, _ z: CGFloat, _ t: String, _ a: @escaping () -> Void) -> some View { Button(action: a) { Image(systemName: s).font(.system(size: z)).frame(width: 48, height: 40).contentShape(Rectangle()).morphs() }.buttonStyle(.plain).accessibilityLabel(t) }
+    private func big(_ s: String, _ z: CGFloat, _ t: String, _ a: @escaping () -> Void) -> some View { Button(action: a) { Image(systemName: s).font(.system(size: z)).frame(width: 48, height: 36).contentShape(Rectangle()).morphs() }.buttonStyle(.plain).accessibilityLabel(t) }
 }
 struct CalendarTab: View {
     @ObservedObject var cal = CalendarStore.shared
@@ -104,6 +104,8 @@ struct CalendarTab: View {
 }
 
 struct InboxTab: View {
+    /// Whether someone is looking, not just whether the page is ready.
+    var seen = true
     @ObservedObject var i = Inbox.shared
     @ObservedObject var p = Prefs.shared
     var body: some View {
@@ -123,7 +125,7 @@ struct InboxTab: View {
                     }.frame(height: 34).contentShape(Rectangle()) }.buttonStyle(.plain).contextMenu { Button("Mute \(n.app) in Onset") { p.mutedApps.append(n.app); i.notes.removeAll { $0.app == n.app } } }
                 } } } }
             } }
-        }.onAppear { i.unseen = 0 }.onDisappear { i.unseen = 0 }
+        }.onAppear { if seen { i.read() } }.onChange(of: seen) { i.read() }.onDisappear { if seen { i.read() } }
     }
 }
 
@@ -136,7 +138,7 @@ struct ShelfTab: View {
         VStack(alignment: .leading, spacing: 8) {
             PageHead("Shelf") {
                 if s.files.isEmpty { Word("Add files") { s.choose() } }
-                else { Word("AirDrop") { s.airDrop() }; if tools.has(.phone) { Word("To phone") { PhoneLink.shared.offer(s.files); NotchManager.shared.open(.phone) } }; if tools.has(.links) { LinkWord() }; Word(s.zipping ? "Zipping…" : "Zip") { s.zip() }; Word("Clear") { s.clear() } }
+                else { Word("AirDrop") { s.airDrop() }; if tools.has(.links) { LinkWord() }; Word(s.zipping ? "Zipping…" : "Zip") { s.zip() }; Word("Clear") { s.clear() } }
             }
             if s.files.isEmpty { DropArea(symbol: "tray.and.arrow.down", t: "Drop files here to keep them handy").frame(height: 86) }
             else { ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 8) { ForEach(s.files, id: \.self) { f in
@@ -328,58 +330,43 @@ struct WeatherTab: View {
     @ObservedObject var w = Weather.shared
     var body: some View {
         if let r = w.report, let p = w.place {
-            let full = w.detail && !r.days.isEmpty
-            VStack(spacing: 10) {
-                Button { withAnimation(Theme.spring) { w.detail.toggle() } } label: { HStack(spacing: 12) {
-                    Image(systemName: Weather.symbol(r.code, day: r.day)).symbolRenderingMode(.multicolor).font(.system(size: 28)).frame(width: 38)
-                    Text(Weather.temp(r.celsius)).font(.system(size: 38, weight: .medium)).monospacedDigit()
-                    Spacer(minLength: 4)
-                    VStack(alignment: .trailing, spacing: 1) { Text(p.name).font(.system(size: 13, weight: .semibold)); Text(Weather.words(r.code)).font(.system(size: 11.5)).foregroundStyle(Theme.dim); Text("\(Weather.temp(r.low)) to \(Weather.temp(r.high))").font(.system(size: 11.5)).foregroundStyle(Theme.dim).monospacedDigit() }.lineLimit(1)
-                }.frame(height: 48).contentShape(Rectangle()) }.buttonStyle(.plain).help(w.detail ? "Show less" : "Show UV, rain, wind and the days ahead").accessibilityHint(w.detail ? "Shows less" : "Shows more")
-                if full { facts(r).transition(.opacity) } else { SunPath(report: r).frame(height: 70).transition(.opacity) }
-                HStack(spacing: 0) { ForEach(r.hours.prefix(7)) { h in
-                    VStack(spacing: 4) {
-                        Text(h.at, format: .dateTime.hour()).font(.system(size: 10)).foregroundStyle(Theme.dim).lineLimit(1).fixedSize()
-                        Image(systemName: Weather.symbol(h.code, day: h.day)).symbolRenderingMode(.multicolor).font(.system(size: 14)).frame(height: 17)
-                        Text(Weather.temp(h.celsius)).font(.system(size: 12, weight: .semibold))
-                    }.monospacedDigit().frame(maxWidth: .infinity).accessibilityElement(children: .combine)
-                } }
-                if full { days(r).transition(.opacity) }
-            }
+            Group { if w.detail { split(r, p) } else { row(r, p) } }.transition(.opacity)
         } else if w.place == nil { Hollow(symbol: "cloud.sun", t: "Where should the forecast be for?", d: "Pick a town, or use where your Mac is.", act: ("Choose a place", { MainWindow.shared.show(.weather) })) }
         else { Hollow(symbol: "cloud.sun", t: w.problem == nil ? "Getting the forecast…" : "No forecast yet", d: w.problem ?? "This takes a moment.") }
     }
-    private func facts(_ r: Weather.Report) -> some View {
-        HStack(spacing: 7) {
-            if let v = r.feels { fact("Feels", Weather.temp(v)) }; if let v = r.uv { fact("UV", "\(Int(v.rounded()))", Weather.sun(v), v >= 6 ? Theme.ember : Theme.ink) }
-            if let v = r.rain { fact("Rain", "\(v)%") }; if let v = r.wind { fact("Wind", Weather.speed(v)) }
-        }.frame(height: 42)
+    private func icon(_ c: Int, _ day: Bool, _ z: CGFloat) -> some View { Image(systemName: Weather.symbol(c, day: day)).symbolRenderingMode(.multicolor).font(.system(size: z)) }
+    private func turn() { withAnimation(Theme.spring) { w.detail.toggle() } }
+    private func range(_ r: Weather.Report) -> Text { Text("H:\(Weather.temp(r.high))") + Text("  L:\(Weather.temp(r.low))").foregroundColor(Theme.dim) }
+    /// The day at a glance, and the next hours under it.
+    private func row(_ r: Weather.Report, _ p: Weather.Place) -> some View {
+        VStack(spacing: 11) {
+            Button(action: turn) { HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: -2) { Text(p.name).font(.system(size: 14, weight: .semibold)); Text(Weather.temp(r.celsius)).font(.system(size: 44, weight: .light)).monospacedDigit() }
+                Spacer(minLength: 6)
+                VStack(alignment: .trailing, spacing: 3) { icon(r.code, r.day, 21).frame(height: 24); Text(Weather.words(r.code)); if let v = r.uv { Text("UV \(Int(v.rounded()))").foregroundStyle(v >= 6 ? Theme.ember : Theme.dim) }; range(r) }.font(.system(size: 11.5, weight: .medium)).monospacedDigit()
+            }.lineLimit(1).contentShape(Rectangle()) }.buttonStyle(.plain).help("Show the whole day")
+            Rectangle().fill(Theme.ink.opacity(0.16)).frame(height: 1)
+            HStack(spacing: 0) { ForEach(r.hours.prefix(6)) { h in VStack(spacing: 5) { Text(h.at, format: .dateTime.hour()).font(.system(size: 10.5, weight: .medium)).foregroundStyle(Theme.dim).fixedSize(); icon(h.code, h.day, 14).frame(height: 17); Text(Weather.temp(h.celsius)).font(.system(size: 12.5, weight: .semibold)) }.monospacedDigit().frame(maxWidth: .infinity).accessibilityElement(children: .combine) } }
+        }
     }
-    private func fact(_ n: String, _ v: String, _ more: String? = nil, _ c: Color = Theme.ink) -> some View { VStack(spacing: 1) { Text(v).font(.system(size: 14, weight: .semibold)).foregroundStyle(c); Text(more ?? n).font(.system(size: 10.5)).foregroundStyle(Theme.dim) }.monospacedDigit().lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity, maxHeight: .infinity).tile(corner: 12).accessibilityElement(children: .ignore).accessibilityLabel("\(n) \(v) \(more ?? "")") }
-    private func days(_ r: Weather.Report) -> some View {
-        HStack(spacing: 0) { ForEach(r.days.dropFirst().prefix(5)) { d in HStack(spacing: 4) { Image(systemName: Weather.symbol(d.code, day: true)).symbolRenderingMode(.multicolor).font(.system(size: 12)); VStack(alignment: .leading, spacing: 0) { Text(d.at, format: .dateTime.weekday(.abbreviated)).font(.system(size: 10)).foregroundStyle(Theme.dim); Text(Weather.temp(d.high)).font(.system(size: 11.5, weight: .semibold)) } }.monospacedDigit().frame(maxWidth: .infinity).accessibilityElement(children: .combine) } }.frame(height: 30)
+    /// Now on the left, over the sun's way through the day. The hours and then the days ahead scroll past on the right.
+    private func split(_ r: Weather.Report, _ p: Weather.Place) -> some View {
+        HStack(spacing: 14) {
+            Button(action: turn) { VStack(alignment: .leading, spacing: 0) {
+                Text(p.name).font(.system(size: 14, weight: .semibold))
+                HStack(spacing: 8) { Text(Weather.temp(r.celsius)).font(.system(size: 46, weight: .light)).monospacedDigit(); icon(r.code, r.day, 20) }.frame(height: 50)
+                HStack(spacing: 7) { range(r); if let v = r.uv { Text("UV \(Int(v.rounded()))").foregroundStyle(v >= 6 ? Theme.ember : Theme.dim) } }.font(.system(size: 11.5, weight: .semibold)).monospacedDigit().minimumScaleFactor(0.8)
+                HStack(spacing: 9) { if let v = r.wind { Label(Weather.speed(v), systemImage: "wind") }; if let v = r.rain { Label("\(v)%", systemImage: "drop") } }.labelStyle(Snug()).font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.dim).padding(.top, 9)
+                Spacer(minLength: 6)
+                TimelineView(.everyMinute) { t in SunArc(along: Weather.along(r, t.date), line: 2, sun: 9) }.frame(height: 36).accessibilityLabel("Sunrise \(r.rise.formatted(date: .omitted, time: .shortened)), sunset \(r.set.formatted(date: .omitted, time: .shortened))")
+            }.lineLimit(1).frame(maxHeight: .infinity, alignment: .top).contentShape(Rectangle()) }.buttonStyle(.plain).help("Show less").frame(width: 146)
+            Rectangle().fill(Theme.ink.opacity(0.16)).frame(width: 1)
+            ScrollView(showsIndicators: false) { VStack(spacing: 11) {
+                ForEach(r.hours.prefix(12)) { h in line(Text(h.at, format: .dateTime.hour()), h.code, h.day, Text(Weather.temp(h.celsius))) }
+                ForEach(r.days.dropFirst().prefix(6)) { d in line(Text(d.at, format: .dateTime.weekday(.wide)), d.code, true, Text(Weather.temp(d.high)) + Text("  " + Weather.temp(d.low)).foregroundColor(Theme.dim)) }
+            }.padding(.vertical, 3) }.mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.72), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+        }
     }
-}
-
-struct PhoneTab: View {
-    @ObservedObject var p = PhoneLink.shared
-    var body: some View {
-        Group {
-            if let c = p.code { VStack(spacing: 12) {
-                HStack(alignment: .top, spacing: 16) {
-                    Image(nsImage: c).interpolation(.none).resizable().frame(width: 104, height: 104).padding(7).background(.white, in: RoundedRectangle(cornerRadius: Island.inner, style: .continuous)).accessibilityLabel("Code to scan with your phone")
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(p.visited ? "Your phone is connected" : "Point your phone's camera here").font(.system(size: 14, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
-                        if let x = p.coming { Text(x.name).font(.system(size: 12)).foregroundStyle(Theme.dim).lineLimit(1).truncationMode(.middle); Meter(value: x.share, tint: Theme.ember) }
-                        else { Text(p.visited ? "Pick photos, files or a link on the page it opened." : "It opens a page for sending things here. The key is in the code, so nobody else on your Wi-Fi can read them.").font(.system(size: 12)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true) }
-                        Spacer(minLength: 0); Word("Stop") { p.close() }
-                    }.frame(maxWidth: .infinity, alignment: .leading)
-                }.frame(height: 118)
-                if p.offers.isEmpty { DropArea(symbol: "arrow.up.forward.app", t: "Drop files here to send them to your phone") }
-                else { ScrollView(showsIndicators: false) { VStack(spacing: 6) { ForEach(p.offers) { o in
-                    HStack(spacing: 8) { Image(nsImage: NSWorkspace.shared.icon(forFile: o.url.path)).resizable().frame(width: 20, height: 20); Text(o.name).lineLimit(1).truncationMode(.middle); Spacer(minLength: 4); Button { p.withdraw(o) } label: { Image(systemName: "xmark").font(.system(size: 9.5, weight: .bold)).frame(width: 22, height: 22).contentShape(Rectangle()) }.buttonStyle(.plain).foregroundStyle(Theme.dim).accessibilityLabel("Stop sharing \(o.name)") }.font(.system(size: 12))
-                } } } }
-            } } else { Hollow(symbol: "iphone", t: p.problem ?? "Send from your phone", d: "Photos, files and links, straight over your own Wi-Fi.", act: (p.problem == nil ? "Show the code" : "Try again", { p.open() })) }
-        }.onAppear { p.open() }
-    }
+    private func line(_ t: Text, _ c: Int, _ day: Bool, _ v: Text) -> some View { ZStack { HStack { t.font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.dim); Spacer(); v.font(.system(size: 13, weight: .semibold)) }; icon(c, day, 14) }.monospacedDigit().lineLimit(1).frame(height: 18).accessibilityElement(children: .combine) }
+    private struct Snug: LabelStyle { func makeBody(configuration c: Configuration) -> some View { HStack(spacing: 4) { c.icon; c.title } } }
 }

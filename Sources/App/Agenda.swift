@@ -42,35 +42,22 @@ struct EventRow: View {
 // MARK: Lock Screen
 
 struct LockPrefs: Codable, Equatable {
-    var on = true, media = true, battery = true, calendar = false, clock = false, skin = Skin(.frosted, RGB(hex: 0x05070b), RGB(hex: 0x16407f), tint: 0.25), height = 0.2
-    /// The full scene with a big clock and the cover, shown while music plays.
-    var scene = true, face = ClockFace.wide, words = true, weather = true
+    /// The song on the Lock Screen: the time, the cover, the player and the words. Nothing else goes there.
+    var on = true, face = ClockFace.wide, words = true
     /// The cover itself behind everything, and its subject in front of the clock.
-    var full = false, depth = true
+    var fill = false, depth = true
+    /// What the player is made of, and whether the cover is large above it.
+    var glass = CardGlass.clear, big = true
+    /// The words between the cover and the player, not beside them.
+    var under = false
 }
-
-struct LockView: View {
-    @ObservedObject var m = Media.shared
-    @ObservedObject var b = Battery.shared
-    @ObservedObject var cal = CalendarStore.shared
-    @ObservedObject var p = Prefs.shared
-    var body: some View {
-        VStack(spacing: 10) {
-            Spacer(minLength: 0)
-            if p.lock.media, let t = m.track { card { VStack(spacing: 10) {
-                HStack(spacing: 12) { Artwork(size: 54); VStack(alignment: .leading, spacing: 2) { Text(t.title).font(.system(size: 14, weight: .semibold)); Text(t.artist.isEmpty ? t.album : t.artist).font(.system(size: 12)).foregroundStyle(Theme.dim) }.lineLimit(1); Spacer(minLength: 0); if m.playing { Wave(on: true, tint: m.tint) } }
-                Scrubber()
-                HStack(spacing: 30) { MediaButton(s: "backward.fill", z: 16, t: "Previous track") { m.send(.previous) }; MediaButton(s: m.playing ? "pause.fill" : "play.fill", z: 23, t: m.playing ? "Pause" : "Play") { m.send(.toggle) }; MediaButton(s: "forward.fill", z: 16, t: "Next track") { m.send(.next) } }
-            } } }
-            HStack(spacing: 10) {
-                if p.lock.clock { card { TimelineView(.everyMinute) { t in Text(t.date, format: .dateTime.hour().minute()).font(.system(size: 17, weight: .semibold)).monospacedDigit() } } }
-                if p.lock.battery, b.present { card { HStack { Image(systemName: b.symbol).foregroundStyle(b.tint); Text("\(b.percent)%").font(.system(size: 14, weight: .semibold)).monospacedDigit(); if !p.lock.calendar { Text(b.status).font(.system(size: 12)).foregroundStyle(Theme.dim) } }.lineLimit(1) } }
-                if p.lock.battery, let g = b.devices.first { card { HStack { Image(systemName: g.symbol); Text("\(g.percent)%").font(.system(size: 14, weight: .semibold)).monospacedDigit() }.lineLimit(1) } }
-                if p.lock.calendar, let i = cal.items.first { card { VStack(alignment: .leading, spacing: 0) { Text(i.title).font(.system(size: 12.5, weight: .semibold)); Text(i.start.formatted(date: .omitted, time: .shortened)).font(.system(size: 11)).foregroundStyle(Theme.dim) }.lineLimit(1) } }
-            }
-        }.frame(width: 360).frame(maxHeight: .infinity).padding(.horizontal, 10).foregroundStyle(.white).environment(\.colorScheme, .dark)
-    }
-    private func card<C: View>(@ViewBuilder _ c: () -> C) -> some View { let s = RoundedRectangle(cornerRadius: 20, style: .continuous); return c().padding(14).frame(maxWidth: .infinity).background { SkinFill(skin: p.lock.skin, corner: 20).clipShape(s) }.overlay(s.strokeBorder(.white.opacity(0.14), lineWidth: 1)) }
+/// Clear glass with wide edges that bend what is behind them, the same with a light blur, or a deep blur with a thin rim.
+enum CardGlass: String, Codable, CaseIterable, Identifiable {
+    case clear, soft, frosted
+    var id: String { rawValue }
+    var title: String { ["clear": "Clear", "soft": "Soft", "frosted": "Frosted"][rawValue]! }
+    /// A kind this version doesn't know becomes clear, and the other settings stay.
+    init(from d: Decoder) throws { self = CardGlass(rawValue: try d.singleValueContainer().decode(String.self)) ?? .clear }
 }
 struct MediaButton: View {
     let s: String, z: CGFloat, t: String; var tint = Theme.ink; let a: () -> Void

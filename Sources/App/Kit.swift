@@ -28,13 +28,15 @@ extension EnvironmentValues {
     var page: Page? { get { self[PageKey.self] } set { self[PageKey.self] = newValue } }
 }
 
-/// A symbol on a small colored square.
+/// A symbol in its area's color on a small piece of glass.
 struct Glyph: View {
     @Environment(\.hue) private var hue
+    @Environment(\.colorScheme) private var scheme
     let symbol: String; var size: CGFloat = 26, on = true
     var body: some View {
-        Image(systemName: symbol).font(.system(size: size * 0.46, weight: .semibold)).foregroundStyle(on ? .white : .secondary).frame(width: size, height: size)
-            .background { let s = RoundedRectangle(cornerRadius: size * 0.29, style: .continuous); if on { s.fill(hue.fill) } else { s.fill(.primary.opacity(0.08)) } }.accessibilityHidden(true)
+        let s = RoundedRectangle(cornerRadius: size * 0.29, style: .continuous), dark = scheme == .dark
+        Image(systemName: symbol).font(.system(size: size * 0.46, weight: .semibold)).foregroundStyle(on ? AnyShapeStyle(hue.ink) : AnyShapeStyle(.secondary)).frame(width: size, height: size)
+            .background { s.fill(.white.opacity(dark ? 0.10 : 0.7)).overlay { s.strokeBorder(.white.opacity(dark ? 0.18 : 0.95), lineWidth: 0.8) } }.accessibilityHidden(true)
     }
 }
 /// The top of a page: what it is, in a few words, with anything that acts on the whole page at the end.
@@ -56,15 +58,15 @@ struct Scroll<C: View>: View {
     @ViewBuilder let c: () -> C
     var body: some View { ScrollView { VStack(alignment: .leading, spacing: 16, content: c).padding(.horizontal, 30).padding(.top, 38).padding(.bottom, 30).frame(maxWidth: 860, alignment: .leading).frame(maxWidth: .infinity) } }
 }
-/// A card. White on a tinted page in light mode, and a lighter pane in the dark.
+/// A card: a clear pane with a bright rim, lit from above. It lies on glass already, so it isn't another layer of it.
 struct CardBack: ViewModifier {
     var corner: CGFloat = 16, on = false
     @Environment(\.colorScheme) private var scheme
     @Environment(\.hue) private var hue
     func body(content: Content) -> some View {
         let s = RoundedRectangle(cornerRadius: corner, style: .continuous), dark = scheme == .dark
-        content.background { s.fill(dark ? Color.white.opacity(0.055) : Color.white.opacity(0.82)).shadow(color: .black.opacity(dark ? 0 : 0.05), radius: 5, y: 2) }
-            .overlay { s.strokeBorder(on ? AnyShapeStyle(hue.fill) : AnyShapeStyle(Color.primary.opacity(dark ? 0.07 : 0.06)), lineWidth: on ? 2 : 1).allowsHitTesting(false) }
+        content.background { s.fill(.white.opacity(dark ? 0.075 : 0.55)) }
+            .overlay { s.strokeBorder(on ? AnyShapeStyle(hue.ink) : AnyShapeStyle(LinearGradient(colors: [.white.opacity(dark ? 0.24 : 1), .white.opacity(dark ? 0.06 : 0.45)], startPoint: .top, endPoint: .bottom)), lineWidth: on ? 2 : 0.8).allowsHitTesting(false) }
     }
 }
 extension View { func card(_ corner: CGFloat = 16, on: Bool = false) -> some View { modifier(CardBack(corner: corner, on: on)) } }
@@ -118,7 +120,7 @@ struct Invite: View {
     let f: Feat, title: String, lines: [(String, String)]
     var body: some View {
         VStack(spacing: 18) {
-            Image(systemName: f.symbol).font(.system(size: 34, weight: .medium)).foregroundStyle(.white).frame(width: 78, height: 78).background(hue.fill, in: RoundedRectangle(cornerRadius: 23, style: .continuous)).shadow(color: hue.glow.opacity(0.35), radius: 16, y: 7)
+            Image(systemName: f.symbol).font(.system(size: 34, weight: .medium)).foregroundStyle(hue.ink).frame(width: 78, height: 78).background { GlassPill(corner: 23) }
             Text(title).font(.system(size: 19, weight: .bold)).multilineTextAlignment(.center)
             VStack(alignment: .leading, spacing: 9) { ForEach(lines, id: \.1) { s, l in HStack(spacing: 10) { Image(systemName: s).foregroundStyle(hue.ink).frame(width: 20); Text(l).font(.system(size: 13)) } } }
             Button { withAnimation(.spring(response: 0.4, dampingFraction: 1)) { t.set(f, true) } } label: { Text("Turn on \(f.title)").font(.system(size: 13, weight: .semibold)).foregroundStyle(.white).padding(.horizontal, 20).frame(height: 34).background(hue.fill, in: Capsule()) }.buttonStyle(Press())
@@ -129,7 +131,6 @@ struct Invite: View {
 struct Press: ButtonStyle { func makeBody(configuration c: Configuration) -> some View { c.label.scaleEffect(c.isPressed ? 0.965 : 1).opacity(c.isPressed ? 0.85 : 1).animation(.spring(response: 0.25, dampingFraction: 0.9), value: c.isPressed).contentShape(Rectangle()) } }
 /// A row of choices in one capsule. The chosen one is a pill that slides.
 struct Choices<V: Hashable>: View {
-    @Environment(\.hue) private var hue
     @Namespace private var space
     let all: [(V, String, String?)]; @Binding var v: V
     init(_ v: Binding<V>, _ all: [(V, String, String?)]) { _v = v; self.all = all }
@@ -137,8 +138,8 @@ struct Choices<V: Hashable>: View {
         HStack(spacing: 2) { ForEach(all, id: \.0) { x, n, s in
             let on = v == x
             Button { withAnimation(.spring(response: 0.32, dampingFraction: 0.9)) { v = x } } label: {
-                HStack(spacing: 6) { if let s { Image(systemName: s) }; Text(n).lineLimit(1) }.font(.system(size: 12.5, weight: on ? .semibold : .medium)).foregroundStyle(on ? AnyShapeStyle(.white) : AnyShapeStyle(.primary.opacity(0.75)))
-                    .padding(.horizontal, 13).frame(maxWidth: .infinity).frame(height: 28).background { if on { Capsule().fill(hue.fill).matchedGeometryEffect(id: "pill", in: space) } }.contentShape(Capsule())
+                HStack(spacing: 6) { if let s { Image(systemName: s) }; Text(n).lineLimit(1) }.font(.system(size: 12.5, weight: on ? .semibold : .medium)).foregroundStyle(.primary.opacity(on ? 1 : 0.7))
+                    .padding(.horizontal, 13).frame(maxWidth: .infinity).frame(height: 28).background { if on { GlassPill(corner: 14).matchedGeometryEffect(id: "pill", in: space) } }.contentShape(Capsule())
             }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
         } }.padding(3).background(Color.primary.opacity(0.07), in: Capsule())
     }

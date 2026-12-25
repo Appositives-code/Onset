@@ -70,15 +70,18 @@ final class Prefs: ObservableObject {
     @Published var windowSkin: Skin { didSet { Saved.write(windowSkin, "windowSkin", d); MainWindow.shared.restyle() } }
     @Published var launch: LaunchPrefs { didSet { Saved.write(launch, "launch", d); if launch != oldValue { Launcher.shared.settingsChanged(from: oldValue) } } }
     @Published var lock: LockPrefs { didSet { Saved.write(lock, "lock", d) } }
+    @Published var wall: WallPrefs { didSet { Saved.write(wall, "wall", d); LiveWall.shared.changed(from: oldValue) } }
     @Published var convert: ConvertPrefs { didSet { Saved.write(convert, "convert", d) } }
 
     private init() {
         look = NotchLook.saved(d); bar = Saved.read("bar", BarLook(), d); windowSkin = Saved.read("windowSkin", Skin(.system), d)
-        launch = Saved.read("launch", LaunchPrefs(), d); convert = Saved.read("convert", ConvertPrefs(), d); lock = Saved.read("lock", LockPrefs(), d)
-        d.register(defaults: ["openOnHover": false, "replaceHUD": true, "showMedia": true, "showStats": true,
+        launch = Saved.read("launch", LaunchPrefs(), d); convert = Saved.read("convert", ConvertPrefs(), d); lock = Saved.read("lock", LockPrefs(), d); wall = Saved.read("wall", WallPrefs(), d)
+        d.register(defaults: ["openOnHover": true, "replaceHUD": true, "showMedia": true, "showStats": true,
                               "showDevices": true, "deviceBattery": true, "showPower": true, "showFocus": true, "showCalendar": true,
                               "heatAlerts": true, "lockScreen": true, "allDisplays": false, "hideFullscreen": true,
                               "hideWhenIdle": false, "showMessages": true, "messagePreviews": true, "clipboardOn": false, "unplugReminder": false, "autoCheck": true, "fahrenheit": false])
+        // From 3.0.2 it opens by itself for everyone, once. Whoever turns that off afterwards keeps it off.
+        if !d.bool(forKey: "hover302") { d.set(true, forKey: "hover302"); d.removeObject(forKey: "openOnHover") }
         openOnHover = d.bool(forKey: "openOnHover"); replaceHUD = d.bool(forKey: "replaceHUD")
         showMedia = d.bool(forKey: "showMedia")
         idleLeft = Readout(rawValue: d.string(forKey: "idleLeft") ?? "") ?? .nothing
@@ -155,10 +158,6 @@ enum Transient: Equatable {
     case converted(String, failed: Int)
     /// Anything else: a symbol, a few words on the left, a value on the right, and whether it is a warning.
     case notice(String, String, String, warn: Bool)
-    /// Files sent from the phone. The first one, and how many came with it.
-    case arrived(URL, count: Int)
-    /// A web link sent from the phone, waiting to be opened.
-    case link(URL)
 
     var kind: String {
         switch self {
@@ -175,8 +174,6 @@ enum Transient: Equatable {
         case .update: return "update"
         case .converted: return "converted"
         case .notice: return "notice"
-        case .arrived: return "arrived"
-        case .link: return "link"
         }
     }
 }
@@ -192,7 +189,7 @@ final class Activities: ObservableObject {
     func present(_ t: Transient, for seconds: Double = 2.6) {
         DispatchQueue.main.async {
             // While locked, show nothing that reveals names or schedules.
-            if self.locked { switch t { case .device, .ears, .event, .focus, .message, .converted, .notice, .arrived, .link: return; default: break } }
+            if self.locked { switch t { case .device, .ears, .event, .focus, .message, .converted, .notice: return; default: break } }
             self.token += 1; let mine = self.token
             withAnimation(Theme.spring) { self.current = t }
             DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {

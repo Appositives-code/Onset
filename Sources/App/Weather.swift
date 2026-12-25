@@ -126,7 +126,7 @@ struct WeatherOptions: View {
     @State private var text = ""
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Toggle(isOn: $w.detail) { label("Detailed view", "UV, rain, wind and the days ahead instead of the sun's path. Click the forecast in the island to switch.") }.toggleStyle(Trailing())
+            Toggle(isOn: $w.detail) { label("Detailed view", "Wind, rain, the sun's path, every hour and the days ahead. Click the forecast in the island to switch.") }.toggleStyle(Trailing())
             Toggle(isOn: Binding(get: { w.here }, set: { v in w.here = v; if v, Permit.location.state != .on { Permit.location.ask() } })) { label("Use where this Mac is", "macOS asks first. Only a rough position is used.") }.toggleStyle(Trailing())
             if w.here { Toggle(isOn: $w.precise) { label("Precise position", "Better in the hills or by the sea. Off, it is rounded to about ten kilometers.") }.toggleStyle(Trailing()) }
             HStack { Text(w.place.map { "Showing \($0.name)" } ?? "No town chosen").font(.system(size: 13)); Spacer(); TextField("Find a town", text: $text).textFieldStyle(.roundedBorder).frame(width: 200).onSubmit { w.search(text) }; Button("Search") { w.here = false; w.search(text) }.controlSize(.small) }

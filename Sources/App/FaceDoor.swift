@@ -46,15 +46,17 @@ struct DoorRule {
     /// How near a face has to be, whether it has to blink, whether it has to turn as well, and how many strangers it takes until macOS locks.
     let limit: Float, move: Bool, strict: Bool, left: Bool, most: Int
     private(set) var good = 0, tries = 0
+    /// Matches since the blink, so the eyes that closed and the face that was compared are surely the same.
+    private(set) var after = 0
     private(set) var blinked = false, turned = false
     private var bad = 0, vague = 0, last: Frame?, wide: [Double] = [], open = 0.0, shut: Double?, calm: [Still] = [], straight: (m: FaceMarks, yaw: Double)?, deep = 0
     init(limit: Float, move: Bool, strict: Bool = false, left: Bool = .random(), most: Int) { self.limit = limit; self.move = move; self.strict = strict; self.left = left; self.most = most }
     /// Four matches in a row. One miss starts the count over.
-    static let needed = 4
+    static let needed = 4, sure = 2
     /// Between a match and this it can't tell, so it neither opens nor counts a stranger.
     static let other: Float = 0.032
     private mutating func fresh() { good = 0; bad = 0; vague = 0; unproven() }
-    private mutating func unproven() { wide = []; open = 0; shut = nil; calm = []; blinked = false; turned = false; straight = nil; deep = 0 }
+    private mutating func unproven() { wide = []; open = 0; shut = nil; calm = []; blinked = false; after = 0; turned = false; straight = nil; deep = 0 }
     mutating func see(_ f: Frame) -> Say {
         if f.hint == .crowd { fresh(); last = nil; return .crowd }
         guard let b = f.box else { fresh(); last = nil; return .nobody }
@@ -62,12 +64,12 @@ struct DoorRule {
         if let l = last, let a = l.box, f.time - l.time > 0.8 || Self.same(a, b) < 0.25 { fresh() }; last = f
         blink(f); turn(f)
         // Closed eyes make a face harder to compare, so that moment doesn't count either way.
-        if let d = f.far, d >= 0, shut == nil { if d <= limit { good += 1; bad = 0; vague = 0 } else { good = 0; if d > max(limit, Self.other) { bad += 1; vague = 0; unproven() } else { vague += 1 } } }
+        if let d = f.far, d >= 0, shut == nil { if d <= limit { good += 1; bad = 0; vague = 0; if blinked { after += 1 } } else { good = 0; after = 0; if d > max(limit, Self.other) { bad += 1; vague = 0; unproven() } else { vague += 1 } } }
         if bad >= 8 { bad = 0; tries += 1; return tries >= most ? .lock : .stranger }
         guard good >= Self.needed else { return bad > 3 ? .stranger : good == 0 ? f.hint == .closer ? .closer : f.hint == .light || vague > 3 ? .light : .looking : .looking }
         if !move { return .open }
-        if strict { return !blinked ? .blink : !turned ? .turn(left: left) : .open }
-        return blinked ? .open : .blink
+        if !blinked { return .blink }; if strict, !turned { return .turn(left: left) }
+        return after >= Self.sure ? .open : .looking
     }
     /// The light and dark inside both eyes goes away and comes back within a moment. The face has to hold still before, and be where it was after. A photo that is swung about changes slowly, and its size changes with it. A light that flickers changes the whole face.
     private mutating func blink(_ f: Frame) {
@@ -144,54 +146,84 @@ struct EyeSpot {
 }
 
 /// Watches for a face, only while it is asked to.
+/// The eyes are followed in every picture. Finding faces and telling them apart take much longer, so each has a thread of its own and a blink is never missed for them.
 final class DoorEye: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     struct Look { var frame: DoorRule.Frame, print: Data?, yaw = 0.0, pitch = 0.0, count = 0 }
-    /// Looks at one picture after another. The slow parts take turns, so a blink isn't missed.
+    /// The face being followed. `track` changes as soon as it might be another one, and what was still being worked out for the last one is dropped.
     struct Mind {
-        private var face: VNFaceObservation?, many = 0, turn = 0, spot = EyeSpot()
-        /// `all` does every part at once, for a single picture.
-        mutating func look(_ b: CVPixelBuffer, _ now: Double, all: Bool = false) -> Look {
-            let h = VNImageRequestHandler(cvPixelBuffer: b), size = CGSize(width: CVPixelBufferGetWidth(b), height: CVPixelBufferGetHeight(b)); defer { turn += 1 }
-            if all || face == nil || turn % 5 == 0 {
-                let r = VNDetectFaceRectanglesRequest(); r.revision = VNDetectFaceRectanglesRequestRevision3; try? h.perform([r]); let found = (r.results ?? []).filter { $0.confidence > 0.6 }.sorted { $0.boundingBox.width > $1.boundingBox.width }
-                // Someone far behind doesn't count. Two faces of about one size do, because it couldn't say whose blink it saw.
-                face = found.first; many = found.filter { $0.boundingBox.width > (found.first?.boundingBox.width ?? 1) * 0.6 }.count
+        private(set) var track = 0, face: VNFaceObservation?
+        private var many = 0, spot = EyeSpot(), was: FaceMarks?, open = 0.0
+        /// The slow part has looked at a whole picture.
+        mutating func found(_ l: [VNFaceObservation]) {
+            let l = l.filter { $0.confidence > 0.6 }.sorted { $0.boundingBox.width > $1.boundingBox.width }
+            // Someone far behind doesn't count. Two faces of about one size do, because it couldn't say whose blink it saw.
+            many = l.filter { $0.boundingBox.width > (l.first?.boundingBox.width ?? 1) * 0.6 }.count
+            guard let n = l.first else { if face != nil { lose() }; return }
+            guard let f = face, DoorRule.same(f.boundingBox, n.boundingBox) > 0.3 else { lose(); face = n; return }
+            // It is a moment old by now, so the place is kept and only the way it faces is taken over.
+            face = VNFaceObservation(requestRevision: VNDetectFaceRectanglesRequestRevision3, boundingBox: DoorRule.same(f.boundingBox, n.boundingBox) > 0.6 ? f.boundingBox : n.boundingBox, roll: n.roll, yaw: n.yaw, pitch: n.pitch)
+        }
+        private mutating func lose() { face = nil; track += 1; spot = EyeSpot(); was = nil; open = 0 }
+        /// The features of the face in this picture, and the face itself when it is worth comparing.
+        mutating func see(_ b: CVPixelBuffer, _ now: Double) -> (Look, VNFaceObservation?) {
+            guard let f = face else { return (Look(frame: .init(time: now), print: nil), nil) }
+            let size = CGSize(width: CVPixelBufferGetWidth(b), height: CVPixelBufferGetHeight(b)), box = f.boundingBox, yaw = f.yaw?.doubleValue ?? 0, pitch = f.pitch?.doubleValue ?? 0
+            if many > 1 { return (Look(frame: .init(time: now, box: box, hint: .crowd), print: nil, count: many), nil) }
+            var o = DoorRule.Frame(time: now, box: box, yaw: yaw); func say() -> Look { Look(frame: o, print: nil, yaw: yaw, pitch: pitch, count: 1) }
+            if box.width * size.width < 84 { o.hint = .closer; return (say(), nil) }
+            let q = VNDetectFaceLandmarksRequest(); q.inputFaceObservations = [f]; try? VNImageRequestHandler(cvPixelBuffer: b).perform([q])
+            guard let l = q.results?.first, let m = FaceMarks(l, size) else { return (say(), nil) }
+            if let light = Luma(b) { o.lit = spot.eyes(m, now).map(light.inside); let mean = light.mean(VNImageRectForNormalizedRect(box, Int(size.width), Int(size.height))); o.bright = mean; if mean < 38 { o.hint = .light }; light.done() }
+            o.marks = m; open = max(open * 0.99, m.open); let awake = m.open > open * 0.9
+            // The box goes along with the face until the next whole look.
+            if let w = was {
+                let k = m.gap / w.gap, by = CGPoint(x: (m.hold.x - w.hold.x) / size.width, y: (m.hold.y - w.hold.y) / size.height)
+                // A face doesn't jump. If it did, this is a different one.
+                if abs(k - 1) > 0.3 || hypot(by.x, by.y) > box.width * 0.5 { lose(); return (say(), nil) }
+                let z = CGSize(width: box.width * k, height: box.height * k); face = VNFaceObservation(requestRevision: VNDetectFaceRectanglesRequestRevision3, boundingBox: CGRect(x: box.midX + by.x - z.width / 2, y: box.midY + by.y - z.height / 2, width: z.width, height: z.height), roll: f.roll, yaw: f.yaw, pitch: f.pitch)
             }
-            guard let f = face else { spot = EyeSpot(); return Look(frame: .init(time: now), print: nil) }
-            if many > 1 { return Look(frame: .init(time: now, box: f.boundingBox, hint: .crowd), print: nil, count: many) }
-            let q = VNDetectFaceLandmarksRequest(); q.inputFaceObservations = [f]; try? h.perform([q]); let yaw = f.yaw?.doubleValue ?? 0, pitch = f.pitch?.doubleValue ?? 0, box = f.boundingBox
-            var o = DoorRule.Frame(time: now, box: box, yaw: yaw), print: Data?
-            if box.width < 0.13 { o.hint = .closer; return Look(frame: o, print: nil, yaw: yaw, pitch: pitch, count: 1) }
-            guard let l = q.results?.first, l.landmarks != nil else { return Look(frame: o, print: nil, yaw: yaw, pitch: pitch, count: 1) }
-            if let m = FaceMarks(l, size) { o.marks = m; if let light = Luma(b) { o.lit = spot.eyes(m, now).map(light.inside); let mean = light.mean(VNImageRectForNormalizedRect(box, Int(size.width), Int(size.height))); o.bright = mean; if mean < 38 { o.hint = .light }; light.done() } }
-            // A face turned far away, or a poor picture of one, says too little about who it is.
-            if all || turn % 5 == 2, abs(yaw) < 0.6 {
-                let c = VNDetectFaceCaptureQualityRequest(); c.inputFaceObservations = [f]; try? h.perform([c])
-                if (c.results?.first?.faceCaptureQuality ?? 0) > 0.18 { print = onset_face_print(nil, b, l) } else if o.hint == nil { o.hint = .light }
-            }
-            return Look(frame: o, print: print, yaw: yaw, pitch: pitch, count: 1)
+            was = m
+            // A face turned far away, or one with its eyes shut, says too little about who it is.
+            return (say(), abs(yaw) < 0.6 && awake ? l : nil)
+        }
+        static func faces(_ b: CVPixelBuffer) -> [VNFaceObservation] { let r = VNDetectFaceRectanglesRequest(); r.revision = VNDetectFaceRectanglesRequestRevision3; try? VNImageRequestHandler(cvPixelBuffer: b).perform([r]); return r.results ?? [] }
+        /// Who it is, as numbers. Nothing when the picture of the face is too poor to say.
+        static func who(_ b: CVPixelBuffer, _ l: VNFaceObservation) -> Data? {
+            let c = VNDetectFaceCaptureQualityRequest(); c.inputFaceObservations = [l]; try? VNImageRequestHandler(cvPixelBuffer: b).perform([c]); return (c.results?.first?.faceCaptureQuality ?? 0) > 0.18 ? onset_face_print(nil, b, l) : nil
         }
     }
-    let session = AVCaptureSession(); private let q = DispatchQueue(label: "app.cove.eye", qos: .userInitiated), out = AVCaptureVideoDataOutput()
-    private var next = 0.0, mind = Mind(), tell: ((Look) -> Void)?; private(set) var on = false
-    /// `then` is told on the main thread, up to twenty times a second. Says no when there is no camera to use.
-    func start(_ then: @escaping (Look) -> Void, _ no: @escaping () -> Void) {
+    let session = AVCaptureSession(); private let q = DispatchQueue(label: "app.cove.eye", qos: .userInitiated), finder = DispatchQueue(label: "app.cove.eye.find", qos: .userInitiated), judge = DispatchQueue(label: "app.cove.eye.who", qos: .userInitiated), out = AVCaptureVideoDataOutput()
+    // All of this belongs to the queue `q`.
+    private var next = 0.0, mind = Mind(), tell: ((Look) -> Void)?, key: FaceKey?, round = 0, finding = false, judging = false, looked = -1e9, judged = -1e9, answer: (print: Data?, far: Float?, track: Int)?
+    private(set) var on = false
+    /// `then` is told on the main thread, up to twenty times a second. With a key, each face comes already compared to it. Says no when there is no camera to use.
+    func start(_ k: FaceKey? = nil, _ then: @escaping (Look) -> Void, _ no: @escaping () -> Void) {
         guard !on else { return }; guard !Hush.on, onset_can_know_faces() else { no(); return }; on = true
         AVCaptureDevice.requestAccess(for: .video) { ok in DispatchQueue.main.async {
             guard self.on else { return }
             // Never a phone's camera, which would have to be woken up first.
             guard ok, let d = AVCaptureDevice.DiscoverySession(deviceTypes: [.builtInWideAngleCamera, .external], mediaType: .video, position: .unspecified).devices.first else { self.on = false; no(); return }
-            self.q.async { self.tell = then; self.next = 0; self.mind = Mind(); self.open(d) }
+            self.q.async { self.tell = then; self.key = k; self.next = 0; self.round += 1; self.mind = Mind(); self.answer = nil; self.looked = -1e9; self.judged = -1e9; self.open(d) }
         } }
     }
     private func open(_ d: AVCaptureDevice) {
-        if session.inputs.isEmpty { session.beginConfiguration(); if session.canSetSessionPreset(.vga640x480) { session.sessionPreset = .vga640x480 }; if let i = try? AVCaptureDeviceInput(device: d), session.canAddInput(i) { session.addInput(i) }; out.alwaysDiscardsLateVideoFrames = true; out.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarFullRange]; out.setSampleBufferDelegate(self, queue: q); if session.canAddOutput(out) { session.addOutput(out) }; session.commitConfiguration() }
+        // More pixels on the face cost no more time, and show the eyes far better.
+        if session.inputs.isEmpty { session.beginConfiguration(); session.sessionPreset = session.canSetSessionPreset(.hd1280x720) ? .hd1280x720 : .high; if let i = try? AVCaptureDeviceInput(device: d), session.canAddInput(i) { session.addInput(i) }; out.alwaysDiscardsLateVideoFrames = true; out.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarFullRange]; out.setSampleBufferDelegate(self, queue: q); if session.canAddOutput(out) { session.addOutput(out) }; session.commitConfiguration() }
         if !session.isRunning { session.startRunning() }
     }
-    func stop() { guard on else { return }; on = false; q.async { self.tell = nil; if self.session.isRunning { self.session.stopRunning() } } }
+    func stop() { guard on else { return }; on = false; q.async { self.tell = nil; self.key = nil; self.answer = nil; self.round += 1; if self.session.isRunning { self.session.stopRunning() } } }
     func captureOutput(_ o: AVCaptureOutput, didOutput s: CMSampleBuffer, from c: AVCaptureConnection) {
-        let now = CACurrentMediaTime(); guard now >= next, let tell, let b = CMSampleBufferGetImageBuffer(s) else { return }; next = now + 0.045
-        let l = mind.look(b, now); DispatchQueue.main.async { tell(l) }
+        let now = CACurrentMediaTime(); guard now >= next, let tell, let b = CMSampleBufferGetImageBuffer(s) else { return }; next = now + 0.04
+        feed(b, now, tell)
+    }
+    /// One picture. The two slow parts each get the newest one as soon as they are free.
+    private func feed(_ b: CVPixelBuffer, _ now: Double, _ tell: @escaping (Look) -> Void) {
+        let r = round
+        if !finding, now - looked > (mind.face == nil ? 0.1 : 0.45) { finding = true; looked = now; finder.async { let l = autoreleasepool { Mind.faces(b) }; self.q.async { self.finding = false; if self.round == r { self.mind.found(l) } } } }
+        var (l, f) = mind.see(b, now)
+        if let a = answer { answer = nil; if a.track == mind.track, l.count == 1 { l.print = a.print; l.frame.far = a.far; if a.print == nil, l.frame.hint == nil { l.frame.hint = .light } } }
+        if let f, !judging, now - judged > 0.11 { judging = true; judged = now; let t = mind.track, k = key; judge.async { let p = autoreleasepool { Mind.who(b, f) }, d = p.flatMap { p in k?.far(p) }; self.q.async { self.judging = false; if self.round == r { self.answer = (p, d, t) } } } }
+        DispatchQueue.main.async { tell(l) }
     }
 }
 
@@ -217,7 +249,7 @@ final class FaceDoor: ObservableObject {
     func start() {
         guard !started else { return }; started = true
         // The keychain may have to ask, so it is read now and never behind the curtain.
-        DispatchQueue.global(qos: .userInitiated).async { let k = FaceKey.read(); DispatchQueue.main.async { if self.started, self.key == nil { self.key = k } } }
+        known { _ in }
         let d = DistributedNotificationCenter.default(), w = NSWorkspace.shared.notificationCenter, n = NotificationCenter.default
         func on(_ c: NotificationCenter, _ s: Notification.Name, _ f: @escaping () -> Void) { watch.append((c, c.addObserver(forName: s, object: nil, queue: .main) { _ in f() })) }
         on(d, .init("com.apple.screenIsLocked")) { [weak self] in self?.locks = true; self?.eye.stop(); self?.touch?.invalidate(); self?.touch = nil }
@@ -227,7 +259,7 @@ final class FaceDoor: ObservableObject {
         refresh()
     }
     /// If the curtain is closed while Onset is told to stop, macOS locks first.
-    func stop() { started = false; idle?.invalidate(); idle = nil; watch.forEach { $0.0.removeObserver($0.1) }; watch = []; if closed { onset_lock_screen(); open(quick: true) }; key = nil }
+    func stop() { started = false; idle?.invalidate(); idle = nil; watch.forEach { $0.0.removeObserver($0.1) }; watch = []; if closed { onset_lock_screen(); open(quick: true) } }
     func refresh() {
         idle?.invalidate(); idle = nil; guard started, set.idle > 0 else { return }
         idle = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in guard let self, !self.closed, Self.still() >= Double(self.set.idle) * 60, !Self.watching() else { return }; self.close(quiet: true) }; idle?.tolerance = 3
@@ -279,7 +311,7 @@ final class FaceDoor: ObservableObject {
     }
     private func look() {
         say = .looking; guard let k = key else { return }
-        eye.start({ [weak self] l in guard let self, self.closed, self.say != .locking, self.say != .opening else { return }; var f = l.frame; f.far = l.print.flatMap(k.far); self.act(self.rule.see(f)) }, { [weak self] in self?.cameraGone = true; self?.say = .waiting })
+        eye.start(k, { [weak self] l in guard let self, self.closed, self.say != .locking, self.say != .opening else { return }; self.act(self.rule.see(l.frame)) }, { [weak self] in self?.cameraGone = true; self?.say = .waiting })
     }
     private func act(_ s: DoorRule.Say) {
         let n: Say; switch s { case .nobody: n = .nobody; case .looking: n = .looking; case .crowd: n = .crowd; case .closer: n = .closer; case .light: n = .light; case .blink: n = .blink; case .turn(let l): n = .turn(left: l); case .stranger: n = .stranger; case .open: open(); return; case .lock: lock(); return }
@@ -306,8 +338,15 @@ final class FaceDoor: ObservableObject {
 
     // MARK: Your face
 
-    @discardableResult func save(_ k: FaceKey) -> Bool { guard let d = try? JSONEncoder().encode(k), Secrets.write(d, "face") else { return false }; key = k; return true }
-    func forget() { Secrets.write(nil, "face"); key = nil }
+    private var asking: [(FaceKey?) -> Void] = [], loaded = false
+    /// The face Onset keeps, if there is one. The keychain is asked once, away from the main thread.
+    func known(_ then: @escaping (FaceKey?) -> Void) {
+        if loaded || KeyTap.quiet || Hush.on { then(key); return }; asking.append(then); guard asking.count == 1 else { return }
+        DispatchQueue.global(qos: .userInitiated).async { let k = FaceKey.read(); DispatchQueue.main.async { self.loaded = true; if self.key == nil { self.key = k }; let l = self.asking; self.asking = []; l.forEach { $0(self.key) } } }
+    }
+
+    @discardableResult func save(_ k: FaceKey) -> Bool { guard let d = try? JSONEncoder().encode(k), Secrets.write(d, "face") else { return false }; key = k; loaded = true; return true }
+    func forget() { Secrets.write(nil, "face"); key = nil; loaded = true }
     /// For pictures only.
     func pose(_ s: Say, _ d: Double) { say = s; dawn = d }
 }
@@ -337,26 +376,41 @@ struct FaceLines: Shape {
         return p.applying(.init(scaleX: k, y: k)).applying(.init(translationX: r.midX - 50 * k, y: r.midY - 50 * k))
     }
 }
-/// The mark on the curtain. It breathes while it looks, blinks when you should, shakes for a stranger, and closes into a check when it knows you.
+/// The mark while Onset looks for you. The face turns gently from side to side, two rings spin around it once it knows you, and they settle into a circle with a check. A stranger gets a shake of the head.
 struct FaceMark: View {
     let say: FaceDoor.Say, size: Double
+    /// White on the dark scan and the curtain, the color of the words on a page.
+    var ink = Color.white
     @Environment(\.accessibilityReduceMotion) private var still
-    private var pen: StrokeStyle { StrokeStyle(lineWidth: size * 0.058, lineCap: .round, lineJoin: .round) }
+    @State private var spin = 0.0
+    @State private var rings = 0.0
+    @State private var tick = 0.0
+    @State private var sway = false
+    private var pen: StrokeStyle { StrokeStyle(lineWidth: size * 0.056, lineCap: .round, lineJoin: .round) }
     private var known: Bool { say == .opening }
+    private var seeking: Bool { say == .looking && !still }
     var body: some View {
         ZStack {
-            if say == .looking, !still { PhaseAnimator([0.15, 0.95]) { FaceLines(part: .corners, a: $0).stroke(style: pen) } animation: { _ in .easeInOut(duration: 0.75) } }
-            else { FaceLines(part: .corners, a: known ? 0.9 : say == .blink ? 0.6 : 0, b: known ? 1 : 0).stroke(style: pen) }
+            FaceLines(part: .corners, a: known ? 0.9 : say == .blink ? 0.6 : 0, b: known ? 1 : 0).stroke(style: pen).scaleEffect(seeking && sway ? 0.93 : 1).opacity(known ? 1 - rings : 1)
             Group {
                 if say == .blink, !still { PhaseAnimator([0, 1, 2]) { FaceLines(part: .face, a: $0 == 1 ? 0.04 : 1).stroke(style: pen) } animation: { $0 == 1 ? .easeIn(duration: 0.09).delay(0.9) : .easeOut(duration: 0.15) } }
                 else { FaceLines(part: .face, a: 1).stroke(style: pen) }
-            }.scaleEffect(known ? 0.72 : 1).opacity(known ? 0 : 1)
-            FaceLines(part: .check).trim(from: 0, to: known ? 1 : 0).stroke(style: pen).animation(still ? nil : .easeOut(duration: 0.28).delay(0.14), value: known)
+            }.rotation3DEffect(.degrees(seeking ? sway ? 24 : -24 : 0), axis: (x: 0, y: 1, z: 0), perspective: 0.6).offset(x: seeking ? (sway ? 1 : -1) * size * 0.025 : 0).scaleEffect(known ? 0.6 : 1).opacity(known ? 0 : 1)
+            if known, !still { ForEach(0..<2, id: \.self) { i in Circle().stroke(style: pen).padding(size * 0.09).rotation3DEffect(.degrees(spin * (i == 0 ? 1 : -1)), axis: i == 0 ? (x: 0.55, y: 1, z: 0) : (x: 1, y: -0.45, z: 0), perspective: 0.35) }.opacity(rings) }
+            FaceLines(part: .check).trim(from: 0, to: tick).stroke(style: pen).opacity(tick > 0 ? 1 : 0)
         }
-        .frame(width: size, height: size).foregroundStyle(known ? Theme.accent : .white)
-        .animation(still ? .easeOut(duration: 0.15) : .spring(response: 0.36, dampingFraction: 0.58), value: say)
+        .frame(width: size, height: size).foregroundStyle(known ? Theme.accent : ink)
+        .animation(still ? .easeOut(duration: 0.15) : .spring(response: 0.32, dampingFraction: 0.72), value: say)
         .keyframeAnimator(initialValue: 0.0, trigger: say == .stranger) { v, x in v.offset(x: say == .stranger && !still ? x * size * 0.09 : 0) } keyframes: { _ in KeyframeTrack { CubicKeyframe(1, duration: 0.07); CubicKeyframe(-1, duration: 0.09); CubicKeyframe(0.6, duration: 0.09); CubicKeyframe(-0.3, duration: 0.08); CubicKeyframe(0, duration: 0.08) } }
         .opacity(say == .waiting || say == .nobody ? 0.45 : say == .locking ? 0 : 1).animation(.easeOut(duration: 0.25), value: say).accessibilityHidden(true)
+        .onAppear { move() }.onChange(of: say) { move() }
+    }
+    /// Snapshots get the end of each movement.
+    private func move() {
+        if known {
+            guard tick == 0 else { return }; if still || Hush.on { tick = 1; return }
+            withAnimation(.easeOut(duration: 0.1)) { rings = 1 }; withAnimation(.timingCurve(0.3, 0.1, 0.2, 1, duration: 0.62)) { spin = 360 }; withAnimation(.easeOut(duration: 0.24).delay(0.44)) { tick = 1 }
+        } else { tick = 0; spin = 0; rings = 0; if seeking, !sway, !Hush.on { withAnimation(.easeInOut(duration: 0.85).repeatForever(autoreverses: true)) { sway = true } } else if !seeking, sway { withAnimation(.easeOut(duration: 0.2)) { sway = false } } }
     }
 }
 /// Night over Onset's horizon. The sun comes up as it recognizes you.
@@ -463,9 +517,9 @@ final class FaceStudy: ObservableObject {
     private func begin(_ p: Plan) { plan = p; share = 0; hint = nil; part = p.known == nil ? .straight : .more; run { [weak self] in self?.learn($0) } }
     func test() {
         guard let k = FaceDoor.shared.key else { return }; let d = Tools.shared.energy.door; rule = DoorRule(limit: k.limit, move: d.move, strict: d.strict == true, most: 9999); hint = nil; part = .trying(.looking)
-        run { [weak self] l in var f = l.frame; f.far = l.print.flatMap(k.far); guard let self, self.part != .trying(.open) else { return }; let s = self.rule.see(f); self.here = l.count > 0; if self.part != .trying(s) { self.part = .trying(s) }; if s == .open { self.eye.stop() } }
+        run(k) { [weak self] l in guard let self, self.part != .trying(.open) else { return }; let s = self.rule.see(l.frame); self.here = l.count > 0; if self.part != .trying(s) { self.part = .trying(s) }; if s == .open { self.eye.stop() } }
     }
-    private func run(_ f: @escaping (DoorEye.Look) -> Void) { eye.stop(); eye.start(f) { [weak self] in self?.part = .failed(onset_can_know_faces() ? "Onset can't use a camera. Allow it in System Settings, or connect one." : "This version of macOS no longer lets apps compare faces. Touch ID still works.") } }
+    private func run(_ k: FaceKey? = nil, _ f: @escaping (DoorEye.Look) -> Void) { eye.stop(); eye.start(k, f) { [weak self] in self?.part = .failed(onset_can_know_faces() ? "Onset can't use a camera. Allow it in System Settings, or connect one." : "This version of macOS no longer lets apps compare faces. Touch ID still works.") } }
     func stop() { eye.stop() }
     private func learn(_ l: DoorEye.Look) {
         if here != (l.count == 1) { here = l.count == 1 }; if hint != l.frame.hint { hint = l.frame.hint }; plan.see(l)
@@ -515,6 +569,8 @@ struct FaceAdd: View {
     }
 }
 struct DoorOptions: View {
+    /// Whether the face itself is set up here as well.
+    var alone = true
     @ObservedObject var t = Tools.shared
     @ObservedObject var d = FaceDoor.shared
     @StateObject private var study = FaceStudy()
@@ -522,9 +578,9 @@ struct DoorOptions: View {
     private func small(_ s: String) -> some View { Text(s).font(.system(size: 11.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
     private func pick(_ n: String, _ v: Binding<Int>, _ l: [Int], _ say: @escaping (Int) -> String) -> some View { HStack { Text(n).font(.system(size: 12.5)); Spacer(); Picker(n, selection: v) { ForEach(l, id: \.self) { Text(say($0)).tag($0) } }.labelsHidden().frame(width: 150, alignment: .trailing).controlSize(.small) } }
     var body: some View {
-        HStack { label("Your face", !onset_can_know_faces() ? "Not on this version of macOS. Touch ID still works" : d.key == nil ? "Not added yet" : "Added. Kept as numbers in this Mac's keychain"); Spacer()
-            if d.key != nil { Button("Try it") { sheet = .trying }; Button("Add another look…") { sheet = .more }.help("For glasses, a beard, or other light"); Button("Delete") { d.forget() } }; if onset_can_know_faces() { Button(d.key == nil ? "Add your face…" : "Add again…") { sheet = .new } } }.controlSize(.small)
-            .sheet(isPresented: Binding(get: { sheet != nil }, set: { if !$0 { sheet = nil } })) { FaceAdd(s: study, what: sheet ?? .new) { sheet = nil } }
+        if alone { HStack { label("Your face", !onset_can_know_faces() ? "Not on this version of macOS. Touch ID still works" : d.key == nil ? "Not added yet" : "Added. Kept as numbers in this Mac's keychain"); Spacer()
+            if d.key != nil { Button("Try it") { sheet = .trying }; Button("Add another look…") { sheet = .more }.help("For glasses, a beard, or other light"); Button("Delete") { FacePass.shared.own("Delete your face") { d.forget() } } }; if onset_can_know_faces() { Button(d.key == nil ? "Add your face…" : "Add again…") { sheet = .new } } }.controlSize(.small)
+            .sheet(isPresented: Binding(get: { sheet != nil }, set: { if !$0 { sheet = nil } })) { FaceAdd(s: study, what: sheet ?? .new) { sheet = nil } } }
         Toggle(isOn: $t.energy.door.face) { label("Open for your face", "The camera looks only when someone moves the pointer or presses a key") }
         Toggle(isOn: $t.energy.door.move) { label("Wait for a blink", "So a photo of you doesn't open it") }
         if t.energy.door.move { Toggle(isOn: Binding(get: { t.energy.door.strict == true }, set: { t.energy.door.strict = $0 })) { label("Extra careful", "Also asks for a turn of your head, to a side picked at random each time") } }

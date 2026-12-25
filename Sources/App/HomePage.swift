@@ -34,7 +34,7 @@ struct HomePage: View {
                 flip("Keep awake", "cup.and.saucer.fill", .mac, Binding(get: { power.awake }, set: { power.setAwake($0) }))
                 flip("Clipboard", "doc.on.clipboard.fill", .tools, $p.clipboardOn)
                 flip("Lyrics", "quote.bubble.fill", .island, feat(.lyrics)); flip("Weather", "cloud.sun.fill", .island, feat(.weather))
-                flip("Mixer", "slider.vertical.3", .island, feat(.mixer)); flip("Phone", "iphone", .island, feat(.phone))
+                flip("Mixer", "slider.vertical.3", .island, feat(.mixer)); flip("AirDrop", "dot.radiowaves.left.and.right", .island, $t.air.edge)
                 flip("Screenshots", "camera.viewfinder", .tools, feat(.screenshot)); flip("Command bar", "command", .tools, feat(.commandBar))
             }
         }.onAppear { book.watch(true) }.onDisappear { book.watch(false) }

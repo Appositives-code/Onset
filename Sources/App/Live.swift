@@ -3,9 +3,9 @@ import SwiftUI
 
 /// Something that goes on for a while. The notch shows the first one, and a second gets its own drop beside it.
 enum Live: String, CaseIterable {
-    case asking, convert, timer, stopwatch, phone, download, music, agent, awake
+    case asking, convert, timer, stopwatch, download, music, agent, awake
     /// The page that belongs to it.
-    var tab: NotchModel.Tab? { switch self { case .convert: return .convert; case .timer, .stopwatch: return .timer; case .phone: return .phone; case .music: return .now; case .agent, .asking: return .agents; case .awake: return .power; case .download: return nil } }
+    var tab: NotchModel.Tab? { switch self { case .convert: return .convert; case .timer, .stopwatch: return .timer; case .music: return .now; case .agent, .asking: return .agents; case .awake: return .power; case .download: return nil } }
     /// What is going on now, the most pressing first. A locked Mac only ever shows music.
     static var now: [Live] {
         let p = Prefs.shared, locked = Activities.shared.locked, m = Media.shared, music = p.showMedia && m.track != nil && m.playing && (!locked || p.lockScreen)
@@ -13,7 +13,7 @@ enum Live: String, CaseIterable {
         var l: [Live] = []; let bots = Agents.shared.bots
         if bots.contains(where: \.needs) { l.append(.asking) }
         if Jobs.shared.active != nil { l.append(.convert) }; if Countdown.shared.active { l.append(.timer) }; if Stopwatch.shared.active { l.append(.stopwatch) }
-        if PhoneLink.shared.coming != nil { l.append(.phone) }; if !Downloads.shared.list.isEmpty { l.append(.download) }
+        if !Downloads.shared.list.isEmpty { l.append(.download) }
         if music { l.append(.music) }; if l.first != .asking, bots.contains(where: \.working) { l.append(.agent) }; if Awake.shared.until != nil { l.append(.awake) }
         return l
     }
@@ -38,7 +38,6 @@ struct LiveDrop: View {
     @ObservedObject var timer = Countdown.shared
     @ObservedObject var jobs = Jobs.shared
     @ObservedObject var down = Downloads.shared
-    @ObservedObject var phone = PhoneLink.shared
     @ObservedObject var media = Media.shared
     var body: some View {
         let z = size - 9
@@ -49,7 +48,6 @@ struct LiveDrop: View {
             case .stopwatch: Image(systemName: "stopwatch").font(.system(size: size * 0.46, weight: .medium)).foregroundStyle(Theme.ember)
             case .convert: Ring(value: jobs.active?.progress ?? 0, tint: Theme.accent) { icon("arrow.triangle.2.circlepath") }.frame(width: z, height: z)
             case .download: Ring(value: down.list.first?.share ?? 0.1, tint: Theme.accent) { icon("arrow.down") }.frame(width: z, height: z)
-            case .phone: Ring(value: phone.coming?.share ?? 0, tint: Theme.accent) { icon("iphone") }.frame(width: z, height: z)
             case .asking: Image(systemName: "hand.raised.fill").font(.system(size: size * 0.42, weight: .medium)).foregroundStyle(Theme.ember)
             case .awake: Image(systemName: "cup.and.saucer.fill").font(.system(size: size * 0.36, weight: .medium)).foregroundStyle(Theme.accent)
             case .agent: Image(systemName: "brain").font(.system(size: size * 0.42, weight: .medium)).foregroundStyle(Theme.accent)
@@ -57,7 +55,7 @@ struct LiveDrop: View {
         }.frame(width: size, height: size).accessibilityElement(children: .ignore).accessibilityLabel(words).accessibilityAddTraits(.isButton)
     }
     private func icon(_ s: String) -> some View { Image(systemName: s).font(.system(size: size * 0.29, weight: .bold)).foregroundStyle(Theme.accent) }
-    private var words: String { switch live { case .music: return "Playing \(media.track?.title ?? "")"; case .timer: return "Timer running"; case .stopwatch: return "Stopwatch running"; case .convert: return "Converting"; case .download: return "Downloading"; case .phone: return "Receiving from your phone"; case .agent: return "An AI agent is working"; case .asking: return "An AI agent needs you"; case .awake: return "Keeping this Mac awake" } }
+    private var words: String { switch live { case .music: return "Playing \(media.track?.title ?? "")"; case .timer: return "Timer running"; case .stopwatch: return "Stopwatch running"; case .convert: return "Converting"; case .download: return "Downloading"; case .agent: return "An AI agent is working"; case .asking: return "An AI agent needs you"; case .awake: return "Keeping this Mac awake" } }
     /// Minutes until the last one, then seconds.
     static func short(_ s: Double) -> String { s > 60 ? "\(Int((s / 60).rounded(.up)))" : "\(Int(s.rounded(.up)))" }
 }

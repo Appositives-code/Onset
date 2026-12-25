@@ -66,8 +66,10 @@ enum Permit: String, CaseIterable, Identifiable {
         switch unsafeBitCast(p, to: F.self)("kTCCServiceAudioCapture" as CFString, nil) { case 0: return .on; case 1: return .off; default: return .unasked }
     }
     /// Opens the real macOS prompt, or the right page of System Settings once macOS has stopped asking.
-    func ask() {
-        guard !KeyTap.quiet else { return }; let was = state
+    /// Your face first, if Onset knows it. Then macOS asks in its own window, as always.
+    func ask() { guard !KeyTap.quiet else { return }; FacePass.shared.ask(.permissions, "Turn on \(title.lowercased())") { self.askNow() } }
+    private func askNow() {
+        let was = state
         switch self {
         case .accessibility: KeyTap.ask()
         case .screen: if !CGRequestScreenCaptureAccess() { settings() }
@@ -142,16 +144,25 @@ final class PermitBook: ObservableObject {
     static let shared = PermitBook()
     @Published private(set) var states: [Permit: Permit.State] = [:]
     fileprivate var notes = Permit.State.unasked
-    private var timer: Timer?, users = 0
+    private var timer: Timer?, users = 0, asking = false
+    /// macOS can take half a second to answer some of these, so they are never asked on the main thread.
+    private static let q = DispatchQueue(label: "onset.permits", qos: .utility)
     /// Made-up answers for pictures and checks.
     var pretend: [Permit: Permit.State]? { didSet { look() } }
     func watch(_ on: Bool) {
         users = max(0, users + (on ? 1 : -1))
-        if users > 0, timer == nil { timer = Timer.scheduledTimer(withTimeInterval: 0.8, repeats: true) { [weak self] _ in self?.look() }; look() } else if users == 0 { timer?.invalidate(); timer = nil }
+        if users > 0, timer == nil { timer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in self?.look() }; timer?.tolerance = 0.3; look() } else if users == 0 { timer?.invalidate(); timer = nil }
     }
     func on(_ p: Permit) -> Bool { states[p] == .on }
     func look() {
-        readNotes(); var n: [Permit: Permit.State] = [:]; for p in Permit.allCases { n[p] = pretend.map { $0[p] ?? .unasked } ?? p.state }
+        if let made = pretend { settle(Dictionary(uniqueKeysWithValues: Permit.allCases.map { ($0, made[$0] ?? .unasked) })); return }
+        guard !asking else { return }; asking = true; readNotes(); let here = Permit.location.state, told = notes
+        Self.q.async {
+            var n: [Permit: Permit.State] = [.location: here, .notifications: told]; for p in Permit.allCases where n[p] == nil { n[p] = p.state }
+            DispatchQueue.main.async { self.asking = false; if self.pretend == nil { self.settle(n) } }
+        }
+    }
+    private func settle(_ n: [Permit: Permit.State]) {
         guard n != states else { return }; let old = states; states = n
         guard pretend == nil, !old.isEmpty else { return }
         for p in Permit.allCases where n[p] == .on && old[p] != .on { p.granted() }

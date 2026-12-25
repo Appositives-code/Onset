@@ -286,7 +286,7 @@ struct ToolForm: View {
             else { ForEach(tool.fields, id: \.self) { f in row(f) } }
             Spacer(minLength: 0)
             HStack { Text("The original stays as it is").font(.system(size: 11.5)).foregroundStyle(.secondary); Spacer(); Button("Cancel", action: close).keyboardShortcut(.cancelAction); Button(tool.title) { Jobs.shared.use(tool, files, o); close() }.keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent) }
-        }.padding(22).padding(.top, 14).frame(minWidth: 460).ignoresSafeArea().environment(\.hue, .tools).background { Wash(hue: .tools) }.tint(Hue.tools.ink)
+        }.padding(22).padding(.top, 14).frame(minWidth: 460).ignoresSafeArea().environment(\.hue, .tools).background { Color(nsColor: .windowBackgroundColor) }.tint(Hue.tools.ink)
             .task { if timed, let t = try? await AVURLAsset(url: files[0]).load(.duration).seconds, t.isFinite, t > 0 { length = t; o.end = tool.fields.contains(.end) ? t : o.end; if !tool.fields.contains(.end) { o.seconds = t / 2 } } }
     }
     @ViewBuilder private func row(_ f: Tool.Field) -> some View {

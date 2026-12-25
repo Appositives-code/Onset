@@ -8,7 +8,7 @@ enum LinkPage {
     <meta name="theme-color" content="#060a13">
     <title>Shared with Onset</title>
     <style>
-    \#(PhonePage.look)
+    \#(WebPage.look)
     li button { cursor: pointer }
     li button[disabled] { cursor: default; opacity: .5 }
     li button:focus-visible { border-radius: 8px }
@@ -21,7 +21,7 @@ enum LinkPage {
     <ul id="list"></ul>
     </main>
     <script>
-    \#(PhonePage.cipher)
+    \#(WebPage.cipher)
     const home = location.pathname.replace(/\/+$/, ''), at = id => document.getElementById(id), piece = 2000000;
     const random = n => crypto.getRandomValues(new Uint8Array(n)), hex = b => [...b].map(v => v.toString(16).padStart(2, '0')).join('');
     const bytes = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
@@ -78,7 +78,7 @@ enum LinkPage {
     <!doctype html>
     <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#060a13"><title>This link has ended</title>
     <style>
-    \#(PhonePage.look)
+    \#(WebPage.look)
     </style></head>
     <body><div class="sky" aria-hidden="true"><div class="sun"></div></div><main><h1>This link has ended</h1><p>Ask for a new one if you still need the file.</p></main></body></html>
     """#

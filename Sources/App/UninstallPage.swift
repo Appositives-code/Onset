@@ -48,7 +48,7 @@ struct UninstallerPage: View {
             }
         } else {
             VStack(spacing: 13) {
-                Image(systemName: "shippingbox").font(.system(size: 30, weight: .medium)).foregroundStyle(.white).frame(width: 70, height: 70).background(hue.fill, in: RoundedRectangle(cornerRadius: 21, style: .continuous))
+                Image(systemName: "shippingbox").font(.system(size: 30, weight: .medium)).foregroundStyle(hue.ink).frame(width: 70, height: 70).background { GlassPill(corner: 21) }
                 Text(u.result ?? "Pick an app").font(.system(size: 17, weight: .bold)).multilineTextAlignment(.center)
                 Text("You'll see every file it has stored on this Mac before anything moves. It all goes to the Trash, so you can put it back.").font(.system(size: 12.5)).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 290)
             }.padding(30)

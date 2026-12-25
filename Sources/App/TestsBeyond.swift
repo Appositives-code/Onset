@@ -30,15 +30,15 @@ extension SelfTest {
         func curl(_ u: String, _ more: [String] = []) -> (Int, Data) { let o = Onset.run("/usr/bin/curl", ["-s", "--max-time", "8", "-w", "\n%{http_code}"] + more + [u]).out; guard let c = o.lastIndex(of: 10) else { return (0, Data()) }; return (Int(String(decoding: o[(c + 1)...], as: UTF8.self)) ?? 0, Data(o[..<c])) }
         func at(_ s: LinkDesk.Share) -> String { String(s.link.split(separator: "#")[0]) }
         func ask(_ s: LinkDesk.Share, _ h: [String: Any], key: Data? = nil) -> (code: Int, head: [String: Any], body: Data) {
-            let k = key ?? s.key, m = PhoneSeal.close(PhoneSeal.pack(h), k, "link:ask")!; try! m.write(to: post); let r = curl(at(s) + "/box", ["-X", "POST", "-H", "Expect:", "--data-binary", "@" + post.path])
-            guard r.0 == 200, let (o, b) = PhoneSeal.open(r.1, k, "link:answer:" + PhoneSeal.hex(m.prefix(12))).flatMap(PhoneSeal.unpack) else { return (r.0, [:], Data()) }; return (r.0, o, b)
+            let k = key ?? s.key, m = Seal.close(Seal.pack(h), k, "link:ask")!; try! m.write(to: post); let r = curl(at(s) + "/box", ["-X", "POST", "-H", "Expect:", "--data-binary", "@" + post.path])
+            guard r.0 == 200, let (o, b) = Seal.open(r.1, k, "link:answer:" + Seal.hex(m.prefix(12))).flatMap(Seal.unpack) else { return (r.0, [:], Data()) }; return (r.0, o, b)
         }
         func who(_ n: Int) -> String { String(format: "%016x", n) }
         Tools.shared.clip.share.uses = 0; d.share([big, small, box], minutes: 60, far: false); until { d.open.count == 1 }
         guard let s = d.open.first else { check("makes a link", false, d.problem ?? "timed out"); return }
         check("a link lists its files, with folders zipped", s.items.map(\.name) == ["Holiday film é.mov", "Note.txt", "A folder.zip"] && s.id.count == 32 && s.key.count == 32)
-        let page = curl(at(s)); check("the link opens a page", page.0 == 200 && String(decoding: page.1, as: UTF8.self).contains("<html") && !String(decoding: page.1, as: UTF8.self).contains(PhoneSeal.words(s.key)))
-        let root = at(s).replacingOccurrences(of: "/" + s.id, with: ""); check("nobody gets in without the whole link", curl(root).0 == 404 && curl(root + "/" + PhoneLink.secret()).0 == 404 && curl(at(s) + "/x").0 == 404 && ask(s, ["k": "list"], key: PhoneSeal.key()).code == 403 && curl(at(s) + "/box").0 == 404)
+        let page = curl(at(s)); check("the link opens a page", page.0 == 200 && String(decoding: page.1, as: UTF8.self).contains("<html") && !String(decoding: page.1, as: UTF8.self).contains(Seal.words(s.key)))
+        let root = at(s).replacingOccurrences(of: "/" + s.id, with: ""); check("nobody gets in without the whole link", curl(root).0 == 404 && curl(root + "/" + Net.secret()).0 == 404 && curl(at(s) + "/x").0 == 404 && ask(s, ["k": "list"], key: Seal.key()).code == 403 && curl(at(s) + "/box").0 == 404)
         let list = ask(s, ["k": "list"]).head; check("the page is told what there is and how long it lasts", (list["files"] as? [[String: Any]])?.count == 3 && (list["left"] as? Double).map { $0 > 3590 && $0 <= 3600 } == true && list["whole"] as? Double == 3600, "\(list)")
         let parts = (0..<3).map { ask(s, ["k": "get", "f": 0, "i": $0, "who": who(1)]) }; check("a large file arrives whole", parts.map(\.body).reduce(Data(), +) == bytes && parts.map { $0.head["last"] as? Bool } == [false, false, true])
         check("nothing else on the Mac can be asked for", ["order", "order", "order", "gone"] == [["k": "get", "f": 9, "i": 0, "who": who(1)], ["k": "get", "f": -1, "i": 0, "who": who(1)], ["k": "get", "f": 0, "i": 0, "who": "x"], ["k": "get", "f": 1, "i": 7, "who": who(1)]].map { ask(s, $0).head["e"] as? String ?? "" })
@@ -64,7 +64,7 @@ extension SelfTest {
         d.stop(); Snapshots.pump(0.3); check("with no links left, nothing listens", curl(root).0 == 0 && d.open.isEmpty)
         // One kept from before, that ends by itself while this one runs.
         let kept = "onset-test-links", book = UserDefaults(suiteName: kept)!; defer { book.removePersistentDomain(forName: kept); try? fm.removeItem(at: fm.homeDirectoryForCurrentUser.appendingPathComponent("Library/Preferences/\(kept).plist")) }
-        let old = LinkDesk.Share(id: PhoneLink.secret(), key: PhoneSeal.key(), items: [.init(path: big.path, name: "a.mov", size: 1)], made: Date(), until: Date() + 3, uses: 0, far: false, link: "http://old/x", object: nil), stale = LinkDesk.Share(id: PhoneLink.secret(), key: PhoneSeal.key(), items: [], made: Date() - 60, until: Date() - 1, uses: 0, far: false, link: "http://old/y", object: nil)
+        let old = LinkDesk.Share(id: Net.secret(), key: Seal.key(), items: [.init(path: big.path, name: "a.mov", size: 1)], made: Date(), until: Date() + 3, uses: 0, far: false, link: "http://old/x", object: nil), stale = LinkDesk.Share(id: Net.secret(), key: Seal.key(), items: [], made: Date() - 60, until: Date() - 1, uses: 0, far: false, link: "http://old/y", object: nil)
         book.set(try? JSONEncoder().encode([old, stale]), forKey: "links.open"); let e = LinkDesk(store: book, host: "127.0.0.1", account: { nil }); e.start(); until(2) { e.moved.contains(old.id) }
         let back = e.open.first; check("links survive a relaunch, except those that ended", e.open.count == 1 && back?.id == old.id && back.map { ask($0, ["k": "list"]).code } == 200); until(6) { e.open.isEmpty }; check("a link ends by itself when its time is up", back != nil && e.open.isEmpty && book.data(forKey: "links.open") == nil); e.stop()
         check("lengths of time read well", [10, 60, 120, 1440, 10080].map(LinkDesk.span) == ["10 minutes", "1 hour", "2 hours", "1 day", "7 days"])
@@ -79,11 +79,11 @@ extension SelfTest {
         check("a storage address must be safe and complete", made("http://example.com") == nil && made("") == nil && made("https://x.com", "b", "") == nil && made("https://x.com", "b", "u", "") == nil && made("https://x.com/b/c") == nil && made("https://x.com/other") == nil && made("https://x.com?a=b") == nil && made("https://me@x.com") == nil && made(" x.r2.cloudflarestorage.com/b/ ")?.server.absoluteString == "https://x.r2.cloudflarestorage.com" && made("https://x.com/b", "")?.bucket == "b" && made("https://x.com")?.region == "auto")
         check("a signed address lasts seven days at most", demo?.address("GET", "a", seconds: 9_999_999)?.absoluteString.contains("X-Amz-Expires=604800&") == true)
         var kept: [String: Data] = [:], port: UInt16 = 0, deny = false; let key = "a made-up secret"
-        func right(_ a: PhoneAsk) -> Bool { // worked out from what arrived, not from what was sent
+        func right(_ a: WebAsk) -> Bool { // worked out from what arrived, not from what was sent
             guard let sig = a.query["X-Amz-Signature"], let at = a.query["X-Amz-Date"], a.query["X-Amz-Credential"] == "tester/\(at.prefix(8))/auto/s3/aws4_request" else { return false }
             let q = a.query.filter { $0.key != "X-Amz-Signature" }.map { Storage.safe($0.key) + "=" + Storage.safe($0.value) }.sorted().joined(separator: "&"), c = [a.method, "/" + a.path.map(Storage.safe).joined(separator: "/"), q, "host:127.0.0.1:\(port)\n", "host", "UNSIGNED-PAYLOAD"].joined(separator: "\n")
             func mac(_ k: Data, _ s: String) -> Data { Data(HMAC<SHA256>.authenticationCode(for: Data(s.utf8), using: SymmetricKey(data: k))) }
-            let k = ["auto", "s3", "aws4_request"].reduce(mac(Data(("AWS4" + key).utf8), String(at.prefix(8)))) { mac($0, $1) }; return PhoneSeal.hex(mac(k, "AWS4-HMAC-SHA256\n\(at)\n\(at.prefix(8))/auto/s3/aws4_request\n" + PhoneSeal.hex(Data(SHA256.hash(data: Data(c.utf8)))))) == sig
+            let k = ["auto", "s3", "aws4_request"].reduce(mac(Data(("AWS4" + key).utf8), String(at.prefix(8)))) { mac($0, $1) }; return Seal.hex(mac(k, "AWS4-HMAC-SHA256\n\(at)\n\(at.prefix(8))/auto/s3/aws4_request\n" + Seal.hex(Data(SHA256.hash(data: Data(c.utf8)))))) == sig
         }
         let shop = Porter(limit: 20_000_000) { a, d in
             guard right(a), !deny, a.path.first == "files" else { return .init(code: 403) }; let n = a.path.dropFirst().joined(separator: "/")
@@ -111,7 +111,7 @@ extension SelfTest {
         let s = CastStream(rate: 48000); var u: URL?, bad = false; s.ready = { u = $0; bad = $0 == nil }; guard s.start() else { check("the stream starts", false); return }
         var at = 0; let t0 = CACurrentMediaTime(), feed = Timer.scheduledTimer(withTimeInterval: 0.02, repeats: true) { _ in while Double(at) / 48000 < CACurrentMediaTime() - t0 { for i in 0..<480 { let v = Float(0.3 * sin(2 * .pi * 440 * Double(at + i) / 48000)); a[2 * i] = v; a[2 * i + 1] = v }; s.pipe.put(a, frames: 480, channels: 2); at += 480 } }
         until(8) { u != nil || bad }; guard let u else { feed.invalidate(); check("the stream starts", false); s.stop(); return }
-        check("only this Mac can open the stream", u.host == "127.0.0.1" && Onset.run("/usr/bin/curl", ["-s", "-o", "/dev/null", "-w", "%{http_code}", u.absoluteString.replacingOccurrences(of: u.pathComponents[1], with: PhoneLink.secret())]).out == Data("404".utf8))
+        check("only this Mac can open the stream", u.host == "127.0.0.1" && Onset.run("/usr/bin/curl", ["-s", "-o", "/dev/null", "-w", "%{http_code}", u.absoluteString.replacingOccurrences(of: u.pathComponents[1], with: Net.secret())]).out == Data("404".utf8))
         let q = AppCast.play(u, volume: 1); until(10) { q.currentTime().seconds > 2 }; let went = q.currentTime().seconds, stalls = q.currentItem?.accessLog()?.events.last?.numberOfStalls ?? -1
         check("one app's sound plays as a live stream", went > 2 && q.isMuted && !q.allowsExternalPlayback && stalls <= 0, String(format: "%.1f s played, %d stalls, %@", went, stalls, q.currentItem?.error?.localizedDescription ?? "no error"))
         feed.invalidate(); q.pause(); q.replaceCurrentItem(with: nil); let f = base.appendingPathComponent("cast.mp4"); try! s.heard.write(to: f); s.stop()
@@ -148,6 +148,7 @@ extension SelfTest {
             (0..<n).map { i in let c = shut?.contains(i) == true, y = turn(i); return r.see(.init(time: from + Double(i) * 0.05, box: box ?? me, far: i % 4 == 2 ? far : nil, lit: c ? [0.5, 0.6] : [4, 4.4], yaw: flat ? 0 : y * 0.8, marks: marks(y, flat: flat, shut: c))) }
         }
         var a = rule(); let l = run(&a, 40, far: 0.01, shut: 24...27); check("your face opens it after a blink", l.first == .looking && l.contains(.blink) && l.contains(.open) && l.firstIndex(of: .open)! >= 27, "\(l)")
+        var af = rule(); _ = run(&af, 28, far: 0.01, shut: 24...26); let early = af.see(.init(time: 1.42, box: me)); check("a blink counts only once the face is compared again", af.blinked && early == .looking && af.after < DoorRule.sure, "\(early) \(af.after)")
         var b = rule(); check("a photo of you doesn't", !run(&b, 400, far: 0.01).contains(.open)); var c = rule(false); check("without the blink, four matches in a row are enough", run(&c, 15, far: 0.01).firstIndex(of: .open) == 14)
         var sw = rule(); check("a photo that is tilted doesn't", !run(&sw, 200, far: 0.01, turn: { 0.6 * sin(Double($0) * 0.1) }, flat: true).contains(.open) && !sw.turned)
         var tn = rule(); check("a turned head alone doesn't open it either", !run(&tn, 80, far: 0.01, turn: { min(0.4, Double($0) * 0.02) }).contains(.open))
@@ -164,6 +165,9 @@ extension SelfTest {
         check("two people in the picture stop it", { var r = rule(); _ = run(&r, 30, far: 0.01, shut: 24...27); return r.see(.init(time: 1.5, box: me, hint: .crowd)) == .crowd && r.good == 0 && !r.blinked }())
         check("it says what would help", { var r = rule(); return r.see(.init(time: 0, box: me, hint: .closer)) == .closer && r.see(.init(time: 0.1, box: me, hint: .light)) == .light }())
         check("the limit follows your face and stays strict", DoorRule.limit([0.001, 0.002]) == 0.015 && abs(DoorRule.limit([0.01, 0.012]) - 0.018) < 0.0001 && DoorRule.limit([0.01, 0.2]) == DoorRule.highest && DoorRule.highest < 0.034 * 0.7 && DoorRule.far([0.5, 0.001, 0.02, -1]) == 0.02 && DoorRule.far([]) == nil)
+        // The face being followed.
+        func seen(_ x: Double, _ w: Double = 0.2) -> VNFaceObservation { VNFaceObservation(requestRevision: VNDetectFaceRectanglesRequestRevision3, boundingBox: CGRect(x: x, y: 0.4, width: w, height: w), roll: 0, yaw: 0, pitch: 0) }
+        do { var m = DoorEye.Mind(); m.found([seen(0.4)]); let a = m.track; m.found([seen(0.41)]); let b = m.track; m.found([seen(0.7)]); let c = m.track; m.found([]); check("a face somewhere else at once is another face", a == b && c != b && m.track != c && m.face == nil, "\(a) \(b) \(c) \(m.track)") }
         // Learning a face: it always comes to an end, and a second person can't slip in.
         func look(_ t: Double, _ y: Double, _ p: Double = 0, who: UInt8 = 1) -> DoorEye.Look { var o = DoorEye.Look(frame: .init(time: t, box: me, yaw: y, marks: marks(y)), print: Data([who])); o.yaw = y; o.pitch = p; o.count = 1; return o }
         let apart: (Data, Data) -> Float = { $0 == $1 ? 0.01 : 0.06 }; var plan = FaceStudy.Plan(), at = 0.0

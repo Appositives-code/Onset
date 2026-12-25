@@ -99,7 +99,7 @@ struct Offer: Identifiable {
         pref("Music", "music.note", \.showMedia), pref("Volume keys", "speaker.wave.2", \.replaceHUD), pref("Notifications", "bell", \.showMessages),
         pref("Calendar", "calendar", \.showCalendar), tools("Weather", "cloud.sun", [.weather]), pref("Headphones", "airpodspro", \.showDevices),
         tools("Windows", "macwindow", bundle("Windows")), tools("Capture", "camera.viewfinder", bundle("Capture")), tools("App volumes", "slider.vertical.3", [.mixer]),
-        tools("Writing", "text.cursor", bundle("Writing")), tools("iPhone", "iphone", [.phone]), tools("Assistants", "brain", [.agents])]
+        tools("Writing", "text.cursor", bundle("Writing")), tools("Assistants", "brain", [.agents])]
 }
 
 struct TourView: View {

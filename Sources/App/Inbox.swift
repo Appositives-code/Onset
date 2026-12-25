@@ -20,6 +20,8 @@ final class Inbox: ObservableObject {
     @Published var notes: [Note] = []
     @Published var badges: [Badge] = []
     @Published var unseen = 0
+    /// Someone looked. Says so only when it changes something, because every page listens.
+    func read() { if unseen != 0 { unseen = 0 } }
     var unread: Int { badges.reduce(0) { $0 + $1.count } }
     private let q = DispatchQueue(label: "app.cove.inbox", qos: .utility)
     private var timer: DispatchSourceTimer?, visible = Set<String>(), ticks = 0

@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// The window's frame: a floating glass sidebar, and the page beside it on a wash of its area's color.
+/// The window's frame: a floating glass sidebar, and the page beside it on one sheet of frosted glass.
 struct Shell: View {
     @ObservedObject var nav: Nav
     @ObservedObject var prefs = Prefs.shared
@@ -17,7 +17,7 @@ struct Shell: View {
             sidebar.frame(width: Self.side).padding(.leading, 10).padding(.vertical, 10)
             page.environment(\.page, nav.page).environment(\.hue, hue).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
-        .background { ZStack { SkinFill(skin: prefs.windowSkin); if prefs.windowSkin.finish == .system { Wash(hue: hue) } }.animation(.easeInOut(duration: 0.45), value: hue) }
+        .background { ZStack { SkinFill(skin: prefs.windowSkin); if prefs.windowSkin.finish == .system { FrostSheet() } } }
         .ignoresSafeArea().tint(Theme.accentDeep).accentColor(Theme.accentDeep)
         .background { Button("Search") { searching = true }.keyboardShortcut("f").opacity(0).accessibilityHidden(true) }
     }
@@ -33,7 +33,9 @@ struct Shell: View {
         case .music: MusicPage()
         case .lock: LockPage()
         case .weather: WeatherPage()
-        case .phone: PhoneSettings()
+        case .wallpaper: WallpaperPage()
+        case .airdrop: AirPage()
+        case .face: FacePage()
         case .utilities: UtilitiesPage()
         case .convert: ConvertPage()
         case .launcher: LauncherPage()
@@ -62,12 +64,12 @@ struct Shell: View {
         let on = nav.page == p
         return Button { withAnimation(Island.calm ? nil : .spring(response: 0.34, dampingFraction: 0.92)) { nav.find = ""; nav.page = p } } label: {
             HStack(spacing: 9) {
-                Image(systemName: p.symbol).font(.system(size: 13, weight: .medium)).frame(width: 20).foregroundStyle(on ? AnyShapeStyle(.white) : AnyShapeStyle(p.hue.ink))
-                Text(p.title).foregroundStyle(on ? AnyShapeStyle(.white) : AnyShapeStyle(.primary)); Spacer(minLength: 0)
-                if let n = badge(p) { Text(n).font(.system(size: 10.5, weight: .semibold)).monospacedDigit().foregroundStyle(on ? AnyShapeStyle(p.hue.ink) : AnyShapeStyle(.white)).padding(.horizontal, 6).frame(minWidth: 17, minHeight: 17).background(on ? AnyShapeStyle(.white) : AnyShapeStyle(p.hue.fill), in: Capsule()) }
+                Image(systemName: p.symbol).font(.system(size: 13, weight: .medium)).frame(width: 20).foregroundStyle(p.hue.ink)
+                Text(p.title).foregroundStyle(.primary); Spacer(minLength: 0)
+                if let n = badge(p) { Text(n).font(.system(size: 10.5, weight: .semibold)).monospacedDigit().foregroundStyle(.white).padding(.horizontal, 6).frame(minWidth: 17, minHeight: 17).background(p.hue.fill, in: Capsule()) }
             }
             .font(.system(size: 13, weight: on ? .semibold : .regular)).padding(.horizontal, 9).frame(height: 27)
-            .background { if on { RoundedRectangle(cornerRadius: 10, style: .continuous).fill(p.hue.fill).matchedGeometryEffect(id: "pill", in: space) } }.contentShape(Rectangle())
+            .background { if on { GlassPill(corner: 10).matchedGeometryEffect(id: "pill", in: space) } }.contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
     }
     /// What needs a look: permissions that switched-on features are waiting for, and an update.
@@ -98,16 +100,17 @@ private struct SidePane: ViewModifier {
         else { content.background { s.fill(.ultraThinMaterial) }.overlay { s.strokeBorder(Color.primary.opacity(0.08), lineWidth: 1).allowsHitTesting(false) }.clipShape(s) }
     }
 }
-/// The first light of a page: its color, coming up from behind the header.
-struct Wash: View {
-    let hue: Hue
+/// The sheet the pages lie on: what is behind the window, frosted, with enough of a tone to read on. Without see-through windows it is a plain page.
+struct FrostSheet: View {
     @Environment(\.colorScheme) private var scheme
     var body: some View {
-        let dark = scheme == .dark
-        ZStack(alignment: .top) {
-            Theme.pair(NSColor(srgbRed: 0.085, green: 0.092, blue: 0.115, alpha: 1), NSColor(srgbRed: 0.955, green: 0.962, blue: 0.975, alpha: 1))
-            RadialGradient(colors: [hue.glow.opacity(dark ? 0.30 : 0.24), hue.glow.opacity(0)], center: UnitPoint(x: 0.12, y: -0.1), startRadius: 0, endRadius: 520)
-            RadialGradient(colors: [hue.late.opacity(dark ? 0.20 : 0.15), hue.late.opacity(0)], center: UnitPoint(x: 0.85, y: -0.15), startRadius: 0, endRadius: 460)
-        }.allowsHitTesting(false).accessibilityHidden(true)
+        if Island.solid { Color(nsColor: .windowBackgroundColor) }
+        else { ZStack { Behind(kind: .sidebar); scheme == .dark ? Color(red: 0.04, green: 0.05, blue: 0.07).opacity(0.34) : Color.white.opacity(0.30) }.allowsHitTesting(false).accessibilityHidden(true) }
     }
+}
+/// What is chosen, as a piece of clear glass.
+struct GlassPill: View {
+    let corner: CGFloat
+    @Environment(\.colorScheme) private var scheme
+    var body: some View { let s = RoundedRectangle(cornerRadius: corner, style: .continuous), dark = scheme == .dark; s.fill(.white.opacity(dark ? 0.15 : 0.75)).overlay { s.strokeBorder(.white.opacity(dark ? 0.2 : 0.95), lineWidth: 0.8) }.shadow(color: .black.opacity(dark ? 0.18 : 0.1), radius: 3, y: 1) }
 }

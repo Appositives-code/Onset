@@ -50,7 +50,7 @@ final class LinkDesk: ObservableObject {
     func share(_ files: [URL], minutes: Int? = nil, far: Bool? = nil) {
         let s = Tools.shared.clip.share, fm = FileManager.default, l = files.filter { $0.isFileURL && fm.fileExists(atPath: $0.path) }, far = far ?? s.far, m = minutes ?? s.minutes
         guard !l.isEmpty else { if store != nil { Banner.shared.show("There is nothing on the shelf", symbol: "link") }; return }
-        guard sending == nil else { return }; problem = nil; let id = PhoneLink.secret(), box = folder.appendingPathComponent(id, isDirectory: true); if far { sending = 0 }
+        guard sending == nil else { return }; problem = nil; let id = Net.secret(), box = folder.appendingPathComponent(id, isDirectory: true); if far { sending = 0 }
         DispatchQueue.global(qos: .userInitiated).async {
             let got = Self.pack(l, box, one: far); DispatchQueue.main.async {
                 guard let got else { self.fail("Those files couldn't be packed.", box); return }
@@ -78,16 +78,16 @@ final class LinkDesk: ObservableObject {
 
     private func give(_ items: [Share.Item], _ id: String, _ m: Int, _ uses: Int, _ box: URL) {
         ready { [self] in
-            guard let a = at else { fail("This Mac isn't on a network right now.", box); return }; let k = PhoneSeal.key(), now = Date()
+            guard let a = at else { fail("This Mac isn't on a network right now.", box); return }; let k = Seal.key(), now = Date()
             add(Share(id: id, key: k, items: items, made: now, until: now + Double(m) * 60, uses: uses, far: false, link: Self.near(a, id, k), object: nil), m)
         }
     }
-    static func near(_ a: (host: String, port: UInt16), _ id: String, _ k: Data) -> String { "http://\(a.host):\(a.port)/\(id)#\(PhoneSeal.words(k))" }
+    static func near(_ a: (host: String, port: UInt16), _ id: String, _ k: Data) -> String { "http://\(a.host):\(a.port)/\(id)#\(Seal.words(k))" }
     /// Opens the way in, once.
     private func ready(_ then: @escaping () -> Void) {
         if at != nil { then(); return }; waiting.append(then); guard porter == nil else { return }
         func go() { let l = waiting; waiting = []; l.forEach { $0() } }
-        guard let h = fixed ?? PhoneLink.address() else { go(); return }
+        guard let h = fixed ?? Net.address() else { go(); return }
         let p = Porter(limit: 4096) { [weak self] a, d in self?.answer(a, d) ?? .init(code: 404) }; porter = p
         p.open(inside: h == "127.0.0.1", port: fixed == nil ? Self.port : nil) { [weak self] n in guard let self, self.porter === p else { return }; if let n { self.at = (h, n); self.rename() } else { self.porter = nil }; go() }
     }
@@ -100,20 +100,20 @@ final class LinkDesk: ObservableObject {
     private func keep() { guard let store else { return }; if open.isEmpty { store.removeObject(forKey: "links.open") } else if let j = try? JSONEncoder().encode(open) { store.set(j, forKey: "links.open") }; store.set(ending, forKey: "links.ending") }
 
     /// Runs on the porter's queue. The files themselves only ever leave sealed, with the key that is in the link.
-    private func answer(_ a: PhoneAsk, _ d: Data) -> Porter.Reply {
+    private func answer(_ a: WebAsk, _ d: Data) -> Porter.Reply {
         guard let t = a.path.first, t.count == 32 else { return .init(code: 404) }; let gone = Porter.Reply(code: 404, type: Porter.html, body: Data(LinkPage.ended.utf8), more: Porter.strict)
         guard let s = mine[t], s.until > Date() else { return a.method == "GET" ? gone : .init(code: 404) }
         if a.method == "GET", a.path.count == 1 { return .init(type: Porter.html, body: Data(LinkPage.html.utf8), more: Porter.strict) }
         guard a.method == "POST", a.path.count == 2, a.path[1] == "box" else { return .init(code: 404) }
-        guard let (h, _) = PhoneSeal.open(d, s.key, "link:ask").flatMap(PhoneSeal.unpack) else { return .init(code: 403) }; let mark = "link:answer:" + PhoneSeal.hex(d.prefix(12))
-        func say(_ o: [String: Any], _ b: Data = Data()) -> Porter.Reply { PhoneSeal.close(PhoneSeal.pack(o, b), s.key, mark).map { .init(type: "application/octet-stream", body: $0) } ?? .init(code: 400) }
+        guard let (h, _) = Seal.open(d, s.key, "link:ask").flatMap(Seal.unpack) else { return .init(code: 403) }; let mark = "link:answer:" + Seal.hex(d.prefix(12))
+        func say(_ o: [String: Any], _ b: Data = Data()) -> Porter.Reply { Seal.close(Seal.pack(o, b), s.key, mark).map { .init(type: "application/octet-stream", body: $0) } ?? .init(code: 400) }
         switch h["k"] as? String {
         case "list": return say(["files": s.items.map { ["name": $0.name, "size": $0.size] as [String: Any] }, "left": max(0, s.until.timeIntervalSinceNow), "whole": s.until.timeIntervalSince(s.made)])
         case "get":
             guard let f = h["f"] as? Int, s.items.indices.contains(f), let i = h["i"] as? Int, i >= 0, let w = h["who"] as? String, w.count == 16 else { return say(["e": "order"]) }
             guard take(s, f, w) else { return say(["e": "used"]) }
             guard let (d, last) = Self.read(s.items[f].path, i) else { return say(["e": "gone"]) }
-            if last { done(s, f, w) }; let kind = PhonePageKinds.of(s.items[f].name); return say(["last": last, "type": kind], d)
+            if last { done(s, f, w) }; let kind = FileKinds.of(s.items[f].name); return say(["last": last, "type": kind], d)
         default: return say(["e": "order"])
         }
     }
@@ -170,13 +170,13 @@ final class LinkDesk: ObservableObject {
     }
     private func tick() {
         for s in open where s.until <= Date() { end(s) }; clock?.invalidate(); clock = nil; guard !open.isEmpty || !ending.isEmpty else { return }
-        if fixed == nil, let a = at, let h = PhoneLink.address(), h != a.host { at = (h, a.port); rename() } else if at == nil, open.contains(where: { !$0.far }) { ready {} }
+        if fixed == nil, let a = at, let h = Net.address(), h != a.host { at = (h, a.port); rename() } else if at == nil, open.contains(where: { !$0.far }) { ready {} }
         let next = min(60, max(1, open.map(\.until.timeIntervalSinceNow).min() ?? 60)); clock = Timer.scheduledTimer(withTimeInterval: next, repeats: false) { [weak self] _ in self?.tick() }; clock?.tolerance = next > 10 ? 2 : 0.2
     }
     /// For pictures only.
     func pose(_ l: [Share]) { open = l }
 }
-enum PhonePageKinds { static func of(_ n: String) -> String { ["jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "gif": "image/gif", "heic": "image/heic", "webp": "image/webp", "pdf": "application/pdf"][(n as NSString).pathExtension.lowercased()] ?? "application/octet-stream" } }
+enum FileKinds { static func of(_ n: String) -> String { ["jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "gif": "image/gif", "heic": "image/heic", "webp": "image/webp", "pdf": "application/pdf"][(n as NSString).pathExtension.lowercased()] ?? "application/octet-stream" } }
 
 /// The word on the shelf that makes a link, with how long it should last.
 struct LinkWord: View {

@@ -31,9 +31,9 @@ struct Storage: Equatable {
         let path = "/" + ([bucket] + object.split(separator: "/").map(String.init)).filter { !$0.isEmpty }.map(Self.safe).joined(separator: "/")
         var q = extra; q["X-Amz-Algorithm"] = "AWS4-HMAC-SHA256"; q["X-Amz-Credential"] = "\(user)/\(scope)"; q["X-Amz-Date"] = at; q["X-Amz-Expires"] = "\(min(max(1, seconds), Self.longest))"; q["X-Amz-SignedHeaders"] = "host"
         let query = q.map { (Self.safe($0.key), Self.safe($0.value)) }.sorted { $0.0 < $1.0 }.map { $0.0 + "=" + $0.1 }.joined(separator: "&")
-        let ask = [method, path, query, "host:" + host, "", "host", "UNSIGNED-PAYLOAD"].joined(separator: "\n"), sum = PhoneSeal.hex(Data(SHA256.hash(data: Data(ask.utf8))))
+        let ask = [method, path, query, "host:" + host, "", "host", "UNSIGNED-PAYLOAD"].joined(separator: "\n"), sum = Seal.hex(Data(SHA256.hash(data: Data(ask.utf8))))
         let key = ["s3", "aws4_request"].reduce(Self.mac(Self.mac(Data(("AWS4" + secret).utf8), day), region)) { Self.mac($0, $1) }
-        let sign = PhoneSeal.hex(Self.mac(key, ["AWS4-HMAC-SHA256", at, scope, sum].joined(separator: "\n")))
+        let sign = Seal.hex(Self.mac(key, ["AWS4-HMAC-SHA256", at, scope, sum].joined(separator: "\n")))
         return URL(string: "\(server.scheme ?? "https")://\(host)\(path)?\(query)&X-Amz-Signature=\(sign)")
     }
     /// The address people open. The file arrives under its own name.
@@ -55,7 +55,7 @@ struct Storage: Equatable {
     }
     /// Sends a small file, reads it back and deletes it.
     func check(_ then: @escaping (String?) -> Void) {
-        let o = "onset/check-" + PhoneLink.secret(), f = FileManager.default.temporaryDirectory.appendingPathComponent("onset-link-" + UUID().uuidString), d = Data("Onset".utf8)
+        let o = "onset/check-" + Net.secret(), f = FileManager.default.temporaryDirectory.appendingPathComponent("onset-link-" + UUID().uuidString), d = Data("Onset".utf8)
         guard (try? d.write(to: f)) != nil else { then("A test file couldn't be made."); return }
         send(f, as: o) { bad in
             try? FileManager.default.removeItem(at: f); guard bad == nil, let u = link(o, name: "check.txt", seconds: 300) else { then(bad ?? "That storage address isn't right."); return }

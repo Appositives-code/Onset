@@ -190,7 +190,6 @@ private struct ClipOptions: View {
         case .finderCut: Switch("Paste copied pictures as files", $t.clip.cutPictures)
         case .finderNew: Field("File name", $t.clip.newName, "Untitled.txt"); Text("The second shortcut opens a list with Word, Markdown, web and other files, and your own templates.").font(.system(size: 11.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true); HStack { Button("Open the Templates folder") { OwnFolder.templates.show() }.controlSize(.small); Spacer() }
         case .shelfNear: Switch("Shake to open", $t.clip.shake); Switch("Hold Shift while dragging to open", $t.clip.shiftShelf)
-        case .phone: PhoneOptions()
         case .links: LinkOptions()
         case .diskImages: Switch("Move the disk image to the Trash", $t.clip.trashImage); Switch("Install for this user only", $t.clip.userApps)
         default: EmptyView()

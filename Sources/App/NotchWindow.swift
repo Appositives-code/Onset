@@ -2,11 +2,13 @@ import AppKit
 import SwiftUI
 
 final class NotchModel: ObservableObject {
-    enum Tab: String, CaseIterable { case now, calendar, inbox, shelf, convert, timer, activity, power, tools, agents, notes, mixer, camera, weather, phone
-        var symbol: String { ["phone": "iphone", "weather": "cloud.sun", "agents": "brain", "notes": "note.text", "mixer": "slider.vertical.3", "camera": "web.camera", "now": "play.circle", "calendar": "calendar", "convert": "arrow.triangle.2.circlepath", "inbox": "bell", "shelf": "tray", "timer": "timer", "activity": "waveform.path.ecg", "power": "gauge.with.dots.needle.50percent", "tools": "wrench.and.screwdriver"][rawValue]! }
-        var title: String { ["phone": "Phone", "weather": "Weather", "agents": "Agents", "notes": "Notes", "mixer": "Mixer", "camera": "Camera", "now": "Now", "calendar": "Calendar", "convert": "Convert", "inbox": "Inbox", "shelf": "Shelf", "timer": "Timer", "activity": "Activity", "power": "Power", "tools": "Tools"][rawValue]! }
+    enum Tab: String, CaseIterable {
+        /// From the most useful to the least, which is also their order in the island.
+        case now, inbox, calendar, shelf, timer, weather, convert, tools, mixer, activity, power, notes, agents, camera
+        var symbol: String { ["weather": "cloud.sun", "agents": "brain", "notes": "note.text", "mixer": "slider.vertical.3", "camera": "web.camera", "now": "play.circle", "calendar": "calendar", "convert": "arrow.triangle.2.circlepath", "inbox": "bell", "shelf": "tray", "timer": "timer", "activity": "waveform.path.ecg", "power": "gauge.with.dots.needle.50percent", "tools": "wrench.and.screwdriver"][rawValue]! }
+        var title: String { ["weather": "Weather", "agents": "Agents", "notes": "Notes", "mixer": "Mixer", "camera": "Camera", "now": "Now", "calendar": "Calendar", "convert": "Convert", "inbox": "Inbox", "shelf": "Shelf", "timer": "Timer", "activity": "Activity", "power": "Power", "tools": "Tools"][rawValue]! }
         /// These appear only while their feature is on.
-        var feat: Feat? { switch self { case .agents: return .agents; case .notes: return .scratchpad; case .mixer: return .mixer; case .camera: return .camera; case .weather: return .weather; case .phone: return .phone; default: return nil } }
+        var feat: Feat? { switch self { case .agents: return .agents; case .notes: return .scratchpad; case .mixer: return .mixer; case .camera: return .camera; case .weather: return .weather; default: return nil } }
         /// The tabs to show, in the chosen order. At least one always stays.
         static func shown(_ l: NotchLook) -> [Tab] {
             let first = l.tabOrder.compactMap(Tab.init(rawValue:)), all = first + allCases.filter { !first.contains($0) }, keep = all.filter { $0.feat.map(Tools.shared.has) ?? true }.filter { !l.hiddenTabs.contains($0.rawValue) }
@@ -16,6 +18,21 @@ final class NotchModel: ObservableObject {
     /// The page is built and waiting, just before the island opens and until it has closed.
     @Published var warm = false
     @Published var tab: Tab = .now
+    /// The page someone is about to choose, built out of sight. Building one takes longer than a frame, so the choice itself then only has to show it.
+    @Published private(set) var next: Tab?
+    /// The page just left. It fades and is taken apart once the new one has arrived, because that too takes longer than a frame.
+    @Published private(set) var last: Tab?
+    private var sweep: DispatchWorkItem?
+    /// Every page that exists right now, the chosen one first.
+    var pages: [Tab] { var l = [tab]; for t in [last, next] { if let t, !l.contains(t) { l.append(t) } }; return l }
+    private var aim: DispatchWorkItem?
+    /// The pointer rests on a page's icon, or fingers begin to swipe toward it. Never the camera, which would switch on.
+    func ready(_ t: Tab?, after wait: Double = 0.03) {
+        aim?.cancel(); guard let t else { let w = DispatchWorkItem { [weak self] in self?.next = nil }; aim = w; DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: w); return }
+        guard open, t != .camera, t != tab, t != next else { return }
+        let w = DispatchWorkItem { [weak self] in guard let self, self.open, t != self.tab else { return }; self.next = t }; aim = w; DispatchQueue.main.asyncAfter(deadline: .now() + wait, execute: w)
+    }
+    func beside(_ n: Int) -> Tab? { let l = Tab.shown(Prefs.shared.look); guard let i = l.firstIndex(of: tab), l.indices.contains(i + n) else { return nil }; return l[i + n] }
     /// The pointer rests on the closed notch, which swells a little to say so.
     @Published var near = false
     /// Whether what lies behind the glass is bright enough for dark words. It takes a clear change to switch, so it never flickers.
@@ -37,12 +54,13 @@ final class NotchModel: ObservableObject {
     init(notch: CGSize, real: Bool, hangs: Bool? = nil) { self.notch = notch; self.real = real; self.hangs = hangs ?? real }
     func pick(_ t: Tab) {
         let l = Tab.shown(Prefs.shared.look); picked = Date(); guard t != tab else { return }
-        way = (l.firstIndex(of: t) ?? 0) >= (l.firstIndex(of: tab) ?? 0) ? 1 : -1; withAnimation(.spring(response: 0.3, dampingFraction: 0.9)) { tab = t }
+        way = (l.firstIndex(of: t) ?? 0) >= (l.firstIndex(of: tab) ?? 0) ? 1 : -1; aim?.cancel(); sweep?.cancel(); let old = tab
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.9)) { tab = t; next = nil; last = old == .camera ? nil : old }
+        let w = DispatchWorkItem { [weak self] in self?.last = nil }; sweep = w; DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: w)
     }
     /// Goes to a neighboring page. Returns false at either end.
     @discardableResult func turn(_ n: Int) -> Bool {
-        let l = Tab.shown(Prefs.shared.look); guard let i = l.firstIndex(of: tab), l.indices.contains(i + n) else { return false }
-        pick(l[i + n]); return true
+        guard let t = beside(n) else { return false }; pick(t); return true
     }
     /// Space above the island. One that is a notch touches the edge.
     var top: CGFloat { hangs ? 0 : Island.gap }
@@ -50,12 +68,9 @@ final class NotchModel: ObservableObject {
     var round: CGFloat { hangs ? (notch.height * 0.36).rounded() : notch.height / 2 }
     var lip: CGFloat { hangs ? max(3, (notch.height * 0.12).rounded()) : 0 }
     /// How tall the open island is on this page. Below a real notch the contents start under the camera.
-    /// The row of pages, which the player leaves out until the pointer goes back up to the top edge.
-    @Published var strip = false
-    var bare: Bool { tab == .now && !strip && !NSWorkspace.shared.isVoiceOverEnabled }
     /// How tall the open island is right now.
-    var openHeight: CGFloat { height(Island.page(tab), bar: !bare) }
-    func height(_ content: CGFloat, bar: Bool = true) -> CGFloat { Island.open(content, bar: bar) + (real ? notch.height - Island.pad + 6 : 0) }
+    var openHeight: CGFloat { height(Island.page(tab)) }
+    func height(_ content: CGFloat, bar: Bool = true) -> CGFloat { Island.open(content, bar: bar) + (real ? notch.height - Island.head + 6 : 0) }
 }
 
 final class NotchPanel: NSPanel {
@@ -80,8 +95,6 @@ final class NotchController {
     private var drag = CGSize.zero, spent = false, listing = false
     /// Opened from a menu or a shortcut, so it waits for the pointer instead of closing at once.
     private var waiting = false
-    /// The pointer has been down in the open island.
-    private var dipped = false
 
     init(screen: NSScreen) {
         self.screen = screen
@@ -108,21 +121,16 @@ final class NotchController {
     }
     /// Whether a point is on the drop rather than the notch.
     private func onDrop(_ p: NSPoint) -> Bool { model.side > 0 && !model.open && p.x > screen.frame.midX + model.shape.width / 2 - 6 }
-    private var showingMessage: Bool { switch Activities.shared.current { case .message, .update, .arrived, .link: return true; default: return false } }
+    private var showingMessage: Bool { switch Activities.shared.current { case .message, .update: return true; default: return false } }
     /// Dragging files onto the notch opens the shelf.
     func fileDragged() {
         guard !model.open, Tour.shared.step == nil, !Activities.shared.locked, hot(Self.pointer(), slack: 24) else { return }
-        openWork?.cancel(); openWork = nil; setOpen(true, [.convert, .phone].contains(model.tab) ? model.tab : .shelf)
+        openWork?.cancel(); openWork = nil; setOpen(true, model.tab == .convert ? .convert : .shelf)
     }
     func mouseMoved() {
         let p = Self.pointer(), inside = hot(p, slack: model.open ? 14 : 0)
         if panel.ignoresMouseEvents == inside { panel.ignoresMouseEvents = !inside }
         let near = inside && !model.open && Tour.shared.step == nil && !Activities.shared.locked
-        if model.open, inside, Tour.shared.step == nil {
-            // Down into the page first, then back up: a click on the notch alone doesn't bring the row out.
-            let deep = screen.frame.maxY - p.y - (model.real ? model.notch.height : 0)
-            if deep > 44 { dipped = true } else if deep < 20, dipped, model.bare { withAnimation(Theme.spring) { model.strip = true } }
-        }
         if near, !model.near { prepare() } else if !near, model.near, !model.open { cooling() }
         if near != model.near { withAnimation(.spring(response: 0.28, dampingFraction: 0.75)) { model.near = near } }
         if inside {
@@ -132,7 +140,7 @@ final class NotchController {
                     guard let self else { return }; self.openWork = nil; let p = Self.pointer()
                     if self.hot(p, slack: 0) { self.setOpen(true, self.onDrop(p) ? self.model.second?.tab : nil) }
                 }
-                openWork = w; DispatchQueue.main.asyncAfter(deadline: .now() + min(1.5, max(0.05, Prefs.shared.look.hoverDelay)), execute: w)
+                openWork = w; DispatchQueue.main.asyncAfter(deadline: .now() + min(1.5, max(0.03, Prefs.shared.look.hoverDelay)), execute: w)
             }
         } else {
             openWork?.cancel(); openWork = nil
@@ -149,12 +157,25 @@ final class NotchController {
     func open(_ t: NotchModel.Tab? = nil) { if model.open { if let t { model.pick(t) } } else { setOpen(true, t) }; waiting = model.open }
     func clickedAway() { if model.open, waiting, !hot(Self.pointer(), slack: 14) { setOpen(false) } }
     /// Builds the page out of sight. It happens as the pointer arrives, so a click has nothing left to wait for.
-    func prepare() { cool?.cancel(); cool = nil; guard !model.warm else { return }; model.warm = true; panel.contentView?.layoutSubtreeIfNeeded(); CATransaction.flush() }
-    private func cooling() { cool?.cancel(); let w = DispatchWorkItem { [weak self] in guard let self, !self.model.open else { return }; self.model.warm = false }; cool = w; DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: w) }
+    func prepare() { settle(); warmUp() }
+    /// The first time a page is drawn takes longer than a frame. So each is drawn once, out of sight, while nobody is near the notch.
+    private var home: NotchModel.Tab?
+    func rehearse() { guard home == nil, !model.open, !model.warm else { return }; home = model.tab; rehearse(NotchModel.Tab.shown(Prefs.shared.look).filter { $0 != .camera }[...]) }
+    private func rehearse(_ l: ArraySlice<NotchModel.Tab>) {
+        guard home != nil else { return }; guard let t = l.first, !model.open, !model.near, Tour.shared.step == nil, !Activities.shared.locked else { settle(); return }
+        turnUnseen(t); if model.warm { panel.contentView?.layoutSubtreeIfNeeded(); CATransaction.flush() } else { warmUp() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in self?.rehearse(l.dropFirst()) }
+    }
+    /// Back to the page it was on.
+    private func settle() { guard let h = home else { return }; home = nil; turnUnseen(h); cooling() }
+    /// To another page while nobody sees it. Without this, the marker in the row of icons glides there and the whole notch is drawn again at every step.
+    private func turnUnseen(_ t: NotchModel.Tab) { var a = Transaction(); a.disablesAnimations = true; withTransaction(a) { model.tab = t } }
+    private func warmUp() { cool?.cancel(); cool = nil; guard !model.warm else { return }; model.warm = true; panel.contentView?.layoutSubtreeIfNeeded(); CATransaction.flush() }
+    private func cooling() { cool?.cancel(); let w = DispatchWorkItem { [weak self] in guard let self, !self.model.open else { return }; self.model.warm = false }; cool = w; DispatchQueue.main.asyncAfter(deadline: .now() + 6, execute: w) }
     /// Opens on the page asked for. Otherwise on the one that goes with what the notch is showing, unless a page was just chosen by hand.
     func setOpen(_ on: Bool, _ tab: NotchModel.Tab? = nil) {
         guard on != model.open, !(on && (Activities.shared.locked || Tour.shared.step != nil)) else { return }
-        Stats.shared.watchers += on ? 1 : -1; waiting = false; dipped = false; if on { model.strip = false }
+        settle(); Stats.shared.watchers += on ? 1 : -1; waiting = false
         if on {
             let shown = NotchModel.Tab.shown(Prefs.shared.look)
             if let t = tab { model.tab = t; model.picked = Date() } else if Date().timeIntervalSince(model.picked) > 20, let t = Live.now.first?.tab, shown.contains(t) { model.tab = t }
@@ -162,7 +183,7 @@ final class NotchController {
         }
         // Building a page takes longer than one frame, so it is done first, out of sight. Turning back halfway then finds it still there.
         if on { prepare() }
-        withAnimation(Theme.spring) { model.open = on; model.pull = 0; model.near = false }
+        withAnimation(Theme.spring) { model.open = on; model.pull = 0; model.near = false }; if !on { model.ready(nil) }
         if on { cool?.cancel(); cool = nil } else { cooling() }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in self?.mouseMoved() }
     }
@@ -183,6 +204,7 @@ final class NotchController {
         drag.width += e.scrollingDeltaX; drag.height += e.scrollingDeltaY * (e.isDirectionInvertedFromDevice ? 1 : -1)
         guard !spent else { return true }
         let across = abs(drag.width) > abs(drag.height) * 1.6
+        if across, model.open, abs(drag.width) > 8, abs(drag.width) <= 60 { model.ready(model.beside(drag.width < 0 ? 1 : -1), after: 0) }
         if across, abs(drag.width) > 60 { spent = true; swiped(drag.width < 0 ? 1 : -1) }
         else if drag.height < -22, !model.open, Activities.shared.current != nil { spent = true; Activities.shared.dismiss() }
         else if drag.height > 26, !model.open { spent = true; if Prefs.shared.openOnHover { setOpen(true) } }
@@ -216,8 +238,6 @@ final class NotchController {
         case .update: a.dismiss(); MainWindow.shared.nav.tab = .about; MainWindow.shared.show(.settings)
         case .event(let t, _): if let u = CalendarStore.shared.items.first(where: { $0.title == t })?.link { a.dismiss(); NSWorkspace.shared.open(u) } else { setOpen(true) }
         case .converted: a.dismiss(); setOpen(true, .convert)
-        case .link(let u): a.dismiss(); NSWorkspace.shared.open(u)
-        case .arrived(let u, _): a.dismiss(); if Tools.shared.phone.shelf { setOpen(true, .shelf) } else { NSWorkspace.shared.activateFileViewerSelecting([u]) }
         case .timerDone: a.dismiss()
         default: setOpen(true, onDrop(Self.pointer()) ? model.second?.tab : nil)
         }
@@ -233,7 +253,7 @@ final class NotchManager {
     /// Waits for a slider to settle before making new windows.
     func rebuildSoon() { soon?.cancel(); let w = DispatchWorkItem { [weak self] in self?.rebuild() }; soon = w; DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: w) }
     func start() {
-        started = true; rebuild()
+        started = true; rebuild(); DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in if !KeyTap.quiet { self?.controllers.first?.rehearse() } }
         let move: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .leftMouseUp]
         monitors.append(NSEvent.addGlobalMonitorForEvents(matching: move) { [weak self] _ in self?.controllers.forEach { $0.mouseMoved() }; Launcher.shared.pointer(NSEvent.mouseLocation) } as Any)
         monitors.append(NSEvent.addLocalMonitorForEvents(matching: move) { [weak self] e in self?.controllers.forEach { $0.mouseMoved() }; Launcher.shared.pointer(NSEvent.mouseLocation); return e } as Any)
@@ -268,10 +288,10 @@ final class NotchManager {
         controllers.forEach { $0.setOpen(false) }
         Activities.shared.locked = true
         guard Prefs.shared.lockScreen else { return }
-        raise(); Activities.shared.present(.lock(true), for: 2); LockCards.shared.show()
+        raise(); Activities.shared.present(.lock(true), for: 2); LiveWall.shared.locked(); LockCards.shared.show()
     }
     func unlocked() {
-        Activities.shared.locked = false; LockCards.shared.hide()
+        Activities.shared.locked = false; LockCards.shared.hide(); LiveWall.shared.unlocked()
         rebuild() // fresh panels return to the normal desktop layer
         if Prefs.shared.lockScreen { Activities.shared.present(.lock(false), for: 1.6) }
     }

@@ -246,7 +246,6 @@ extension Act {
         Act(id: "mic.toggle", title: "Mute or unmute the microphone", feat: .micKey, usual: k(46, ctlBit | optBit)) { MicMute.shared.toggle() },
         Act(id: "ears.next", title: "Next listening mode", feat: .earModes, usual: nil) { EarModes.shared.next() },
         Act(id: "awake.toggle", title: "Keep awake on or off", feat: .awakeRules, usual: nil) { if Power.shared.awake { Awake.shared.stop() } else { Awake.shared.start(minutes: Tools.shared.energy.rules.minutes) } },
-        Act(id: "phone.open", title: "Show the code for your phone", feat: .phone, usual: nil) { NotchManager.shared.open(.phone) },
         Act(id: "screen.off", title: "Turn off the display with the pointer", feat: .displays, usual: nil) { ScreenSwitch.shared.turnOffHere() },
         Act(id: "screens.on", title: "Turn every display back on", feat: .displays, usual: nil) { ScreenSwitch.shared.all() },
         Act(id: "links.shelf", title: "Copy a link to what's on the shelf", feat: .links, usual: nil) { LinkDesk.shared.share(Shelf.shared.files) },
@@ -261,7 +260,7 @@ extension Act {
         .appUpdates: { $0 ? AppUpdates.shared.start() : AppUpdates.shared.stop() }, .autoClean: { $0 ? AutoClean.shared.start() : AutoClean.shared.stop() }, .trashWatch: { $0 ? TrashWatch.shared.start() : TrashWatch.shared.stop() },
         .readouts: { _ in Readings.shared.refresh() }, .alerts: { $0 ? Alerts.shared.start() : Alerts.shared.stop() }, .lyrics: { $0 ? Lyrics.shared.start() : Lyrics.shared.stop() }, .downloads: { $0 ? Downloads.shared.start() : Downloads.shared.stop() },
         .agents: { $0 ? Agents.shared.start() : Agents.shared.stop() }, .watchArea: { if !$0 { AreaWatch.shared.stop() } }, .companion: { $0 ? Companion.shared.start() : Companion.shared.stop() }, .weather: { $0 ? Weather.shared.start() : Weather.shared.stop() },
-        .phone: { on in if !on { PhoneLink.shared.close() } else if Tools.shared.phone.keep { PhoneLink.shared.open() } }, .corners: { $0 ? Corners.shared.start() : Corners.shared.stop() }]
+        .corners: { $0 ? Corners.shared.start() : Corners.shared.stop() }]
     static func soundChanged() { SoundDesk.shared.refresh(); if Tools.shared.has(.mixer) { Mixer.shared.refresh() } }
     static func energyChanged() { Awake.shared.refresh(); FaceDoor.shared.refresh(); if Tools.shared.has(.extraBright) { ExtraBright.shared.start() } }
     static func monitorChanged() { Readings.shared.refresh(); MovingCovers.shared.refresh() }

@@ -8,7 +8,7 @@ enum Feat: String, Codable, CaseIterable, Identifiable {
     case layouts, edgeSnap, dragWindows, switcher, dockPreview, dockClick, greenButton, quitOnClose, spaceOrder
     case reverseScroll, smoothScroll, linearScroll, fastScroll, sideScroll, zoomScroll, focusFollows, noAcceleration, sideButtons, buttonKeys, middleClick, clickFilter
     case keyFilter, superKey, snippets, quitGuard
-    case clipHistory, clipClear, pastePlain, finderCut, finderRename, finderNew, cleanLinks, shelfNear, diskImages, phone, links
+    case clipHistory, clipClear, pastePlain, finderCut, finderRename, finderNew, cleanLinks, shelfNear, diskImages, links
     case mixer, outputKey, audioOrder, micKey, musicBlock, quietUnplug, earModes, airplay
     case awakeRules, displays, extraBright, bluetoothSleep, corners, faceDoor
     case commandBar, radial, scratchpad, colorPick, textScan, screenshot, recorder, cleaning, camera, quitApps, ports, brew, appUpdates, wallpaper, autoClean, trashWatch
@@ -52,7 +52,6 @@ enum Feat: String, Codable, CaseIterable, Identifiable {
         case .cleanLinks: return (.clip, "Clean links", "link", "Copied links lose their tracking", [])
         case .shelfNear: return (.clip, "Shelf at the pointer", "tray.and.arrow.down", "Shake files while dragging to open it", [])
         case .diskImages: return (.clip, "Install disk images", "opticaldiscdrive", "Copies the app, ejects the image and tidies up", [])
-        case .phone: return (.clip, "Send from your phone", "iphone", "Photos, files and links over your own Wi-Fi, both ways", [])
         case .links: return (.clip, "Links that expire", "link.badge.plus", "Share a file by link for ten minutes, an hour or a week", [])
         case .mixer: return (.sound, "Volume mixer", "slider.vertical.3", "A volume, boost, tone and output for each app", [.audio])
         case .outputKey: return (.sound, "Output switcher", "hifispeaker.2", "Step through speakers with a shortcut", [])
@@ -210,7 +209,8 @@ final class Tools: ObservableObject {
     @Published var energy: EnergyPrefs { didSet { Saved.write(energy, "t.energy", d); if energy != oldValue { changed([.energy]) } } }
     @Published var tools: ToolPrefs { didSet { Saved.write(tools, "t.tools", d); if tools.ring != oldValue.ring { changed([.input]) } } }
     @Published var monitor: MonitorPrefs { didSet { Saved.write(monitor, "t.monitor", d); if monitor != oldValue { changed([.monitor]) } } }
-    @Published var phone: PhonePrefs { didSet { Saved.write(phone, "t.phone", d); guard live, has(.phone) else { return }; if phone.folder != oldValue.folder { PhoneLink.shared.folderChanged() }; if phone.keep != oldValue.keep { if phone.keep { PhoneLink.shared.open() }; PhoneLink.shared.restart() } } }
+    @Published var air: AirPrefs { didSet { Saved.write(air, "t.air", d) } }
+    @Published var face: FacePrefs { didSet { Saved.write(face, "t.face", d); if live, face != oldValue { FaceApps.shared.refresh() } } }
     @Published var shortcuts: [String: Shortcut] { didSet { Saved.write(ShortcutBox(all: shortcuts), "t.shortcuts", d); bindKeys() } }
     @Published private(set) var taken: Set<String> = []
     struct ShortcutBox: Codable { var all: [String: Shortcut] }
@@ -220,7 +220,7 @@ final class Tools: ObservableObject {
         d = store
         on = Set((d.stringArray(forKey: "t.on") ?? []).compactMap(Feat.init))
         mouse = Saved.read("t.mouse", MousePrefs(), d); keys = Saved.read("t.keys", KeyPrefs(), d); windows = Saved.read("t.windows", WindowPrefs(), d); clip = Saved.read("t.clip", ClipPrefs(), d)
-        sound = Saved.read("t.sound", SoundPrefs(), d); energy = Saved.read("t.energy", EnergyPrefs(), d); tools = Saved.read("t.tools", ToolPrefs(), d); monitor = Saved.read("t.monitor", MonitorPrefs(), d); phone = Saved.read("t.phone", PhonePrefs(), d)
+        sound = Saved.read("t.sound", SoundPrefs(), d); energy = Saved.read("t.energy", EnergyPrefs(), d); tools = Saved.read("t.tools", ToolPrefs(), d); monitor = Saved.read("t.monitor", MonitorPrefs(), d); air = Saved.read("t.air", Saved.read("t.phone", AirPrefs(), d), d); face = Saved.read("t.face", FacePrefs(), d)
         shortcuts = Saved.read("t.shortcuts", ShortcutBox(all: [:]), d).all
     }
     func has(_ f: Feat) -> Bool { on.contains(f) }
@@ -236,7 +236,7 @@ final class Tools: ObservableObject {
         live = true
         // Version 2.0 gave the command bar the launcher's own keys, so it could never open.
         if let s = shortcuts["bar.open"], Self.launcherKeys.contains(s), let u = Act.all.first(where: { $0.id == "bar.open" })?.usual, !shortcuts.values.contains(u) { shortcuts["bar.open"] = u }
-        bindKeys(); changed([.input, .sound, .energy, .monitor]); for f in on { start(f, true) }
+        bindKeys(); changed([.input, .sound, .energy, .monitor]); for f in on { start(f, true) }; FaceApps.shared.refresh(); AirCatch.shared.refresh()
     }
     /// The keys the launcher holds, which no tool can share.
     static var launcherKeys: [Shortcut] { let l = Prefs.shared.launch; return l.on ? [l.shortcut, l.modeShortcut].compactMap { $0 } : [] }
@@ -258,13 +258,13 @@ final class Tools: ObservableObject {
     func pose(_ f: Set<Feat>) { on = f }
     /// Another action already using these keys.
     func clash(_ id: String) -> String? { guard let s = shortcuts[id] else { return nil }; if Self.launcherKeys.contains(s) { return "the launcher" }; return Act.all.first { $0.id != id && has($0.feat) && shortcuts[$0.id] == s }?.title }
-    struct File: Codable { var on: [String], mouse: MousePrefs, keys: KeyPrefs, windows: WindowPrefs, clip: ClipPrefs, sound: SoundPrefs, energy: EnergyPrefs, tools: ToolPrefs, monitor: MonitorPrefs, shortcuts: [String: Shortcut], look: NotchLook, bar: BarLook, windowSkin: Skin, launch: LaunchPrefs, convert: ConvertPrefs, lock: LockPrefs, phone: PhonePrefs, flags: [String: Bool]?, words: [String: String]?, muted: [String]? }
-    func file() -> Data { let p = Prefs.shared, e = JSONEncoder(); e.outputFormatting = [.prettyPrinted, .sortedKeys]; return (try? e.encode(File(on: on.map(\.rawValue).sorted(), mouse: mouse, keys: keys, windows: windows, clip: clip, sound: sound, energy: energy, tools: tools, monitor: monitor, shortcuts: shortcuts, look: p.look, bar: p.bar, windowSkin: p.windowSkin, launch: p.launch, convert: p.convert, lock: p.lock, phone: phone, flags: p.flags, words: ["left": p.idleLeft.rawValue, "right": p.idleRight.rawValue, "player": p.mediaFrom], muted: p.mutedApps))) ?? Data() }
+    struct File: Codable { var on: [String], mouse: MousePrefs, keys: KeyPrefs, windows: WindowPrefs, clip: ClipPrefs, sound: SoundPrefs, energy: EnergyPrefs, tools: ToolPrefs, monitor: MonitorPrefs, shortcuts: [String: Shortcut], look: NotchLook, bar: BarLook, windowSkin: Skin, launch: LaunchPrefs, convert: ConvertPrefs, lock: LockPrefs, air: AirPrefs, wall: WallPrefs, flags: [String: Bool]?, words: [String: String]?, muted: [String]? }
+    func file() -> Data { let p = Prefs.shared, e = JSONEncoder(); e.outputFormatting = [.prettyPrinted, .sortedKeys]; return (try? e.encode(File(on: on.map(\.rawValue).sorted(), mouse: mouse, keys: keys, windows: windows, clip: clip, sound: sound, energy: energy, tools: tools, monitor: monitor, shortcuts: shortcuts, look: p.look, bar: p.bar, windowSkin: p.windowSkin, launch: p.launch, convert: p.convert, lock: p.lock, air: air, wall: p.wall.shared, flags: p.flags, words: ["left": p.idleLeft.rawValue, "right": p.idleRight.rawValue, "player": p.mediaFrom], muted: p.mutedApps))) ?? Data() }
     func load(_ data: Data) -> Bool {
         guard let base = try? JSONDecoder().decode(File.self, from: file()), let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any], o["on"] != nil, o["shortcuts"] != nil else { return false }
         let f = Saved.merge(data, base), p = Prefs.shared
-        mouse = f.mouse; keys = f.keys; windows = f.windows; clip = f.clip; sound = f.sound; energy = f.energy; tools = f.tools; monitor = f.monitor; phone = f.phone; shortcuts = f.shortcuts
-        p.look = f.look; p.bar = f.bar; p.windowSkin = f.windowSkin; p.launch = f.launch; p.convert = f.convert; p.lock = f.lock
+        mouse = f.mouse; keys = f.keys; windows = f.windows; clip = f.clip; sound = f.sound; energy = f.energy; tools = f.tools; monitor = f.monitor; air = f.air; shortcuts = f.shortcuts
+        p.look = f.look; p.bar = f.bar; p.windowSkin = f.windowSkin; p.launch = f.launch; p.convert = f.convert; p.lock = f.lock; do { var w = f.wall; w.file = p.wall.file; w.name = p.wall.name; w.before = p.wall.before; if w.file.isEmpty { w.on = false }; p.wall = w }
         if let l = f.flags { p.flags = l }; if let w = f.words { if let r = w["left"].flatMap(Readout.init), r != p.idleLeft { p.idleLeft = r }; if let r = w["right"].flatMap(Readout.init), r != p.idleRight { p.idleRight = r }; if let b = w["player"], b != p.mediaFrom { p.mediaFrom = b } }; if let m = f.muted, m != p.mutedApps { p.mutedApps = m }
         let want = Set(f.on.compactMap(Feat.init)); for x in Feat.allCases { set(x, want.contains(x)) }
         bindKeys() // the launcher may have just let go of keys a tool needs
@@ -273,8 +273,8 @@ final class Tools: ObservableObject {
     /// Everything back to how Onset starts out. Notes and snippets are the user's own, so they stay.
     func reset() {
         let p = Prefs.shared, notes = tools.notes, snippets = keys.snippets; for f in on { set(f, false) }
-        mouse = MousePrefs(); keys = { var k = KeyPrefs(); k.snippets = snippets; return k }(); windows = WindowPrefs(); clip = ClipPrefs(); sound = SoundPrefs(); energy = EnergyPrefs(); tools = { var t = ToolPrefs(); t.notes = notes; return t }(); monitor = MonitorPrefs(); phone = PhonePrefs(); shortcuts = [:]
-        p.look = NotchLook(); p.bar = BarLook(); p.windowSkin = Skin(.system); p.launch = LaunchPrefs(); p.convert = ConvertPrefs(); p.lock = LockPrefs(); p.flags = Prefs.usual; p.idleLeft = .nothing; p.idleRight = .nothing; p.mediaFrom = ""; p.mutedApps = []
+        mouse = MousePrefs(); keys = { var k = KeyPrefs(); k.snippets = snippets; return k }(); windows = WindowPrefs(); clip = ClipPrefs(); sound = SoundPrefs(); energy = EnergyPrefs(); tools = { var t = ToolPrefs(); t.notes = notes; return t }(); monitor = MonitorPrefs(); air = AirPrefs(); shortcuts = [:]
+        p.look = NotchLook(); p.bar = BarLook(); p.windowSkin = Skin(.system); p.launch = LaunchPrefs(); p.convert = ConvertPrefs(); p.lock = LockPrefs(); do { var w = WallPrefs(); w.file = p.wall.file; w.name = p.wall.name; w.before = p.wall.before; p.wall = w }; p.flags = Prefs.usual; p.idleLeft = .nothing; p.idleRight = .nothing; p.mediaFrom = ""; p.mutedApps = []
     }
 }
 

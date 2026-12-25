@@ -27,7 +27,7 @@ final class SoundPipe {
 /// Turns live sound into the kind of stream Apple's player can send to a speaker. It is served on this Mac only, under an address nobody could guess.
 final class CastStream: NSObject, AVAssetWriterDelegate {
     let pipe = SoundPipe(), rate: Double
-    private let q = DispatchQueue(label: "app.cove.cast", qos: .userInitiated), lock = NSLock(), secret = PhoneLink.secret()
+    private let q = DispatchQueue(label: "app.cove.cast", qos: .userInitiated), lock = NSLock(), secret = Net.secret()
     private var writer: AVAssetWriter?, input: AVAssetWriterInput?, format: AVAudioFormat?, timer: DispatchSourceTimer?, porter: Porter?
     private var began = 0.0, frames: Int64 = 0
     // Behind the lock.
@@ -73,7 +73,7 @@ final class CastStream: NSObject, AVAssetWriterDelegate {
     static func list(_ l: [(n: Int, length: Double)]) -> String {
         "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:\(max(1, Int((l.map(\.length).max() ?? 1).rounded(.up))))\n#EXT-X-MEDIA-SEQUENCE:\(l.first?.n ?? 0)\n#EXT-X-MAP:URI=\"i.mp4\"\n" + l.map { "#EXTINF:\(String(format: "%.5f", locale: Locale(identifier: "en_US_POSIX"), $0.length)),\n\($0.n).m4s\n" }.joined()
     }
-    private func answer(_ a: PhoneAsk) -> Porter.Reply {
+    private func answer(_ a: WebAsk) -> Porter.Reply {
         guard a.method == "GET", a.path.count == 2, a.path[0] == secret else { return .init(code: 404) }; lock.lock(); defer { lock.unlock() }
         if a.path[1] == "live.m3u8" { return .init(type: "application/vnd.apple.mpegurl", body: Data(Self.list(parts.suffix(6).map { ($0.n, $0.length) }).utf8)) }
         if a.path[1] == "i.mp4" { return .init(type: "audio/mp4", body: first) }

@@ -27,7 +27,7 @@ struct ActivityPage: View {
                 Panel {
                     Text("Network").font(.headline)
                     HStack(spacing: 16) { flow("arrow.down", "Download", s.netIn); flow("arrow.up", "Upload", s.netOut) }
-                    Fact("Since Onset opened", "\(bytes(s.sumIn)) down, \(bytes(s.sumOut)) up"); Fact("Address on this network", PhoneLink.address() ?? "Not connected")
+                    Fact("Since Onset opened", "\(bytes(s.sumIn)) down, \(bytes(s.sumOut)) up"); Fact("Address on this network", Net.address() ?? "Not connected")
                     HStack { Text(speed.result ?? "Connection speed").font(.system(size: 12.5)).foregroundStyle(.secondary); Spacer(); if speed.busy { ProgressView().controlSize(.small) } else { Button(speed.result == nil ? "Test" : "Again") { speed.start() }.controlSize(.small).help("Uses Apple's test servers and some data") } }.frame(minHeight: 22)
                 }
                 if b.present { Panel {
@@ -129,7 +129,7 @@ struct CleanerPage: View {
     }
     private var welcome: some View {
         VStack(spacing: 16) {
-            Image(systemName: "sparkles").font(.system(size: 34, weight: .medium)).foregroundStyle(.white).frame(width: 78, height: 78).background(hue.fill, in: RoundedRectangle(cornerRadius: 23, style: .continuous)).shadow(color: hue.glow.opacity(0.35), radius: 16, y: 7)
+            Image(systemName: "sparkles").font(.system(size: 34, weight: .medium)).foregroundStyle(hue.ink).frame(width: 78, height: 78).background { GlassPill(corner: 23) }
             Text("Look first, then choose").font(.system(size: 19, weight: .bold))
             Text("Onset lists every cache, log, installer and leftover it finds. Nothing goes until you've seen it and said yes.").font(.system(size: 13)).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 380)
             Button { c.scan() } label: { Text("Scan this Mac").font(.system(size: 13, weight: .semibold)).foregroundStyle(.white).padding(.horizontal, 20).frame(height: 34).background(hue.fill, in: Capsule()) }.buttonStyle(Press()).disabled(c.working != nil)

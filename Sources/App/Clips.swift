@@ -352,7 +352,7 @@ final class DiskImages {
                 let a = NSAlert(); a.messageText = "Install \(name)?"; a.informativeText = (old ? "This replaces the copy you have, which moves to the Trash. " : "") + "Onset copies it to \(p.userApps ? "your own Applications folder" : "Applications") and ejects the disk image."
                 a.icon = NSWorkspace.shared.icon(forFile: app.path); a.addButton(withTitle: old ? "Replace" : "Install"); a.addButton(withTitle: "Not Now"); let c = NSButton(checkboxWithTitle: "Move the disk image to the Trash", target: nil, action: nil); c.state = p.trashImage && img.path.contains("/Downloads/") ? .on : .off; a.accessoryView = c; c.sizeToFit()
                 NSApp.activate(ignoringOtherApps: true); guard a.runModal() == .alertFirstButtonReturn else { return }; let bin = c.state == .on
-                DispatchQueue.global().async { let e = Self.install(app, to: to, volume: v, image: bin ? img : nil); DispatchQueue.main.async { if let e { let x = NSAlert(); x.messageText = "\(name) couldn't be installed"; x.informativeText = e; x.runModal() } else { Banner.shared.show("\(name) is installed", symbol: "checkmark.circle"); NSWorkspace.shared.activateFileViewerSelecting([to]) } } }
+                FacePass.shared.ask(.installs, "Install \(name)") { DispatchQueue.global().async { let e = Self.install(app, to: to, volume: v, image: bin ? img : nil); DispatchQueue.main.async { if let e { let x = NSAlert(); x.messageText = "\(name) couldn't be installed"; x.informativeText = e; x.runModal() } else { Banner.shared.show("\(name) is installed", symbol: "checkmark.circle"); NSWorkspace.shared.activateFileViewerSelecting([to]) } } } }
             }
         }
     }

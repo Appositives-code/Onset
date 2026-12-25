@@ -159,6 +159,48 @@ struct SkinFill: View {
     }
 }
 
+extension View {
+    /// Clear glass that lets what is behind it through, a little darker so white words stay readable.
+    @ViewBuilder func liquid<S: InsettableShape>(_ s: S, tint: Double = 0.28) -> some View {
+        if #available(macOS 26.0, *), !Effects.plain, !Island.solid { glassEffect(.clear.tint(.black.opacity(tint)), in: s) }
+        else { background { ZStack { Behind(); Color.black.opacity(tint) }.clipShape(s) }.overlay { s.strokeBorder(LinearGradient(colors: [.white.opacity(0.4), .white.opacity(0.08), .white.opacity(0.2)], startPoint: .top, endPoint: .bottom), lineWidth: 1).allowsHitTesting(false) } }
+    }
+    /// A card in the kind of glass someone chose. Where a kind isn't there, the public clear one stands in.
+    @ViewBuilder func liquid<S: InsettableShape>(_ s: S, kind: CardGlass, round: CGFloat) -> some View {
+        // The rim takes its color from what is behind it, as real glass does, so it is only a thin line of light.
+        let rim = LinearGradient(colors: [.white.opacity(0.42), .white.opacity(0.12), .white.opacity(0.3)], startPoint: .topLeading, endPoint: .bottomTrailing)
+        if kind != .frosted, Lens.ready, !Island.solid {
+            background { ZStack { Lens(round: round, kind: 19); if kind == .soft { Haze(round: round); s.fill(.white.opacity(0.07)) } } }.overlay { s.strokeBorder(rim, lineWidth: 0.8).blendMode(.plusLighter).allowsHitTesting(false) }
+        } else { liquid(s, tint: kind == .frosted ? 0.08 : 0.04).overlay { s.strokeBorder(rim, lineWidth: 0.8).blendMode(.plusLighter).allowsHitTesting(false) } }
+    }
+}
+/// A light blur over a piece of glass, softer than any material macOS offers. Without the parts it needs it draws nothing, and the glass stays sharp.
+struct Haze: NSViewRepresentable {
+    var round: CGFloat, radius = 2.6
+    private static let sheet = NSClassFromString("CABackdropLayer") as? CALayer.Type
+    private static func blur(_ r: Double) -> NSObject? {
+        let make = NSSelectorFromString("filterWithType:"); guard let c = NSClassFromString("CAFilter") as? NSObject.Type, c.responds(to: make), let f = c.perform(make, with: "gaussianBlur")?.takeUnretainedValue() as? NSObject else { return nil }
+        f.setValue(r, forKey: "inputRadius"); f.setValue(true, forKey: "inputNormalizeEdges"); return f
+    }
+    static let ready: Bool = ["windowServerAware", "groupName", "scale"].allSatisfy { (n: String) in sheet.map { class_getProperty($0, n) != nil } ?? false } && blur(1) != nil
+    final class Sheet: NSView {
+        var glass: CALayer?
+        override func hitTest(_ p: NSPoint) -> NSView? { nil }
+        override func layout() { super.layout(); CATransaction.begin(); CATransaction.setDisableActions(true); glass?.frame = bounds; CATransaction.commit() }
+    }
+    func makeNSView(context: Context) -> Sheet {
+        let v = Sheet(); v.wantsLayer = true; guard Haze.ready, let t = Haze.sheet, let b = Haze.blur(radius) else { return v }
+        let l = t.init(); l.cornerCurve = .continuous; l.masksToBounds = true; l.setValue(true, forKey: "windowServerAware"); l.setValue("onset-haze-\(ObjectIdentifier(v).hashValue)", forKey: "groupName"); l.setValue(1.0, forKey: "scale"); l.filters = [b]; v.layer?.addSublayer(l); v.glass = l; return v
+    }
+    func updateNSView(_ v: Sheet, context: Context) { v.glass?.cornerRadius = round }
+}
+/// What lies behind the window, softened.
+struct Behind: NSViewRepresentable {
+    var kind = NSVisualEffectView.Material.hudWindow
+    func makeNSView(context: Context) -> NSVisualEffectView { let v = NSVisualEffectView(); v.material = kind; v.blendingMode = .behindWindow; v.state = .active; return v }
+    func updateNSView(_ v: NSVisualEffectView, context: Context) {}
+}
+
 enum HUDStyle: String, Codable, CaseIterable, Identifiable {
     case sides, bar, slim, icon
     var id: String { rawValue }
@@ -205,7 +247,7 @@ struct NotchLook: Codable, Equatable {
     /// The list of people in the drawer at the side. It uses parts of AirDrop that Apple hasn't opened to apps.
     var airList = true
     var speed = 0.40, bounce = 0.14
-    var hoverDelay = 0.22, haptics = true
+    var hoverDelay = 0.09, haptics = true
     var hud = HUDStyle.sides, hudNumber = true, overshoot = true
     var wave = WaveStyle.bars
     var duo = true
@@ -225,6 +267,8 @@ extension NotchLook {
         if let j = d.data(forKey: "look"), let o = try? JSONSerialization.jsonObject(with: j) as? [String: Any], o["style"] == nil, l.skin != Skin(.solid) { l.style = .custom }
         // The movement 3.0 came with, untouched, becomes the calmer one.
         if l.speed == 0.38, l.bounce == 0.22 { let n = NotchLook(); l.speed = n.speed; l.bounce = n.bounce }
+        // The wait before it opens by itself was longer than it needs to be.
+        if l.hoverDelay == 0.22 { l.hoverDelay = NotchLook().hoverDelay }
         return l
     }
 }

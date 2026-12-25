@@ -44,12 +44,12 @@ enum SelfTest {
         let dl = Downloads.scan(dir); check("downloads are followed", dl.map(\.name) == ["a.pdf", "b.zip"] && dl.last?.share == 0.25 && dl.first?.share == nil, "\(dl.map(\.name))")
         check("new files never replace old ones", FinderHelp.free("c.txt", in: dir).lastPathComponent != "c.txt" && FinderHelp.free("d.txt", in: dir).lastPathComponent == "d.txt"); check("package names are checked", BrewDesk.valid("python@3.12") && !BrewDesk.valid("--force") && !BrewDesk.valid("a; b"))
     }
-    /// All of it, or one part, so the parts can run side by side: `core`, `convert`, `living` or `phone`.
+    /// All of it, or one part, so the parts can run side by side: `core`, `convert`, `living`, `beyond` or `edge`.
     static func run(_ part: String? = nil) {
         KeyTap.quiet = true // a check must never make macOS ask for something
-        if let part, ["convert", "living", "phone", "beyond"].contains(part) {
+        if let part, ["convert", "living", "edge", "beyond"].contains(part) {
             let b = FileManager.default.temporaryDirectory.appendingPathComponent("onset-test-\(UUID().uuidString)"); try! FileManager.default.createDirectory(at: b, withIntermediateDirectories: true); defer { try? FileManager.default.removeItem(at: b) }
-            if part == "convert" { converting(b) } else if part == "phone" { phone(b) } else if part == "beyond" { beyond(b) } else { living(b) }
+            if part == "convert" { converting(b) } else if part == "edge" { edge(b) } else if part == "beyond" { beyond(b) } else { living(b) }
             print(failed == 0 ? "ALL PASSED" : "\(failed) FAILED"); return
         }
         let fm = FileManager.default, r = SMC.shared.read()
@@ -103,7 +103,7 @@ enum SelfTest {
         check("keeps other apps' files", keep.allSatisfy { has(home, $0) } && has(root, "Applications/Sample Beta.app") && has(root, "Applications/Other.app"), "lost: \(keep.filter { !has(home, $0) })")
         check("admin step refuses unsafe paths", !UninstallEngine.adminPathOK("/System/Library/x") && !UninstallEngine.adminPathOK("/Library/Caches/../../etc/x") && !UninstallEngine.adminPathOK("/Applications/") && UninstallEngine.adminPathOK("/Library/LaunchDaemons/a.plist"))
         check("reads Focus file format", FocusWatcher.activeMode(Data(#"{"data":[{"storeAssertionRecords":[{"assertionDetails":{"assertionDetailsModeIdentifier":"m1"}}]}]}"#.utf8)) == "m1" && FocusWatcher.activeMode(Data(#"{"data":[{}]}"#.utf8)) == nil)
-        extras(base); looks(); layouts(base); if part == nil { converting(base); living(base); phone(base); beyond(base) }
+        extras(base); looks(); layouts(base); if part == nil { converting(base); living(base); edge(base); beyond(base) }
         print(failed == 0 ? "ALL PASSED" : "\(failed) FAILED")
     }
 }
@@ -416,7 +416,7 @@ extension SelfTest {
 /// `Onset --snapshots <folder>` draws each view with sample media and live stats, for checking layout.
 enum Snapshots {
     /// One of every alert.
-    static let alerts: [(String, Transient)] = [("volume", .level(.volume, 0.62, muted: false)), ("bright", .level(.brightness, 0.8, muted: false)), ("charge", .power(charging: true, percent: 84)), ("low", .lowBattery(9)), ("device", .device(name: "AirPods Pro", symbol: "airpodspro", battery: 72, connected: true)), ("ears", .ears(name: "AirPods Pro", .airPods, EarPower(["device_batteryLevelLeft": "84%", "device_batteryLevelRight": "79%", "device_batteryLevelCase": "60%"]), connected: true)), ("event", .event(title: "Design review", minutes: 8)), ("heat", .heat(97.4)), ("lock", .lock(true)), ("timer", .timerDone(25)), ("mic", .mic(muted: true)), ("charged", .charged(80)), ("update", .update("1.2")), ("converted", .converted("photo.jpg", failed: 0)), ("message", .message(Note(app: "Messages", bundle: "com.apple.MobileSMS", title: "Sample Friend", body: "Are we still on for lunch tomorrow?"))), ("arrived", .arrived(URL(fileURLWithPath: "/System/Applications/Notes.app"), count: 1)), ("link", .link(URL(string: "https://example.com/page")!))]
+    static let alerts: [(String, Transient)] = [("volume", .level(.volume, 0.62, muted: false)), ("bright", .level(.brightness, 0.8, muted: false)), ("charge", .power(charging: true, percent: 84)), ("low", .lowBattery(9)), ("device", .device(name: "AirPods Pro", symbol: "airpodspro", battery: 72, connected: true)), ("ears", .ears(name: "AirPods Pro", .airPods, EarPower(["device_batteryLevelLeft": "84%", "device_batteryLevelRight": "79%", "device_batteryLevelCase": "60%"]), connected: true)), ("event", .event(title: "Design review", minutes: 8)), ("heat", .heat(97.4)), ("lock", .lock(true)), ("timer", .timerDone(25)), ("mic", .mic(muted: true)), ("charged", .charged(80)), ("update", .update("1.2")), ("converted", .converted("photo.jpg", failed: 0)), ("message", .message(Note(app: "Messages", bundle: "com.apple.MobileSMS", title: "Sample Friend", body: "Are we still on for lunch tomorrow?")))]
     /// All pictures, or one part: `notch`, `tools`, `pages` or `living`. Parts may run side by side only in copies of Onset with their own settings, as `check.sh` makes.
     static func run(to dir: URL, only: String? = nil) {
         func want(_ p: String) -> Bool { only == nil || only == p }
@@ -450,7 +450,7 @@ enum Snapshots {
         let saved = Prefs.shared.look; song(true); Activities.shared.present(.level(.volume, 0.62, muted: false), for: 9); pump(0.4)
         for h in HUDStyle.allCases { Prefs.shared.look.hud = h; notch("h-\(h.rawValue)", real: true) }
         Activities.shared.dismiss(); pump(0.4); Prefs.shared.look = NotchLook(); Prefs.shared.look.style = .custom; Prefs.shared.look.skin = Skin.presets[1].1; Prefs.shared.look.outline = .accent; notch("s1-gradient", open: true); for (n, k) in Skin.presets where n == "Moonlight" || n == "Clear" { Prefs.shared.look.skin = k; Prefs.shared.look.outline = .off; notch("s1-" + n.lowercased(), open: true); notch("s1-" + n.lowercased() + "-closed") }; Prefs.shared.look.skin = Skin.presets[1].1; notch("s2-hangs", real: true); Prefs.shared.look = saved
-        shot(LockView().background(Color(red: 0.1, green: 0.2, blue: 0.4)), CGSize(width: 380, height: 260), dir.appendingPathComponent("l1-lock.png"), dark: true); song(false)
+        song(false)
         }
         if want("tools") {
         Wheel.shared.set(.convert, files: [URL(fileURLWithPath: "/tmp/photo.png")]); shot(WheelView().background(Color.gray), CGSize(width: 340, height: 340), dir.appendingPathComponent("l2-wheel.png"), dark: true)
@@ -560,7 +560,11 @@ enum LiveCheck {
     /// Average CPU use of the closed notch with everything running, first quiet and then with music playing.
     static func idle() -> Never {
         NSApp.setActivationPolicy(.accessory); NotchController.showEverywhere = true; NotchController.pointer = { NSPoint(x: -9999, y: -9999) }
-        Stats.shared.start(); Battery.shared.start(); Power.shared.start(); NotchManager.shared.start(); Snapshots.pump(4)
+        Stats.shared.start(); Battery.shared.start(); Power.shared.start(); NotchManager.shared.start()
+        // The pages are made ready once, about six seconds after launch.
+        var r0 = rusage(), r1 = rusage(); Snapshots.pump(4); getrusage(RUSAGE_SELF, &r0); Snapshots.pump(8); getrusage(RUSAGE_SELF, &r1)
+        let once = Double(r1.ru_utime.tv_sec - r0.ru_utime.tv_sec + r1.ru_stime.tv_sec - r0.ru_stime.tv_sec) + Double(r1.ru_utime.tv_usec - r0.ru_utime.tv_usec + r1.ru_stime.tv_usec - r0.ru_stime.tv_usec) / 1e6
+        SelfTest.check("getting the pages ready after launch", once < 1.5, String(format: "%.2f seconds of processor time, once", once))
         func use(_ n: String) { var a = rusage(), b = rusage(); getrusage(RUSAGE_SELF, &a); let t = Date(); Snapshots.pump(12); getrusage(RUSAGE_SELF, &b)
             func s(_ r: rusage) -> Double { Double(r.ru_utime.tv_sec + r.ru_stime.tv_sec) + Double(r.ru_utime.tv_usec + r.ru_stime.tv_usec) / 1e6 }
             let p = (s(b) - s(a)) / Date().timeIntervalSince(t) * 100; SelfTest.check(n, p < 5, String(format: "%.2f%% of one core", p)) }
@@ -624,19 +628,37 @@ enum LiveCheck {
                 SelfTest.check(n, share > 0.9, String(format: "%.0f of %.0f frames a second, %d late, slowest %.0f ms, %.0f%% of one core, drawn %.1f times for each frame", share / gap, 1 / gap, late.count, (d.max() ?? 0) * 1000, busy, Double(steps) / Double(d.count)))
             }
             func open(_ on: Bool, _ s: Double) { main { c.setOpen(on) }; wait(s) }
+            let kept = main { () -> NotchModel.Tab in let t = c.model.tab; c.rehearse(); return t }; wait(6.5); SelfTest.check("getting the pages ready leaves the notch as it was", main { c.model.tab == kept && !c.model.open }); wait(5)
             // From rest, as when someone comes back to it: the pointer arrives, then clicks.
             open(true, 0.7); open(false, 2)
             let ready = main { () -> Double in let a = CACurrentMediaTime(); c.prepare(); return CACurrentMediaTime() - a }; wait(0.15)
             let late = main { () -> Double in let a = CACurrentMediaTime(); c.setOpen(true); return CACurrentMediaTime() - a }; wait(0.8); open(false, 0.9)
             SelfTest.check("a click opens it at once", late < 0.05, String(format: "%.0f ms, after %.0f ms of getting ready while the pointer arrives", late * 1000, ready * 1000))
             for _ in 0..<2 { open(true, 0.7); open(false, 0.9) } // warm up
+            // How soon it moves after being told to, and how soon it is there.
+            for _ in 0..<2 {
+                let t0 = main { () -> Double in islandTrace = []; let a = CACurrentMediaTime(); c.setOpen(true); return a }; wait(0.9)
+                let l = main { () -> [(Double, CGFloat)] in let l = islandTrace ?? []; islandTrace = nil; return l }, top = l.indices.max { l[$0].1 < l[$1].1 } ?? 0, start = l[..<top].indices.min { l[$0].1 < l[$1].1 } ?? 0, low = l.isEmpty ? 0 : l[start].1, high = l.isEmpty ? 1 : l[top].1, at = { (k: CGFloat) in (l[min(start, l.count)...].first { $0.1 > low + (high - low) * k }?.0 ?? 9 + t0) - t0 }
+                SelfTest.check("it moves as soon as it is told to", at(0.02) < 0.06 && at(0.9) < 0.42, String(format: "first movement after %.0f ms, half open after %.0f ms, nearly all after %.0f ms", at(0.02) * 1000, at(0.5) * 1000, at(0.9) * 1000)); open(false, 0.9)
+            }
             part("opening and closing") { for _ in 0..<5 { open(true, 0.6); open(false, 0.6) } }
             part("turning back halfway") { for _ in 0..<8 { open(true, 0.14); open(false, 0.14) }; wait(0.6) }
             main { AirDesk.shared.show(c.screen.frame) }; wait(1); main { AirDesk.shared.pose([], out: false) }; wait(0.4)
             let crowd = [AirPerson(id: "a", name: "Sam Rivera", device: ""), AirPerson(id: "b", name: "Alex Chen", device: ""), AirPerson(id: "c", name: "MacBook Pro", device: "")]
-            part("the AirDrop drawer") { for _ in 0..<4 { main { withAnimation(AirLayout.spring) { AirDesk.shared.pose(crowd, out: true) } }; wait(0.6); for p in crowd { main { AirDesk.shared.hover(.person(p.id), 1) }; wait(0.12) }; main { AirDesk.shared.hover(nil, 0); withAnimation(AirLayout.spring) { AirDesk.shared.pose(crowd, out: false) } }; wait(0.5) } }
+            part("the AirDrop side") { for _ in 0..<4 { main { withAnimation(AirLayout.spring) { AirDesk.shared.pose(crowd, out: true) } }; wait(0.6); for p in crowd { main { AirDesk.shared.hover(.person(p.id), 1) }; wait(0.12) }; main { AirDesk.shared.hover(nil, 0); withAnimation(AirLayout.spring) { AirDesk.shared.pose(crowd, out: false) } }; wait(0.5) } }
             main { AirDesk.shared.hide() }; wait(1)
-            open(true, 0.8); part("changing pages") { for _ in 0..<2 { for t in NotchModel.Tab.shown(Prefs.shared.look) where t != .camera { main { c.model.pick(t) }; wait(0.4) } } }; open(false, 0.8)
+            // It stays open by itself, as from a menu, because the pointer isn't there.
+            // Getting a page ready happens while nothing moves, so only what follows the click counts.
+            main { c.open() }; wait(0.8); var lost = 0.0, seen = 0.0, worst = (0.0, ""), first: [Double] = []
+            for _ in 0..<(Int(ProcessInfo.processInfo.environment["ONSET_TURNS"] ?? "") ?? 2) { for t in NotchModel.Tab.shown(Prefs.shared.look) where t != .camera {
+                main { c.model.ready(t) }; wait(0.15); let from = main { () -> Double in let l = w.at.last ?? 0; c.model.pick(t); return l }; wait(0.4)
+                let (b, gap) = main { (w.at.filter { $0 >= from }, w.gap) }, d = zip(b.dropFirst(), b).map(-), m = d.max() ?? 0
+                // The wait before anything moves, and then the slide itself, are two different things to an eye.
+                first.append(d.prefix(3).max() ?? 0); let slide = d.dropFirst(3); seen += Double(slide.count); lost += slide.map { max(0, ($0 / gap).rounded() - 1) }.reduce(0, +); if m > worst.0 { worst = (m, t.rawValue) }
+                if m > gap * 1.6 { print("INFO \(t.rawValue) page, late steps:", zip(b.dropFirst(), d).filter { $0.1 > gap * 1.6 }.map { String(format: "%.0f ms at %.0f ms", $0.1 * 1000, ($0.0 - b[0]) * 1000) }.joined(separator: ", ")) }
+            } }
+            if seen > 20 { let mid = first.sorted()[first.count / 2]; SelfTest.check("changing pages", lost / (seen + lost) < 0.03 && mid < 0.05, String(format: "%.0f of %.0f frames lost while it slides, the first step after %.0f ms, slowest %.0f ms on the %@ page", lost, seen + lost, mid * 1000, worst.0 * 1000, worst.1)) } else { print("SKIP changing pages: the display is asleep") }
+            open(false, 0.8)
             part("alerts coming and going") {
                 for (n, t) in Snapshots.alerts.prefix(8) {
                     let from = main { () -> Double in let l = w.at.last ?? 0; Activities.shared.present(t, for: 3); return l }; wait(0.5)
@@ -808,7 +830,7 @@ enum ToolsCheck {
     }
 }
 
-/// Sound, weather, the phone, the tour, timers, gestures and the search in Onset's window. Nothing here touches this Mac's settings or shelf.
+/// Sound, weather, the tour, timers, gestures and the search in Onset's window. Nothing here touches this Mac's settings or shelf.
 extension SelfTest {
     private static func songs(_ base: URL, _ now: Date) {
         let l = Lyric.parse("[offset:+500]\n[00:10.50]<00:10.50>Hold <00:11.00>the <00:11.50>line\n[00:20.00]Plain one here\n[00:30.00][00:40.00]<00:30.00>Again\n")
@@ -886,9 +908,12 @@ extension SelfTest {
         check("a short timer shows minutes, then seconds", LiveDrop.short(601) == "11" && LiveDrop.short(60) == "60" && LiveDrop.short(4.2) == "5")
 
         // Lyrics and the Lock Screen
-        check("a sung line fills by the next one", SungLines.share(10, 10, 14) == 0 && SungLines.share(14, 10, 14) == 1 && (0.4...0.7).contains(SungLines.share(12, 10, 14)) && SungLines.share(17, 10, 60) == 1)
+        check("a sung line fills by the next one", Lyric(at: 10, text: "Every window turned").sung(10, next: 14) == 0 && Lyric(at: 10, text: "Every window turned").sung(14, next: 14) == 19 && (6...14).contains(Lyric(at: 10, text: "Every window turned").sung(12, next: 14)))
         check("the Lock Screen fits small and large displays", LockPlan.scale(1117) == 1 && LockPlan.scale(500) == 0.62 && LockPlan.scale(2880) == 1.3)
-        check("the Lock Screen's parts don't overlap", LockPlan.cover + LockPlan.side < LockPlan.player && LockPlan.player + LockPlan.playerHeight < LockPlan.words && LockPlan.words + 60 < 1117 * LockPlan.reach)
+        check("the Lock Screen's parts stay above the password field", LockPlan.top > LockPlan.clock + 150 && [true, false].allSatisfy { let b = LockPlan.box(big: $0); return b.y + b.height + 20 < 1117 * LockPlan.reach })
+        for z in [CGSize(width: 1280, height: 800), CGSize(width: 1512, height: 982), CGSize(width: 1536, height: 960), CGSize(width: 2560, height: 1440)] { let k = LockPlan.scale(z.height), w = LockPlan.words(z), right = z.width / 2 + LockPlan.wide / 2 * k; check("the words stand beside the song at \(Int(z.width)) points and never take half the screen", w.minX > right && w.maxX <= z.width && w.width > 200 && w.width < z.width * 0.34, "\(w)") }
+        for z in [CGSize(width: 1280, height: 800), CGSize(width: 1536, height: 960), CGSize(width: 2560, height: 1440)] { let k = LockPlan.scale(z.height), w = LockPlan.under(z, big: true); check("the words fit between the cover and the player at \(Int(z.width))", w.minY >= (LockPlan.top + LockPlan.less) * k - 0.5 && w.maxY <= LockPlan.player * k && abs(w.midX - z.width / 2) < 0.5, "\(w)") }
+        check("the words show the line before and many after", SungColumn.span(5, 40) == 4..<14 && SungColumn.span(nil, 3) == 0..<3 && SungColumn.span(39, 40) == 38..<40)
 
         songs(base, now)
 
@@ -900,6 +925,8 @@ extension SelfTest {
         let box = CGRect(x: 0, y: 0, width: 90, height: 26), near = Droplet(gap: 2, size: 26).path(in: box), far = Droplet(gap: 6, size: 26).path(in: box), between = CGPoint(x: Droplet.lead + 1, y: 13)
         check("the drop holds on, then lets go", near.contains(between) && !far.contains(CGPoint(x: Droplet.lead + 3, y: 13)) && far.contains(CGPoint(x: Droplet.lead + 6 + 13, y: 13)))
         let m = NotchModel(notch: CGSize(width: 190, height: 32), real: false), tabs = NotchModel.Tab.shown(Prefs.shared.look); m.tab = tabs[0]
+        m.ready(tabs[1], after: 0); check("a closed notch gets no page ready", m.next == nil && m.beside(-1) == nil && m.beside(1) == tabs[1])
+        m.pick(tabs[1]); check("the page just left stays until the new one is there", m.pages == [tabs[1], tabs[0]]); m.pick(tabs[0]); check("no page is there twice", m.pages == [tabs[0], tabs[1]])
         let before = m.turn(-1), next = m.turn(1), way = m.way, back = m.turn(-1); check("swiping turns pages and stops at the ends", !before && next && way == 1 && back && m.way == -1 && m.tab == tabs[0])
         check("following one player ignores the others", Media.follows("com.spotify.client", only: "") && Media.follows("com.spotify.client", only: "com.spotify.client") && !Media.follows("com.apple.Safari", only: "com.spotify.client"))
 
@@ -918,7 +945,7 @@ extension SelfTest {
         check("zipping leaves the files alone", fm.fileExists(atPath: a.path) && fm.fileExists(atPath: b.path))
     }
 
-    /// Sending between a phone and this Mac, with a real server that only this Mac can reach.
+    /// What the links share, the side for AirDrop, the live wallpaper and Face Unlock.
     /// Scripts, new files, chat downloads, radial groups, zooming on clicks, sound without a picture and words on pictures.
     static func workshop(_ base: URL) {
         let fm = FileManager.default, d = base.appendingPathComponent("workshop"); try! fm.createDirectory(at: d, withIntermediateDirectories: true)
@@ -964,9 +991,9 @@ extension SelfTest {
         let p = Power(); var told: [String] = []; p.pose(fan: 60); p.rest { told.append($0); return "ok" }; let idle = Power(); idle.rest { told.append("wrong " + $0); return "ok" }
         check("the fans go back to macOS before sleep", told == ["fan auto"] && p.fanPercent == nil, "\(told)")
         check("the emoji grid starts with faces and has nothing twice", Emoji.all.first?.0 == "\u{1F600}" && Set(Emoji.all.map(\.0)).count == Emoji.all.count && Emoji.all.count > 900, "\(Emoji.all.count)")
-        let was = Tools.shared.file(), pp = Prefs.shared; Tools.shared.tools.notes = [.init(text: "keep me")]; Tools.shared.set(.snippets, true); pp.openOnHover = true; pp.fahrenheit = true; pp.idleLeft = .temperature; pp.look.horizon = false; let changed = Tools.shared.file()
-        Tools.shared.reset(); let fresh = Tools.shared.on.isEmpty && !pp.openOnHover && !pp.fahrenheit && pp.idleLeft == .nothing && pp.look == NotchLook() && Tools.shared.tools.notes.first?.text == "keep me"
-        check("starting over puts settings back and keeps notes", fresh); check("a settings file brings everything back, plain switches too", Tools.shared.load(changed) && pp.openOnHover && pp.fahrenheit && pp.idleLeft == .temperature && !pp.look.horizon && Tools.shared.has(.snippets))
+        let was = Tools.shared.file(), pp = Prefs.shared; Tools.shared.tools.notes = [.init(text: "keep me")]; Tools.shared.set(.snippets, true); pp.openOnHover = false; pp.fahrenheit = true; pp.idleLeft = .temperature; pp.look.horizon = false; let changed = Tools.shared.file()
+        Tools.shared.reset(); let fresh = Tools.shared.on.isEmpty && pp.openOnHover && !pp.fahrenheit && pp.idleLeft == .nothing && pp.look == NotchLook() && Tools.shared.tools.notes.first?.text == "keep me"
+        check("starting over puts settings back and keeps notes", fresh); check("a settings file brings everything back, plain switches too", Tools.shared.load(changed) && !pp.openOnHover && pp.fahrenheit && pp.idleLeft == .temperature && !pp.look.horizon && Tools.shared.has(.snippets))
         let bin = d.appendingPathComponent("backups"); try? fm.createDirectory(at: bin, withIntermediateDirectories: true); for i in 10..<22 { try? Data("x".utf8).write(to: bin.appendingPathComponent("Settings 2020-01-\(i) 10.00.00.json")) }; let kept = SettingsFile.keep(in: bin); check("only the last ten copies of the settings stay", kept != nil && (try? fm.contentsOfDirectory(atPath: bin.path))?.count == 10 && fm.fileExists(atPath: kept!.path)); _ = Tools.shared.load(was)
         let older = Saved.merge(Data(#"{"rules":{"minutes":0,"onPower":true,"onDisplay":false,"apps":["a"],"all":false}}"#.utf8), EnergyPrefs()); check("a group of settings saved by an older version keeps its values", older.rules.onPower && older.rules.apps == ["a"] && older.rules.grace == 0)
         check("cleaning says where things went", Cleaner.words(0, 5_000_000).contains("Trash") && !Cleaner.words(5_000_000, 0).contains("Trash"))
@@ -991,90 +1018,45 @@ extension SelfTest {
         }
         i.markAsFinished(); w.endSession(atSourceTime: CMTime(value: 2, timescale: 1)); var done = false; w.finishWriting { done = true }; let end = Date() + 5; while !done, Date() < end { Snapshots.pump(0.02) }; return w.status == .completed
     }
-    static func phone(_ base: URL) {
-        func ask(_ s: String) -> PhoneAsk? { PhoneAsk(Data(s.utf8)) }
-        let a = ask("POST /abc/file?name=a%20b.jpg&n=2 HTTP/1.1\r\nHost: x\r\nContent-Length: 12"); check("reads a request from the phone", a?.method == "POST" && a?.path == ["abc", "file"] && a?.query["name"] == "a b.jpg" && a?.length == 12)
+    static func edge(_ base: URL) {
+        func ask(_ s: String) -> WebAsk? { WebAsk(Data(s.utf8)) }
+        let a = ask("POST /abc/file?name=a%20b.jpg&n=2 HTTP/1.1\r\nHost: x\r\nContent-Length: 12"); check("reads a request from a browser", a?.method == "POST" && a?.path == ["abc", "file"] && a?.query["name"] == "a b.jpg" && a?.length == 12)
         check("refuses requests that don't add up", ask("GET abc HTTP/1.1") == nil && ask("hello") == nil && ask("GET / HTTP/2") == nil && ask("POST /a HTTP/1.1\r\nContent-Length: 5\r\nContent-Length: 6")?.length == nil && ask("POST /a HTTP/1.1\r\nContent-Length: -4")?.length == nil)
-        let bad = ["../../etc/passwd", ".zshrc", "", "...", "a/b\\c:d", "photo\u{202E}gpj.app", "x\n.txt", String(repeating: "é", count: 400) + ".jpg"].map(PhoneLink.safeName)
-        check("file names from the phone are made safe", bad.allSatisfy { n in !n.isEmpty && !n.hasPrefix(".") && n.utf8.count < 255 && !n.contains { "/\\:\n\u{202E}".contains($0) } } && bad.last!.hasSuffix(".jpg") && PhoneLink.safeName("Holiday 1.HEIC") == "Holiday 1.HEIC", bad.map { String($0.prefix(18)) }.joined(separator: " | "))
-        check("only web links count as links", PhoneLink.link("https://example.com/a?b=1") != nil && ["javascript:alert(1)", "file:///etc/hosts", "https://a b", "hello", "ssh://x", "https://"].allSatisfy { PhoneLink.link($0) == nil })
-        check("only the home network is let in", ["10.1.2.3", "192.168.1.9", "172.16.0.1", "172.31.9.9", "127.0.0.1"].allSatisfy { PhoneLink.nearby(.init($0)) } && ["8.8.8.8", "172.32.0.1", "192.169.1.1", "11.0.0.1", "2001:db8::1"].allSatisfy { !PhoneLink.nearby(.init($0)) })
-        check("every visit gets its own secret", Set((0..<50).map { _ in PhoneLink.secret() }).count == 50 && PhoneLink.secret().count == 32)
+        check("only the home network is let in", ["10.1.2.3", "192.168.1.9", "172.16.0.1", "172.31.9.9", "127.0.0.1"].allSatisfy { Net.nearby(.init($0)) } && ["8.8.8.8", "172.32.0.1", "192.169.1.1", "11.0.0.1", "2001:db8::1"].allSatisfy { !Net.nearby(.init($0)) })
+        check("every visit gets its own secret", Set((0..<50).map { _ in Net.secret() }).count == 50 && Net.secret().count == 32)
 
-        let fm = FileManager.default, d = base.appendingPathComponent("from phone"), send = base.appendingPathComponent("send.bin"), give = base.appendingPathComponent("for phone.txt"), folder = base.appendingPathComponent("a folder")
-        let bytes = Data((0..<3_000_000).map { UInt8(truncatingIfNeeded: $0 &* 31) }); try! bytes.write(to: send); try! Data("hello phone".utf8).write(to: give); try! fm.createDirectory(at: folder, withIntermediateDirectories: true); try! Data("x".utf8).write(to: folder.appendingPathComponent("x"))
-        let l = PhoneLink(fixed: d); func until(_ ok: () -> Bool) { let end = Date() + 6; while !ok(), Date() < end { Snapshots.pump(0.05) } }
-        l.open(host: "127.0.0.1"); until { l.address != nil }
-        guard let u = l.address else { check("opens a way in for the phone", false, l.problem ?? "timed out"); return }
-        check("opens a way in for the phone", l.code != nil && u.host == "127.0.0.1")
-        /// The answer's code and what came back.
-        func curl(_ path: String, _ more: [String] = []) -> (Int, Data) {
-            let o = Onset.run("/usr/bin/curl", ["-s", "--max-time", "8", "-w", "\n%{http_code}"] + more + ["\(u.scheme!)://\(u.host!):\(u.port!)\(path)"]).out; guard let cut = o.lastIndex(of: 10) else { return (0, Data()) }
-            return (Int(String(decoding: o[(cut + 1)...], as: UTF8.self)) ?? 0, Data(o[..<cut]))
-        }
-        let page = curl(u.path); check("the phone gets its page", page.0 == 200 && String(decoding: page.1, as: UTF8.self).contains("<html"))
-        check("nobody gets in without the address", curl("/").0 == 404 && curl("/" + PhoneLink.secret()).0 == 404 && curl("/" + String(u.path.dropFirst().dropLast())).0 == 404 && curl(u.path + "/list").0 == 404)
-
-        // A phone, as the page sees it: every message sealed with its key.
-        let box = base.appendingPathComponent("box"); func bytesOf(_ s: String) -> Data { var t = s.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/"); while t.count % 4 != 0 { t += "=" }; return Data(base64Encoded: t) ?? Data() }
-        func post(_ d: Data, _ who: String = "") -> (Int, Data) { try! d.write(to: box); return curl(u.path + "/box" + (who.isEmpty ? "" : "?d=" + who), ["-X", "POST", "-H", "Expect:", "--data-binary", "@" + box.path]) }
-        func ask(_ who: String, _ key: Data, _ h: [String: Any], _ body: Data = Data()) -> (head: [String: Any], body: Data)? {
-            guard let s = PhoneSeal.close(PhoneSeal.pack(h, body), key, "ask:" + who) else { return nil }; let r = post(s, who); guard r.0 == 200 else { return nil }
-            return PhoneSeal.open(r.1, key, "answer:" + who + ":" + PhoneSeal.hex(s.prefix(12))).flatMap(PhoneSeal.unpack)
-        }
-        let first = bytesOf(String(l.scanned.split(separator: "#").last ?? "")), code = l.scanned
-        check("the key is only in the code, never in the address or the page", first.count == 32 && !(l.address?.absoluteString ?? "#").contains("#") && !String(decoding: page.1, as: UTF8.self).contains(PhoneSeal.words(first)))
-        check("someone on the same Wi-Fi can't read or send without the key", post(PhoneSeal.close(PhoneSeal.pack(["k": "pair"]), PhoneSeal.key(), "ask:")!).0 == 403 && post(Data("{}".utf8)).0 == 403 && ask("", first, ["k": "list"]) == nil && l.devices.isEmpty)
-        let hello = ask("", first, ["k": "pair", "name": "iPhone\nof mine"])?.head, id = hello?["id"] as? String ?? "", key = bytesOf(hello?["key"] as? String ?? ""); until { l.scanned != code }
-        check("a phone that scans the code gets a key of its own", id.count == 12 && key.count == 32 && key != first && l.devices.first?.name == "iPhoneof mine")
-        check("a code works once, and then a new one shows", l.scanned != code && ask("", first, ["k": "pair", "name": "Copy"]) == nil && l.devices.count == 1)
-
-        func part(_ x: String, _ i: Int, _ d: Data, last: Bool, name: String = "My photo.bin", size: Int? = nil, n: Int = 1) -> [String: Any]? { ask(id, key, ["k": "part", "x": x, "i": i, "last": last, "name": name, "size": size ?? bytes.count, "n": n, "of": 2], d)?.head }
-        let cut = 2_000_000, sent = (1...2).map { n in part("f\(n)", 0, bytes.prefix(cut), last: false, n: n)?.isEmpty == true && part("f\(n)", 1, bytes.dropFirst(cut), last: true, n: n)?.isEmpty == true }; until { l.arrivals.count == 2 }
-        check("files from the phone arrive whole, and never replace each other", sent == [true, true] && ["My photo.bin", "My photo 2.bin"].allSatisfy { (try? Data(contentsOf: d.appendingPathComponent($0))) == bytes } && l.arrivals.count == 2, "\(sent) \(l.arrivals.map(\.lastPathComponent))")
-        check("a piece sent twice is kept once", part("f2", 1, bytes.dropFirst(cut), last: true, n: 2)?.isEmpty == true && part("f3", 0, Data("ab".utf8), last: false, name: "twice.txt", size: 4)?.isEmpty == true && part("f3", 0, Data("ab".utf8), last: false, name: "twice.txt", size: 4)?.isEmpty == true && part("f3", 1, Data("cd".utf8), last: true, name: "twice.txt", size: 4)?.isEmpty == true && (try? Data(contentsOf: d.appendingPathComponent("twice.txt"))) == Data("abcd".utf8) && !fm.fileExists(atPath: d.appendingPathComponent("My photo 3.bin").path))
-        check("pieces out of order, or more than was promised, are refused", part("f4", 1, Data("x".utf8), last: true)?["e"] as? String == "order" && part("f5", 0, Data("too long".utf8), last: true, name: "long.txt", size: 3)?["e"] as? String == "order" && part("f6", 0, Data("x".utf8), last: true, name: "short.txt", size: 9)?["e"] as? String == "order" && !["long.txt", "short.txt"].contains { fm.fileExists(atPath: d.appendingPathComponent($0).path) })
-        let tape = PhoneSeal.close(PhoneSeal.pack(["k": "part", "x": "tape", "i": 0, "last": true, "name": "tape.txt", "size": 1], Data("t".utf8)), key, "ask:" + id)!; let played = (post(tape, id).0, post(tape, id).0)
-        check("a recorded message can't be played back", played == (200, 403), "\(played)")
-        var bent = PhoneSeal.close(PhoneSeal.pack(["k": "list"]), key, "ask:" + id)!; bent[bent.count - 20] ^= 1; check("a message changed on the way is refused", post(bent, id).0 == 403)
-        check("macOS checks files from the phone before they open", (try? d.appendingPathComponent("My photo.bin").resourceValues(forKeys: [.quarantinePropertiesKey]))?.quarantineProperties?[kLSQuarantineAgentNameKey as String] as? String == "Onset")
-        check("a file can't be put outside the folder", part("f7", 0, Data("x".utf8), last: true, name: "../../escape.txt", size: 1)?.isEmpty == true && !fm.fileExists(atPath: base.appendingPathComponent("escape.txt").path) && !fm.fileExists(atPath: base.deletingLastPathComponent().appendingPathComponent("escape.txt").path))
-        l.offer([give, folder, send]); until { l.offers.count == 3 }; Snapshots.pump(0.1)
-        let list = ask(id, key, ["k": "list"])?.head["files"] as? [[String: Any]] ?? []; check("the phone sees what the Mac offers, with folders zipped", Set(list.compactMap { $0["name"] as? String }) == ["for phone.txt", "a folder.zip", "send.bin"], "\(list)")
-        func number(_ n: String) -> Int { list.first { $0["name"] as? String == n }?["id"] as? Int ?? -1 }
-        let whole = (0..<2).compactMap { ask(id, key, ["k": "get", "id": number("send.bin"), "i": $0]) }
-        check("the phone can fetch an offer and nothing else", ask(id, key, ["k": "get", "id": number("for phone.txt"), "i": 0])?.body == Data("hello phone".utf8) && whole.map(\.body).reduce(Data(), +) == bytes && whole.map { $0.head["last"] as? Bool ?? false } == [false, true] && ask(id, key, ["k": "get", "id": 99, "i": 0])?.head["e"] as? String == "gone" && ask(id, key, ["k": "get", "id": number("send.bin"), "i": -1])?.head["e"] as? String == "gone")
-
-        // The real page, in the same engine an iPhone uses.
-        let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 390, height: 760)); web.load(URLRequest(url: URL(string: l.scanned)!)); until { l.devices.count == 2 }
-        check("the page pairs by itself", l.devices.count == 2, l.devices.map(\.name).joined(separator: ", "))
-        func js(_ s: String) -> Any? { var out: Any?, done = false; web.evaluateJavaScript(s) { v, _ in out = v; done = true }; until { done }; return out }
-        until { js("document.getElementById('main').className") as? String == "" }
-        _ = js("(() => { const t = new DataTransfer(), a = new Uint8Array(4500000).map((_, i) => i * 7); t.items.add(new File([a], 'From the page.bin')); t.items.add(new File(['é'], 'Small one.txt')); const p = document.getElementById('pick'); p.files = t.files; p.dispatchEvent(new Event('change')) })(); 1")
-        until { fm.fileExists(atPath: d.appendingPathComponent("Small one.txt").path) }
-        check("the page sends files, sealed, in pieces", (try? Data(contentsOf: d.appendingPathComponent("From the page.bin"))) == Data((0..<4_500_000).map { UInt8(truncatingIfNeeded: $0 &* 7) }) && (try? Data(contentsOf: d.appendingPathComponent("Small one.txt"))) == Data("é".utf8), js("document.getElementById('say').textContent + ': ' + document.getElementById('more').textContent") as? String ?? "")
-        _ = js("Object.defineProperty(document, 'visibilityState', { get: () => 'visible' }); 1") // it has no window here
-        until { js("document.querySelectorAll('#list button').length") as? Int == 3 && js("document.getElementById('main').className") as? String == "" }
-        // This bare window can't save files the way Safari does, so the bytes are looked at where the page makes the file.
-        _ = js("(() => { const make = URL.createObjectURL; URL.createObjectURL = b => { b.arrayBuffer().then(x => { const a = new Uint8Array(x); window.sum = a.length + ':' + a.every((v, i) => v === (i * 31 & 255)) }); return make.call(URL, b) }; HTMLAnchorElement.prototype.click = () => { window.saved = true } })(); [...document.querySelectorAll('#list button')].find(b => b.textContent.startsWith('send.bin')).click(); 1")
-        until { js("window.sum || ''") as? String != "" }; let sum = js("window.sum") as? String ?? ""
-        check("the page gets files from the Mac whole, and saves them", sum == "3000000:true" && js("window.saved === true && document.querySelector('.got').download") as? String == "send.bin", sum + " " + (js("document.getElementById('say').textContent + ': ' + document.getElementById('more').textContent + ' [' + document.getElementById('list').textContent + ']'") as? String ?? "no page"))
-        web.reload(); Snapshots.pump(1.5); until { js("document.getElementById('main').className") as? String == "" }; check("opening the page again doesn't need the code again", l.devices.count == 2 && js("document.getElementById('say').textContent") as? String == "Send to your Mac")
-        l.remove(l.devices[0]); Snapshots.pump(0.2); check("a phone that is removed is shut out", ask(id, key, ["k": "list"]) == nil && l.devices.count == 1); web.stopLoading()
-
+        // The side for AirDrop
         let f = NSRect(x: 0, y: 0, width: 1000, height: 800); check("the drawer comes out on the side you chose", AirDesk.near(NSPoint(x: 950, y: 400), f, left: false, reach: 70) && !AirDesk.near(NSPoint(x: 900, y: 400), f, left: false, reach: 70) && AirDesk.near(NSPoint(x: 150, y: 400), f, left: true, reach: 200) && !AirDesk.near(NSPoint(x: 950, y: 400), f, left: true, reach: 70))
         check("a quick swipe brings the drawer out early, and only toward it", AirDesk.near(NSPoint(x: 700, y: 400), f, left: false, reach: 70, speed: 2400) && !AirDesk.near(NSPoint(x: 700, y: 400), f, left: false, reach: 70, speed: 300) && !AirDesk.near(NSPoint(x: 700, y: 400), f, left: false, reach: 70, speed: -2400) && AirDesk.near(NSPoint(x: 300, y: 400), f, left: true, reach: 70, speed: -2400))
         do {
-            let l = [AirPerson(id: "a", name: "Sam Rivera", device: "Sam's iPhone"), AirPerson(id: "b", name: "MacBook Pro", device: "")], y = AirLayout.flare + AirLayout.head, r = AirLayout.row, e = y + r * 2, tall = AirLayout.height(2, phone: true)
-            check("every place in the drawer is what is drawn there", AirLayout.spot(10, l, phone: true) == .hold && AirLayout.spot(y + 2, l, phone: true) == .person("a") && AirLayout.spot(y + r + 2, l, phone: true) == .person("b") && AirLayout.spot(e + 5, l, phone: true) == .phone && AirLayout.spot(e + AirLayout.foot + 5, l, phone: true) == .more && AirLayout.spot(e + 5, l, phone: false) == .more && AirLayout.spot(tall - 3, l, phone: true) == .hold && AirLayout.spot(y + 20, [], phone: false) == .hold && AirLayout.spot(y + AirLayout.empty + 5, [], phone: false) == .more)
-            check("the drawer fits its window", AirLayout.height(AirDesk.most, phone: true) <= AirLayout.room.height)
+            let l = [AirPerson(id: "a", name: "Sam Rivera", device: "Sam's iPhone"), AirPerson(id: "b", name: "MacBook Pro", device: "")], y = AirLayout.head, r = AirLayout.row, tall: CGFloat = 900
+            check("every place on the side is what is drawn there", AirLayout.spot(10, l, tall: tall) == .hold && AirLayout.spot(y + 2, l, tall: tall) == .person("a") && AirLayout.spot(y + r + 2, l, tall: tall) == .person("b") && AirLayout.spot(y + r * 2 + 5, l, tall: tall) == .hold && AirLayout.spot(tall - 5, l, tall: tall) == .more)
+            check("as many people as fit, on any display", AirLayout.most(900) == 5 && AirLayout.most(1440) == 10 && AirLayout.most(300) == 1 && [600, 900, 1117, 1440].allSatisfy { h in AirLayout.head + CGFloat(AirLayout.most(h)) * r <= h - AirLayout.foot })
             check("people get letters and devices get pictures", l[0].initials == "SR" && l[0].symbol == nil && l[0].short == "Sam" && l[1].symbol != nil && l[1].short == "MacBook Pro" && AirPerson(id: "", name: "Cher", device: "").initials == "C")
             check("nothing is sent to someone who isn't there", !onset_air_send("nobody", [URL(fileURLWithPath: "/etc/hosts")]) { _, _ in })
             let ends = onset_air_rehearse(); check("a transfer that is sent, declined, broken or stopped ends cleanly", !onset_air_ready() || ends == [2, 3, 3, 3], "\(ends)"); Snapshots.pump(0.2)
             print("INFO AirDrop list", onset_air_ready())
         }
-        l.close(); Snapshots.pump(0.3); check("closing the way in shuts it", curl(u.path).0 == 0 && l.address == nil && l.offers.isEmpty)
-        check("nothing half received is left behind", !((try? fm.contentsOfDirectory(atPath: fm.temporaryDirectory.path)) ?? []).contains { $0.hasPrefix("onset-phone-") })
+        do {
+            let v = LightView(frame: NSRect(x: 0, y: 0, width: 1440, height: 900)); v.fit(left: false); let dark = v.lit; v.near(0.5, 300); let far = v.lit; v.open(420); v.follow(500); let at = v.height; v.take(500, strong: true); Snapshots.pump(0.1); v.shut(); Snapshots.pump(0.4)
+            check("the light opens for a file, follows it and goes out again", !dark && far && at == 500 && !v.lit)
+            let s = AirLight.shared; s.near(0, 0); s.ready(NSRect(x: -4000, y: -4000, width: 800, height: 600), left: true); let had = s.on; s.near(0.4, 200); s.shut(); Snapshots.pump(1.5); check("and its window goes with it", had && !s.on)
+            let d = base.appendingPathComponent("arrivals"); try! FileManager.default.createDirectory(at: d, withIntermediateDirectories: true); try! Data("old".utf8).write(to: d.appendingPathComponent("old.txt")); var got: [String] = []; let c = AirCatch(); c.start(d) { got += $0.map(\.lastPathComponent) }; Snapshots.pump(0.4)
+            func mark(_ n: String, _ agent: String) { var u = base.appendingPathComponent(n); try! Data("x".utf8).write(to: u); var v = URLResourceValues(); v.quarantineProperties = [kLSQuarantineAgentNameKey as String: agent]; try? u.setResourceValues(v); try! FileManager.default.moveItem(at: u, to: d.appendingPathComponent(n)) }
+            mark("photo.heic", "sharingd"); mark("web.zip", "Safari"); try! Data("mine".utf8).write(to: d.appendingPathComponent("mine.txt")); Snapshots.pump(1.4); c.stop()
+            check("only what AirDrop brought counts as arrived", got == ["photo.heic"], "\(got)")
+        }
+
+        // Face Unlock
+        var p = FacePrefs(); check("Onset asks for a face only once it knows one", FaceUse.allCases.allSatisfy { FacePass.wants($0, p, known: true) && !FacePass.wants($0, p, known: false) })
+        p.off = [FaceUse.clean.rawValue]; check("each use can be switched off by itself", !FacePass.wants(.clean, p, known: true) && FacePass.wants(.installs, p, known: true)); p.on = false; check("and all of them at once", !FacePass.wants(.installs, p, known: true))
+        check("one look counts for as long as you say", FacePass.fresh(100, 130, keep: 1) && !FacePass.fresh(100, 161, keep: 1) && !FacePass.fresh(100, 100.1, keep: 0) && !FacePass.fresh(100, 90, keep: 5))
+        p = FacePrefs(on: true, off: [], apps: ["com.example.notes", "com.apple.finder", "app.cove.Cove"], keep: 1); check("a locked app opens only for you, and the way out never locks", FaceApps.locked("com.example.notes", p, open: false) && !FaceApps.locked("com.example.notes", p, open: true) && !FaceApps.locked("com.apple.finder", p, open: false) && !FaceApps.locked("app.cove.Cove", p, open: false) && !FaceApps.locked("com.example.other", p, open: false))
+        do { var went = false; FacePass.shared.ask(.clean, "") { went = true }; check("without a face nothing is held up", went); var opened = false; FacePass.shared.check("", { opened = true }); check("a check that can't be made never lets anyone through", !opened) }
+
+        // The live wallpaper
+        check("every kind of weather has something to fall", Fall.allCases.allSatisfy { f in (f.layer(CGSize(width: 1536, height: 960), amount: 0.5, wind: 0) == nil) == (f == .none) })
+        check("a settings file never carries the video of this Mac", { var w = WallPrefs(); w.file = "/Users/me/film.mov"; w.name = "film"; let x = w.shared; return x.file.isEmpty && x.name.isEmpty }())
     }
 }
 
@@ -1102,9 +1084,10 @@ private struct LockStage: View {
     let screen: CGSize, k: CGFloat
     var body: some View {
         ZStack(alignment: .top) {
-            LinearGradient(colors: [Color(red: 0.1, green: 0.2, blue: 0.35), Color(red: 0.3, green: 0.25, blue: 0.4)], startPoint: .top, endPoint: .bottom)
-            LockSky(size: screen)
-            LockPlayer().padding(.horizontal, 4).frame(width: 430 * k, height: max(150, LockPlan.playerHeight * k)).offset(y: LockPlan.player * k)
+            // A photo of rocks and water shows best what glass does to what is behind it.
+            if let u = ProcessInfo.processInfo.environment["ONSET_PHOTO"], let i = NSImage(contentsOfFile: u) { Image(nsImage: i).resizable().aspectRatio(contentMode: .fill).frame(width: screen.width, height: screen.height).clipped() } else { Desktop() }
+            if !Prefs.shared.lock.fill { LockClock(k: k).padding(.top, LockPlan.clock * k) }
+            LockScene(size: screen)
         }.frame(width: screen.width, height: screen.height)
     }
 }
@@ -1137,18 +1120,18 @@ extension Snapshots {
     /// Every state of the island on a desktop, for looking at the glass. Run with ONSET_GLASS=1.
     static func states(_ dir: URL, _ song: (Bool) -> Void) {
         let had = Tools.shared.on, look = Prefs.shared.look, idle = (Prefs.shared.idleLeft, Prefs.shared.idleRight)
-        Tools.shared.pose(had.union([.weather, .phone, .lyrics, .mixer, .agents, .scratchpad])); Prefs.shared.look = NotchLook()
+        Tools.shared.pose(had.union([.weather, .lyrics, .mixer, .agents, .scratchpad])); Prefs.shared.look = NotchLook()
         defer { Tools.shared.pose(had); Prefs.shared.look = look; Prefs.shared.idleLeft = idle.0; Prefs.shared.idleRight = idle.1 }
         /// ONSET_ONLY holds the first letters to draw, so copies can share the work.
         let only = ProcessInfo.processInfo.environment["ONSET_ONLY"]; func want(_ n: String) -> Bool { only.map { $0.contains(n.prefix(1)) } ?? true }
         func pic(_ n: String, open: Bool = false, tab: NotchModel.Tab = .now, desk: Int = 0, tall: CGFloat = 80) {
-            guard want(n) else { return }; if tab == .phone { PhoneLink.shared.open(host: "127.0.0.1"); pump(0.6) }; defer { if tab == .phone { PhoneLink.shared.close() } }
+            guard want(n) else { return }
             let m = NotchModel(notch: Island.restSize, real: false); m.open = open; m.tab = tab; m.lit(desk == 1 ? 0.95 : 0.3)
             shot(NotchView(model: m, close: {}).background { Desktop(kind: desk) }, wait: n.hasPrefix("b-ears") ? 2.4 : 0.6, CGSize(width: 420, height: open ? m.height(Island.page(tab)) + 30 : tall), dir.appendingPathComponent(n + ".png"), dark: true)
         }
         Prefs.shared.idleLeft = .nothing; Prefs.shared.idleRight = .nothing; pic("a1-rest"); Prefs.shared.idleLeft = .temperature; Prefs.shared.idleRight = .battery; pic("a2-rest-readings"); song(true); pic("a3-music")
         Countdown.shared.start(1500); pic("a4-two"); song(false); pic("a5-timer"); Countdown.shared.cancel()
-        for (n, t) in alerts where want("b") { Activities.shared.present(t, for: 9); pump(0.5); pic("b-" + n, tall: ["message", "arrived"].contains(n) ? 116 : 80) }
+        for (n, t) in alerts where want("b") { Activities.shared.present(t, for: 9); pump(0.5); pic("b-" + n, tall: n == "message" ? 116 : 80) }
         for h in HUDStyle.allCases where want("b") { Prefs.shared.look.hud = h; Activities.shared.present(.level(.volume, 0.62, muted: false), for: 9); pump(0.4); pic("b-volume-\(h.rawValue)") }; Prefs.shared.look.hud = .sides
         Prefs.shared.look.ears = .card; Activities.shared.present(.ears(name: "AirPods Pro", .airPods, EarPower(["device_batteryLevelLeft": "84%", "device_batteryLevelRight": "79%", "device_batteryLevelCase": "60%"]), connected: true), for: 9); pump(0.4); pic("b-ears-card", tall: 130); Prefs.shared.look.ears = .mini
         Activities.shared.dismiss(); pump(0.5); song(true)
@@ -1170,10 +1153,22 @@ extension Snapshots {
         Tour.shared.begin(); film("f-hello", NotchModel(notch: CGSize(width: 193, height: 26), real: false, hangs: true), tall: 300, at: [0.9, 1.8, 2.6, 4.2], dir) { _ in }; Tour.shared.end(); pump(0.6)
         do {
             let l = [AirPerson(id: "a", name: "Sam Rivera", device: ""), AirPerson(id: "b", name: "Alex Chen", device: ""), AirPerson(id: "c", name: "MacBook Pro", device: "")], d = AirDesk.shared, file = [URL(fileURLWithPath: "/tmp/Holiday plans.pdf")]
-            func air(_ n: String) { shot(AirDrawer().background { Desktop() }, wait: 0.5, CGSize(width: 190, height: 600), dir.appendingPathComponent("f-air-\(n).png"), dark: true) }
-            d.pose([]); air("0-nobody"); d.pose(l, over: .person("b")); air("1-over"); d.pose(l, held: file); air("2-choose"); d.pose(l, trips: ["a": .moving(0.62), "b": .asking, "c": .done]); air("3-trips"); d.pose([], out: false)
+            func air(_ n: String) { shot(AirSide().background { Desktop() }, wait: 0.5, CGSize(width: AirLayout.room, height: 900), dir.appendingPathComponent("f-air-\(n).png"), dark: true) }
+            d.pose([]); air("0-nobody"); d.pose(l, over: .person("b")); air("1-over"); d.pose(l, held: file); air("2-choose"); d.pose(l, trips: ["a": .moving(0.62), "b": .asking, "c": .done]); air("3-trips"); d.pose([], came: [URL(fileURLWithPath: "/System/Applications/Notes.app")]); air("4-arrived"); d.pose([], out: false)
+            // The light, a few moments after one another: a file getting near, over the side, let go, and gone.
+            let full = CGSize(width: 1440, height: 900)
+            for (i, t) in [0.0, 0.6, 0.72, 0.86, 1.05, 1.4].enumerated() where served != nil {
+                d.pose(l, out: false); let box = NSView(frame: NSRect(origin: .zero, size: full)), back = NSHostingView(rootView: Desktop()), v = LightView(frame: box.bounds), side = NSHostingView(rootView: AirSide()); back.sizingOptions = []; side.sizingOptions = []; back.frame = box.bounds; side.frame = NSRect(x: full.width - AirLayout.room, y: 0, width: AirLayout.room, height: full.height)
+                let w = NSWindow(contentRect: box.bounds, styleMask: .borderless, backing: .buffered, defer: false); w.setFrameOrigin(NSPoint(x: -5000, y: -5000)); w.isReleasedWhenClosed = false; box.wantsLayer = true; [back, v, side].forEach(box.addSubview); w.contentView = box; w.orderFrontRegardless(); v.fit(left: false); pump(0.4)
+                v.near(0.75, 420); pump(0.3)
+                if t > 0 { let z = Date(); v.open(420); withAnimation(AirLayout.spring) { d.pose(l, over: .person("c"), out: true) }; var gone = false; while Date().timeIntervalSince(z) < t { if !gone, Date().timeIntervalSince(z) > 0.62 { gone = true; v.take(448, strong: true) }; RunLoop.main.run(until: Date().addingTimeInterval(0.004)) } }
+                if let p = served?(w, 0) { try? NSBitmapImageRep(cgImage: p).representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent("f-light-\(i).png")) }; w.contentView = nil; w.close()
+            }
+            d.pose([], out: false)
+            let g = FacePass.shared; func face(_ n: String) { shot(FaceAsk().frame(width: 420, height: 360).background { Desktop() }, wait: 0.7, CGSize(width: 420, height: 360), dir.appendingPathComponent("f-face-\(n).png"), dark: true) }
+            g.pose(.looking, "", up: false); face("0-rest"); g.pose(.looking, "Install Sample App"); face("1-look"); g.pose(.blink, "Install Sample App"); face("2-blink"); g.pose(.stranger, "Turn on camera", stuck: true); face("3-stranger"); g.pose(.opening, "Update Onset to 3.0.2"); face("4-known"); g.pose(.looking, "", up: false)
         }
-        Media.shared.apply([:]); do { let m = NotchModel(notch: CGSize(width: 193, height: 26), real: false, hangs: true); m.open = true; shot(NotchView(model: m, close: {}).background { Desktop() }, CGSize(width: 420, height: 210), dir.appendingPathComponent("f-player-0-empty.png"), dark: true); m.strip = true; shot(NotchView(model: m, close: {}).background { Desktop() }, CGSize(width: 420, height: 250), dir.appendingPathComponent("f-player-1-pages.png"), dark: true) }
+        Media.shared.apply([:]); do { let m = NotchModel(notch: CGSize(width: 193, height: 26), real: false, hangs: true); m.open = true; shot(NotchView(model: m, close: {}).background { Desktop() }, CGSize(width: 420, height: 210), dir.appendingPathComponent("f-player-0-empty.png"), dark: true); _ = m }
         shot(HStack { Helper(size: 18); Spacer() }.padding(.horizontal, 12).frame(width: 273, height: 27).background(.black), CGSize(width: 300, height: 50), dir.appendingPathComponent("f-helper.png"), dark: true); song(true)
         // Opened and closed once first, so the film shows the movement and not the first drawing.
         func turn(_ m: NotchModel, _ on: Bool) { withAnimation(Theme.spring) { m.open = on } }
@@ -1184,7 +1179,7 @@ extension Snapshots {
     }
     static func living(_ dir: URL, _ song: (Bool) -> Void, _ notch: (String, Bool, Bool, NotchModel.Tab) -> Void) {
         func out(_ n: String) -> URL { dir.appendingPathComponent(n + ".png") }
-        let had = Tools.shared.on; Tools.shared.pose(had.union([.weather, .phone, .lyrics, .mixer])); defer { Tools.shared.pose(had) }
+        let had = Tools.shared.on; Tools.shared.pose(had.union([.weather, .lyrics, .mixer])); defer { Tools.shared.pose(had) }
         let now = Date(), day = Calendar.current.startOfDay(for: now), noon = day.addingTimeInterval(13 * 3600)
         let codes = [2, 0, 3, 61, 80, 2, 0, 1]; var hours: [Weather.Hour] = []
         for i in 0..<8 { let at: Date = noon.addingTimeInterval(Double(i + 1) * 3600), warm: Double = 18 + Double((i + 1) % 4); hours.append(Weather.Hour(at: at, celsius: warm, code: codes[i], day: i < 5)) }
@@ -1192,7 +1187,7 @@ extension Snapshots {
         let report = Weather.Report(celsius: 18.4, code: 2, day: true, high: 21.5, low: 11, rise: now.addingTimeInterval(-18000), set: now.addingTimeInterval(21600), hours: hours)
         Weather.shared.preview(town, report)
         let desk = LinearGradient(colors: [Color.blue.opacity(0.4), Color.teal.opacity(0.5)], startPoint: .top, endPoint: .bottom)
-        notch("n2-weather", true, true, .weather); song(true); notch("n3-player", true, true, .now)
+        notch("n2-weather", true, true, .weather); let more = Weather.shared.detail; Weather.shared.detail = !more; notch("n2-weather-2", true, true, .weather); Weather.shared.detail = more; song(true); notch("n3-player", true, true, .now)
         let look = Prefs.shared.look; Prefs.shared.look.player = .simple; notch("n3-player-simple", true, true, .now); Prefs.shared.look = look
         // Two things at once: the second gets its own drop.
         Countdown.shared.start(1500); notch("n4-split", true, false, .now); notch("n4-split-small", false, false, .now); Countdown.shared.cancel(); song(false)
@@ -1200,18 +1195,21 @@ extension Snapshots {
         // The neck, at a few points on its way out.
         let gaps: [CGFloat] = [-26, -12, -4, 1, 3, 4.5, 6], neck = HStack(spacing: 26) { ForEach(gaps, id: \.self) { NeckStep(gap: $0) } }.padding(20).background(Color.teal.opacity(0.6))
         shot(neck, CGSize(width: 640, height: 72), out("n6-neck"), dark: true)
-        PhoneLink.shared.open(host: "127.0.0.1"); pump(0.6); notch("n7-phone", true, true, .phone); PhoneLink.shared.close()
         // The Lock Screen while a song plays.
         song(true); let screen = CGSize(width: 1512, height: 982), k = LockPlan.scale(screen.height), lock = Prefs.shared.lock
-        Lyrics.shared.preview([Lyric(at: 69, text: "And the light came over the hill"), Lyric(at: 73, text: "Slowly, then all at once")], 0)
+        Lyrics.shared.preview([Lyric(at: 64, text: "We waited by the water"), Lyric(at: 69, text: "And the light came over the hill"), Lyric(at: 73, text: "Slowly, then all at once"), Lyric(at: 78, text: "Every window turned to gold"), Lyric(at: 83, text: "And we were wide awake"), Lyric(at: 88, text: "Nobody said a word"), Lyric(at: 94, text: "The morning said it all")], 1)
         for f in ClockFace.allCases {
             Prefs.shared.lock.face = f; let z: CGFloat = f == .wide ? 1 : 0.6, s = CGSize(width: screen.width * z, height: screen.height * z)
             shot(LockStage(screen: screen, k: k).scaleEffect(z).frame(width: s.width, height: s.height), s, out("n8-lock-\(f.rawValue)"), dark: true)
         }
+        // The words under the cover, with a large one and a small one.
+        for b in [true, false] where served != nil { Prefs.shared.lock = lock; Prefs.shared.lock.under = true; Prefs.shared.lock.big = b; shot(LockStage(screen: screen, k: k), screen, out("n8-under-\(b ? "large" : "small")"), dark: true) }
+        // Each kind of glass, at its real size.
+        Prefs.shared.lock = lock; for g in CardGlass.allCases where served != nil { Prefs.shared.lock.glass = g; Prefs.shared.lock.big = false; shot(LockStage(screen: screen, k: k), screen, out("n8-glass-\(g.rawValue)"), dark: true) }
         // The whole cover, with a made-up mountain on it.
-        Prefs.shared.lock = lock; Prefs.shared.lock.full = true; Media.shared.apply(["title": "First Light", "artist": "Sample Artist", "album": "Sample 2", "track": "t2", "duration": 214.0, "elapsedtime": 71.0, "playbackrate": 1.0, "playing": true, "art": peak().tiffRepresentation.flatMap { NSBitmapImageRep(data: $0)?.representation(using: .png, properties: [:]) }?.base64EncodedString() ?? ""]); pump(0.4); let c = CGSize(width: screen.width * 0.6, height: screen.height * 0.6); Standout.shared.want(Media.shared.art, clock: LockPlan.numbers(screen)); pump(2)
+        Prefs.shared.lock = lock; Prefs.shared.lock.fill = true; Media.shared.apply(["title": "First Light", "artist": "Sample Artist", "album": "Sample 2", "track": "t2", "duration": 214.0, "elapsedtime": 71.0, "playbackrate": 1.0, "playing": true, "art": peak().tiffRepresentation.flatMap { NSBitmapImageRep(data: $0)?.representation(using: .png, properties: [:]) }?.base64EncodedString() ?? ""]); pump(0.4); let c = CGSize(width: screen.width * 0.6, height: screen.height * 0.6); Standout.shared.want(Media.shared.art, clock: LockPlan.numbers(screen)); pump(2)
         print("cut out: \(Standout.shared.image != nil)"); shot(LockStage(screen: screen, k: k).scaleEffect(0.6).frame(width: c.width, height: c.height), c, out("n8-lock-full"), dark: true)
-        Prefs.shared.lock = lock
+        Prefs.shared.lock.fill = false; Prefs.shared.lock.big = false; shot(LockStage(screen: screen, k: k).scaleEffect(0.6).frame(width: c.width, height: c.height), c, out("n8-lock-small"), dark: true); Prefs.shared.lock = lock
         let paper = Color(nsColor: .windowBackgroundColor)
         shot(MusicPage().background(paper), CGSize(width: 676, height: 640), out("n9-music"), dark: true); shot(LockPage().background(paper), CGSize(width: 676, height: 1080), out("n9-lock"), dark: true); song(false); Lyrics.shared.stop()
         shot(VStack(spacing: 16) { ToneEditor(tone: .constant([6, 3, 0, 1, 4])) }.padding(24).background(paper), CGSize(width: 520, height: 260), out("n9-equalizer"), dark: true)
