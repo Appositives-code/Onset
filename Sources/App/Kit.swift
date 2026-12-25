@@ -3,73 +3,72 @@ import SwiftUI
 
 /// The pieces every page of the window is made from.
 
-/// Each area of the window has a color, like the sky at a different hour. Deep enough for white symbols.
+/// The one color of the window, which is the accent you chose. An area has no color of its own.
 enum Hue: CaseIterable {
     case home, mac, island, tools, onset
-    private var ends: (Int, Int) {
-        switch self {
-        case .home: return (0x4c8df5, 0xe57a52)
-        case .mac: return (0x3f8ff2, 0x1f66cf)
-        case .island: return (0xf08a4b, 0xd4476f)
-        case .tools: return (0x8f74f2, 0x5a55d6)
-        case .onset: return (0x76808f, 0x525a67)
-        }
-    }
-    var fill: LinearGradient { LinearGradient(colors: [RGB(hex: ends.0).color, RGB(hex: ends.1).color], startPoint: .topLeading, endPoint: .bottomTrailing) }
+    private var tone: RGB { Prefs.shared.look.accent }
+    /// Deep enough for a white symbol on it.
+    var fill: LinearGradient { let c = tone.mixed(with: .black, 0.22).color; return LinearGradient(colors: [c, c], startPoint: .top, endPoint: .bottom) }
     /// For symbols and lines on the page itself.
-    var ink: Color { let c = RGB(hex: self == .home ? 0x4c8df5 : self == .island ? 0xe8703f : ends.0); return Theme.pair(c.mixed(with: .white, 0.18).ns, c.deep.ns) }
-    var glow: Color { RGB(hex: ends.0).color }
-    var late: Color { RGB(hex: ends.1).color }
+    var ink: Color { Theme.accentDeep }
+    var glow: Color { tone.color }
+    var late: Color { tone.mixed(with: .black, 0.3).color }
 }
 private struct HueKey: EnvironmentKey { static let defaultValue = Hue.mac }
 private struct PageKey: EnvironmentKey { static let defaultValue: Page? = nil }
+private struct TurnKey: EnvironmentKey { static let defaultValue: (Page) -> Void = { _ in } }
 extension EnvironmentValues {
     var hue: Hue { get { self[HueKey.self] } set { self[HueKey.self] = newValue } }
+    /// Goes to another page.
+    var turn: (Page) -> Void { get { self[TurnKey.self] } set { self[TurnKey.self] = newValue } }
     var page: Page? { get { self[PageKey.self] } set { self[PageKey.self] = newValue } }
 }
 
-/// A symbol in its area's color on a small piece of glass.
+/// A symbol at the start of a row.
 struct Glyph: View {
     @Environment(\.hue) private var hue
-    @Environment(\.colorScheme) private var scheme
     let symbol: String; var size: CGFloat = 26, on = true
-    var body: some View {
-        let s = RoundedRectangle(cornerRadius: size * 0.29, style: .continuous), dark = scheme == .dark
-        Image(systemName: symbol).font(.system(size: size * 0.46, weight: .semibold)).foregroundStyle(on ? AnyShapeStyle(hue.ink) : AnyShapeStyle(.secondary)).frame(width: size, height: size)
-            .background { s.fill(.white.opacity(dark ? 0.10 : 0.7)).overlay { s.strokeBorder(.white.opacity(dark ? 0.18 : 0.95), lineWidth: 0.8) } }.accessibilityHidden(true)
-    }
+    var body: some View { Image(systemName: symbol).font(.system(size: size * 0.6, weight: .medium)).foregroundStyle(on ? AnyShapeStyle(hue.ink) : AnyShapeStyle(.secondary)).frame(width: size, height: size).accessibilityHidden(true) }
 }
-/// The top of a page: what it is, in a few words, with anything that acts on the whole page at the end.
+/// The top of a page. Pages that belong together stand next to each other as large words, and a click goes from one to the next.
 struct Head<E: View>: View {
     @Environment(\.page) private var page
+    @Environment(\.turn) private var turn
     let t: String, d: String; let end: E
-    init(t: String, d: String, @ViewBuilder end: () -> E) { self.t = t; self.d = d; self.end = end() }
+    init(t: String, d: String = "", @ViewBuilder end: () -> E) { self.t = t; self.d = d; self.end = end() }
+    private var near: [Page] { page.flatMap { p in Page.places.first { $0.pages.contains(p) } }?.pages ?? [] }
     var body: some View {
-        HStack(spacing: 14) {
-            if let p = page { Glyph(symbol: p.symbol, size: 44) }
-            VStack(alignment: .leading, spacing: 2) { Text(t).font(.system(size: 26, weight: .bold)).accessibilityAddTraits(.isHeader); Text(d).font(.system(size: 13)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+        HStack(alignment: .firstTextBaseline, spacing: 14) {
+            VStack(alignment: .leading, spacing: 4) {
+                if near.count > 1 { HStack(spacing: 20) { ForEach(near) { p in Word(p: p, on: p == page) { turn(p) } } } } else { Text(t).font(.system(size: 25, weight: .bold)).accessibilityAddTraits(.isHeader) }
+                if !d.isEmpty { Text(d).font(.system(size: 12.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+            }
             Spacer(minLength: 12); end
-        }
+        }.padding(.bottom, 6)
+    }
+    private struct Word: View {
+        let p: Page, on: Bool, go: () -> Void
+        @State private var over = false
+        var body: some View { Button(action: go) { Text(p.word).font(.system(size: 25, weight: .bold)).foregroundStyle(.primary.opacity(on ? 1 : over ? 0.6 : 0.32)).contentShape(Rectangle()) }.buttonStyle(.plain).onHover { over = $0 }.animation(.easeOut(duration: 0.12), value: over).accessibilityAddTraits(on ? [.isSelected, .isHeader] : []) }
     }
 }
-extension Head where E == EmptyView { init(t: String, d: String) { self.init(t: t, d: d) { EmptyView() } } }
+extension Head where E == EmptyView { init(t: String, d: String = "") { self.init(t: t, d: d) { EmptyView() } } }
 
 struct Scroll<C: View>: View {
     @ViewBuilder let c: () -> C
-    var body: some View { ScrollView { VStack(alignment: .leading, spacing: 16, content: c).padding(.horizontal, 30).padding(.top, 38).padding(.bottom, 30).frame(maxWidth: 860, alignment: .leading).frame(maxWidth: .infinity) } }
+    var body: some View { ScrollView { VStack(alignment: .leading, spacing: 14, content: c).padding(.leading, 26).padding(.trailing, 30).padding(.top, 34).padding(.bottom, 30).frame(maxWidth: 860, alignment: .leading).frame(maxWidth: .infinity) } }
 }
-/// A card: a clear pane with a bright rim, lit from above. It lies on glass already, so it isn't another layer of it.
+/// What belongs together, on one quiet tone. No line around it: a line is for what is chosen.
 struct CardBack: ViewModifier {
-    var corner: CGFloat = 16, on = false
+    var corner: CGFloat = 13, on = false
     @Environment(\.colorScheme) private var scheme
     @Environment(\.hue) private var hue
     func body(content: Content) -> some View {
-        let s = RoundedRectangle(cornerRadius: corner, style: .continuous), dark = scheme == .dark
-        content.background { s.fill(.white.opacity(dark ? 0.075 : 0.55)) }
-            .overlay { s.strokeBorder(on ? AnyShapeStyle(hue.ink) : AnyShapeStyle(LinearGradient(colors: [.white.opacity(dark ? 0.24 : 1), .white.opacity(dark ? 0.06 : 0.45)], startPoint: .top, endPoint: .bottom)), lineWidth: on ? 2 : 0.8).allowsHitTesting(false) }
+        let s = RoundedRectangle(cornerRadius: corner, style: .continuous)
+        content.background { s.fill(scheme == .dark ? Color.white.opacity(0.07) : Color.white.opacity(0.66)) }.overlay { if on { s.strokeBorder(hue.ink, lineWidth: 2).allowsHitTesting(false) } }
     }
 }
-extension View { func card(_ corner: CGFloat = 16, on: Bool = false) -> some View { modifier(CardBack(corner: corner, on: on)) } }
+extension View { func card(_ corner: CGFloat = 13, on: Bool = false) -> some View { modifier(CardBack(corner: corner, on: on)) } }
 struct Panel<C: View>: View {
     var pad: CGFloat = 16
     @ViewBuilder let c: () -> C
@@ -81,7 +80,7 @@ struct Trailing: ToggleStyle {
 }
 func label(_ t: String, _ d: String) -> some View { VStack(alignment: .leading, spacing: 2) { Text(t).font(.system(size: 13)); Text(d).font(.system(size: 11.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) } }
 /// The name of a group of cards.
-struct Group2: View { let t: String; init(_ t: String) { self.t = t }; var body: some View { Text(t).font(.system(size: 15, weight: .semibold)).padding(.top, 6).accessibilityAddTraits(.isHeader) } }
+struct Group2: View { let t: String; init(_ t: String) { self.t = t }; var body: some View { Text(t).font(.system(size: 13, weight: .semibold)).padding(.top, 4).accessibilityAddTraits(.isHeader) } }
 
 /// A reading as an open ring with its number in the middle.
 struct Dial: View {

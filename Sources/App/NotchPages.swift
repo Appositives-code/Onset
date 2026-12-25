@@ -33,11 +33,11 @@ struct MusicPage: View {
     }
     var body: some View {
         Scroll {
-            Head(t: "Music", d: "What plays in the island, and how it sounds")
+            Head(t: "Music")
             if m.track != nil { NotchStage { NowTab(space: space).frame(height: Island.page(.now)) } }
             Panel {
                 Text("Player").font(.headline)
-                Toggle("Show music and video in the island", isOn: $p.showMedia)
+                Toggle("Show music and video in the notch", isOn: $p.showMedia)
                 choice("Follow", $p.mediaFrom) { ForEach(players, id: \.0) { Text($0.1).tag($0.0) } }
                 Toggle("Color from the cover behind the player", isOn: $p.look.coverGlow)
                 if p.look.coverGlow, p.look.style == .custom { choice("Color", $p.look.player) { ForEach(PlayerLook.allCases) { Text($0.title).tag($0) } } }
@@ -60,7 +60,7 @@ struct LockPage: View {
     @ObservedObject var p = Prefs.shared
     var body: some View {
         Scroll {
-            Head(t: "Lock Screen", d: "What shows while your Mac is locked")
+            Head(t: "Lock Screen")
             if p.lockScreen, p.lock.on { LockSketch(lock: p.lock) }
             Panel {
                 Toggle(isOn: $p.lockScreen) { label("Use the Lock Screen", "Your password field always stays as macOS draws it") }
@@ -71,7 +71,7 @@ struct LockPage: View {
                     Group {
                         HStack { Text("Behind it").font(.system(size: 13)); Spacer(); Picker("Behind it", selection: $p.lock.fill) { Text("Your wallpaper").tag(false); Text("The whole cover").tag(true) }.pickerStyle(.segmented).labelsHidden().fixedSize() }
                         if p.lock.fill { Toggle(isOn: $p.lock.depth) { label("Let the cover stand in front of the clock", "A person or thing on the cover overlaps the time a little. Skipped when it would hide it") } } else { Toggle(isOn: $p.lock.big) { label("Large cover", "A click on the cover does the same on the Lock Screen") } }
-                        if p.lock.fill || p.wall.on && p.wall.lock {
+                        if p.lock.fill {
                             HStack { Text("Clock").font(.system(size: 13)); Spacer(); ForEach(ClockFace.allCases) { f in
                             Button { p.lock.face = f } label: { Text("9:41").font(f.font(17)).frame(width: 66, height: 34).background(Color.primary.opacity(p.lock.face == f ? 0.14 : 0.05), in: RoundedRectangle(cornerRadius: 9, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(p.lock.face == f ? Theme.accentDeep : .clear, lineWidth: 1.5)).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityLabel(f.title).accessibilityAddTraits(p.lock.face == f ? .isSelected : [])
                         } }
@@ -111,8 +111,8 @@ struct WeatherPage: View {
     @ObservedObject var w = Weather.shared
     var body: some View {
         Scroll {
-            Head(t: "Weather", d: "The sun's path and the hours ahead, in the island")
-            if !t.has(.weather) { Invite(f: .weather, title: "See the day ahead in the island", lines: [("sun.horizon", "The sun's path, with sunrise and sunset"), ("clock", "Hour by hour, with rain and UV")]) }
+            Head(t: "Weather")
+            if !t.has(.weather) { Invite(f: .weather, title: "See the day ahead in the notch", lines: [("sun.horizon", "The sun's path, with sunrise and sunset"), ("clock", "Hour by hour, with rain and UV")]) }
             if t.has(.weather), w.report != nil { NotchStage { WeatherTab() } }
             if t.has(.weather) { Panel { FeatSwitch(f: .weather); Divider(); WeatherOptions() } }
         }
@@ -127,14 +127,14 @@ struct Spot: Identifiable {
     private static func many(_ p: Page, _ part: AppearancePage.Part? = nil, _ l: [(String, String)]) -> [Spot] { l.map { Spot(title: $0.0, page: p, part: part, also: $0.1) } }
     private static func own(_ t: SettingsPage.Part, _ l: [(String, String)]) -> [Spot] { l.map { Spot(title: $0.0, page: .settings, tab: t, also: $0.1) } }
     static let settings: [Spot] =
-        many(.appearance, .notch, [("Material", "glass gradient black moonlight finish skin"), ("Accent color", "tint colour"), ("Island size", "width height shape round scale notch"), ("Line of light", "dawn glow edge"), ("Hang from the edge", "island external display pill"), ("Outline and shadow", "border edge glow"), ("Volume and brightness style", "hud indicator bar"), ("Headphones style", "airpods animation"), ("Two at once", "split drop second activity"), ("Speed and bounce", "motion animation spring"), ("Swipe to turn pages", "gesture trackpad"), ("Trackpad taps", "haptic feedback"), ("Tabs", "pages order hide")])
+        many(.appearance, .notch, [("Material", "glass gradient black moonlight finish skin"), ("Accent color", "tint colour"), ("Notch size", "width height shape round scale notch"), ("Line of light", "dawn glow edge"), ("Hang from the edge", "island external display pill"), ("Outline and shadow", "border edge glow"), ("Volume and brightness style", "hud indicator bar"), ("Headphones style", "airpods animation"), ("Two at once", "split drop second activity"), ("Speed and bounce", "motion animation spring"), ("Swipe to turn pages", "gesture trackpad"), ("Trackpad taps", "haptic feedback"), ("Tabs", "pages order hide")])
         + many(.appearance, .bar, [("Color the menu bar", "background layer"), ("Hide the menu bar", "autohide"), ("Space between menu bar icons", "spacing")])
         + many(.appearance, .dock, [("Dock size and position", "left right bottom magnify"), ("Hide the Dock", "autohide"), ("Layer behind the Dock", "background glass")])
         + many(.appearance, .window, [("Onset's window", "glass background")])
         + many(.music, nil, [("Which player to follow", "spotify apple music source"), ("Player style", "glass cover"), ("Waveform", "bars dots live visualizer"), ("Equalizer", "eq bass treble tone")])
         + many(.lock, nil, [("Lock Screen scene", "full screen cover album art"), ("Lock Screen clock", "font time face"), ("Lyrics on the Lock Screen", "sing along beside under"), ("Glass on the Lock Screen", "clear soft frosted player")])
-        + many(.weather, nil, [("Town for the weather", "city location forecast")]) + many(.airdrop, nil, [("AirDrop at the edge", "share send swipe side drag"), ("Light when sending and receiving", "animation effect splash ripple receive arrive")]) + many(.wallpaper, nil, [("Live wallpaper", "video desktop background moving"), ("Snow, rain and more on the desktop", "weather storm leaves fireflies effect")])
-        + many(.face, nil, [("Add your face", "face id scan recognize camera password unlock"), ("Locked apps", "face id protect app"), ("Face curtain", "face id lock screen away")])
+        + many(.weather, nil, [("Town for the weather", "city location forecast")]) + many(.airdrop, nil, [("AirDrop at the edge", "share send swipe side drag"), ("Light when sending and receiving", "animation effect splash ripple receive arrive")])
+        + many(.face, nil, [("Add your face", "face id scan recognize camera password unlock"), ("Locked apps", "face id protect app"), ("Unlock this Mac with your face", "face id lock screen touch id login"), ("Fill in password windows", "face id touch id admin prompt")])
         + many(.performance, nil, [("Fans", "cooling speed noise"), ("Quiet, Balanced and Full power", "mode turbo"), ("Graphics", "gpu switching")])
         + many(.launcher, nil, [("Launcher shortcut", "wheel grid hot corner")]) + many(.convert, nil, [("Conversion wheel", "shift drag formats")])
         + own(.island, [("Messages and notifications", "mail whatsapp previews text"), ("Charging and low battery", "power"), ("Remind me to unplug at 80%", "battery health"), ("Bluetooth devices", "headphones battery airpods"), ("Upcoming events", "calendar meeting"), ("Overheating alert", "temperature hot"), ("Focus changes", "do not disturb"), ("Replace the volume and brightness indicators", "hud keyboard light"), ("Keyboard language", "input source layout"), ("When nothing is happening", "idle left right readout")])

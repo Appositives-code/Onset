@@ -13,7 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let s = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         s.button?.image = Self.menuIcon()
         let m = NSMenu()
-        m.addItem(withTitle: "Open the Island", action: #selector(notch), keyEquivalent: "").target = self
+        m.addItem(withTitle: "Open the Notch", action: #selector(notch), keyEquivalent: "").target = self
         m.addItem(withTitle: "Open the Launcher", action: #selector(launcher), keyEquivalent: "").target = self
         m.addItem(withTitle: "Convert Files…", action: #selector(convert), keyEquivalent: "").target = self
         m.addItem(withTitle: "Take the Tour", action: #selector(tour), keyEquivalent: "").target = self
@@ -28,7 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         em.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x"); em.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c"); em.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v"); em.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         NSApp.mainMenu = main
         Footprint.start(); Stats.shared.start(); Battery.shared.start(); Volume.shared.start(); Media.shared.start(); Power.shared.start(); CalendarStore.shared.start()
-        Inbox.shared.start(); Online.shared.start(); Clipboard.shared.refresh(); Switches.shared.refresh(); if UserDefaults.standard.bool(forKey: "welcomed") { Startup.permitted() }; Cords.shared.start(); KeyTap.shared.refresh(); NotchManager.shared.start(); Backdrops.shared.start(); LiveWall.shared.start(); Launcher.newShortcut(); Launcher.shared.start(); Tools.shared.begin(); InputWatch.shared.refresh(); MenuRoom.shared.refresh()
+        Inbox.shared.start(); Online.shared.start(); Clipboard.shared.refresh(); Switches.shared.refresh(); if UserDefaults.standard.bool(forKey: "welcomed") { Startup.permitted() }; Cords.shared.start(); KeyTap.shared.refresh(); NotchManager.shared.start(); Backdrops.shared.start(); Parting.wallpaper(); Launcher.newShortcut(); Launcher.shared.start(); Tools.shared.begin(); InputWatch.shared.refresh(); MenuRoom.shared.refresh()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { if !Tour.shared.resume(), !UserDefaults.standard.bool(forKey: "welcomed") { Tour.shared.begin() } }
         if UserDefaults.standard.string(forKey: "tour.at") != nil { return }
         if Updater.justUpdated { MainWindow.shared.nav.tab = .about; MainWindow.shared.show(.settings) }

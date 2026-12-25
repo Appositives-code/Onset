@@ -215,7 +215,7 @@ private struct EarModeOptions: View {
     @ObservedObject var e = EarModes.shared
     var body: some View {
         if let n = e.name { HStack { Text(n).font(.system(size: 13)); Spacer(); Picker("Mode", selection: Binding(get: { e.mode ?? .off }, set: { e.use($0) })) { ForEach(e.choices) { Text($0.title).tag($0) } }.labelsHidden().fixedSize() } }
-        else { Text(EarModes.possible ? "Connect AirPods or Beats with noise cancelling and their modes appear in the island." : "This version of macOS no longer lets apps do this.").font(.system(size: 12.5)).foregroundStyle(.secondary) }
+        else { Text(EarModes.possible ? "Connect AirPods or Beats with noise cancelling and their modes appear in the notch." : "This version of macOS no longer lets apps do this.").font(.system(size: 12.5)).foregroundStyle(.secondary) }
         Text("macOS has no official way to do this. Onset uses a part Apple doesn't document, so a future update may break it.").font(.system(size: 11.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).onAppear { e.refresh() }
     }
 }
@@ -246,7 +246,6 @@ private struct EnergyOptions: View {
         case .displays: DisplayList(); Switch("Allow darker than the monitor's minimum", $t.energy.dimBelow)
         case .extraBright: if ExtraBright.supported { Slide("Brightness", $t.energy.boost, 1.1...2, pct) } else { Text("None of the connected displays has extra brightness to give.").font(.system(size: 12)).foregroundStyle(.secondary) }
         case .corners: Slide("Size", $t.energy.corner, 4...40, px)
-        case .faceDoor: DoorOptions()
         case .bluetoothSleep: Switch("Turn it back on after waking", $t.energy.restoreBluetooth)
         default: EmptyView()
         }
@@ -270,7 +269,7 @@ private struct ToolOptionsView: View {
         case .cleaning: Switch("Turn the screen black", $t.tools.cleanDark); go("Lock the keyboard now") { Cleaning.shared.start() }
         case .camera: go("Show the camera") { Mirror.shared.toggle() }
         case .quitApps: Apps("Always keep open", $t.tools.quitKeep)
-        case .ports, .brew, .wallpaper: go("Open in Utilities") { MainWindow.shared.show(.utilities) }
+        case .ports, .brew: go("Open in Utilities") { MainWindow.shared.show(.utilities) }
         case .appUpdates: Count("Check every", $t.tools.updateDays, 1...30) { $0 == 1 ? "day" : "\($0) days" }; Apps("Skip", $t.tools.updateSkip); go("Open in Utilities") { MainWindow.shared.show(.utilities) }
         case .autoClean: Count("Every", $t.tools.cleanEvery, 1...60) { $0 == 1 ? "day" : "\($0) days" }; Text("Only app caches and logs, and only while the Mac is idle.").font(.system(size: 11.5)).foregroundStyle(.secondary)
         case .trashWatch: Text("Needs Full Disk Access to see the Trash.").font(.system(size: 11.5)).foregroundStyle(.secondary); go("Allow access") { openPrivacy("Privacy_AllFiles") }
@@ -324,7 +323,7 @@ private struct MonitorOptions: View {
         case .watchArea: Slide("Look every", $t.monitor.watchEvery, 1...60) { "\(Int($0)) s" }; HStack { Button(AreaWatch.shared.on ? "Stop watching" : "Choose an area") { AreaWatch.shared.toggle() }.controlSize(.small); Spacer() }
         case .weather: WeatherOptions()
         case .movingCovers: CoverOptions()
-        case .companion: Text("Sits beside the island and follows the pointer. It dances to music, glows while the Mac is busy and naps when you're away.").font(.system(size: 11.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        case .companion: Text("Sits beside the notch and follows the pointer. It dances to music, glows while the Mac is busy and naps when you're away.").font(.system(size: 11.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         default: EmptyView()
         }
     }
@@ -333,13 +332,13 @@ private struct MonitorOptions: View {
 // MARK: Utilities
 
 struct UtilitiesPage: View {
-    enum Part: String, CaseIterable, Identifiable { case updates = "Updates", brew = "Homebrew", processes = "Processes", ports = "Ports", wallpaper = "Wallpaper", quit = "Open apps"; var id: String { rawValue } }
+    enum Part: String, CaseIterable, Identifiable { case updates = "Updates", brew = "Homebrew", processes = "Processes", ports = "Ports", quit = "Open apps"; var id: String { rawValue } }
     @State var part = Part.updates
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Head(t: "Utilities", d: "Jobs that usually need a separate app or Terminal")
+            Head(t: "Utilities")
             Choices($part, Part.allCases.map { ($0, $0.rawValue, nil) })
-            VStack(alignment: .leading, spacing: 13) { switch part { case .updates: UpdatesView(); case .brew: BrewView(); case .processes: ProcsView(ports: false); case .ports: ProcsView(ports: true); case .wallpaper: WallView(); case .quit: QuitView() } }.padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).card(18)
+            VStack(alignment: .leading, spacing: 13) { switch part { case .updates: UpdatesView(); case .brew: BrewView(); case .processes: ProcsView(ports: false); case .ports: ProcsView(ports: true); case .quit: QuitView() } }.padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).card(18)
         }.padding(.horizontal, 30).padding(.top, 38).padding(.bottom, 20).frame(minHeight: 0, maxHeight: .infinity, alignment: .topLeading).frame(maxWidth: .infinity)
     }
 }
@@ -375,13 +374,6 @@ private struct ProcsView: View {
             else { ForEach(p.list.filter { find.isEmpty || $0.name.localizedCaseInsensitiveContains(find) || String($0.id) == find }.prefix(300)) { x in HStack { Text(x.name).lineLimit(1); Text(String(x.id)).font(.system(size: 11)).foregroundStyle(.secondary); Spacer(); Text(String(format: "%.0f%%", x.cpu)).frame(width: 50, alignment: .trailing); Text(bytes(x.memory)).frame(width: 80, alignment: .trailing); Button("Stop") { stop = (x.id, x.name) }.disabled(!x.mine) }.frame(height: 24) } }
         }.font(.system(size: 12.5)).monospacedDigit().controlSize(.small) }.onAppear { p.refresh() }
         .alert("Stop \(stop?.1 ?? "")?", isPresented: Binding(get: { stop != nil }, set: { if !$0 { stop = nil } })) { Button("Stop") { if let s = stop { p.stop(s.0, name: s.1, force: false) } }; Button("Force stop", role: .destructive) { if let s = stop { p.stop(s.0, name: s.1, force: true) } }; Button("Cancel", role: .cancel) {} } message: { Text("Anything it hasn't saved is lost.") }
-    }
-}
-private struct WallView: View {
-    @ObservedObject var w = Wallpapers.shared; @State private var every = true
-    var body: some View {
-        HStack { Toggle("Every display", isOn: $every); Spacer(); Button("Add a folder…") { w.addFolder() } }
-        ScrollView { LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) { ForEach(w.list, id: \.path) { u in Button { w.use(u, everywhere: every) } label: { VStack(spacing: 4) { Thumb(u: u).frame(height: 92).clipShape(RoundedRectangle(cornerRadius: 8)); Text(u.deletingPathExtension().lastPathComponent).font(.system(size: 11)).lineLimit(1) } }.buttonStyle(.plain).help("Set as wallpaper") } } }.onAppear { if w.list.isEmpty { w.load() } }
     }
 }
 private struct Thumb: View {

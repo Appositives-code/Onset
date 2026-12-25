@@ -670,6 +670,24 @@ enum LiveCheck {
         }
         NSApp.run(); exit(1)
     }
+    /// Presses every page button in the open notch, the way a mouse does.
+    static func presses(_ c: NotchController, _ ck: (String, Bool, String) -> Void) {
+        let tabs = NotchModel.Tab.shown(Prefs.shared.look).filter { $0 != .camera }, all = NotchModel.Tab.shown(Prefs.shared.look), was = c.model.tab, w = c.panel, pump = Snapshots.pump
+        let wide = c.model.shape.width - (c.model.shape.width - Island.openWidth), left = w.frame.width / 2 - wide / 2 + Island.pad, each = (wide - Island.pad * 2) / CGFloat(all.count)
+        var missed: [String] = []
+        func press(_ at: NSPoint) { for k in [NSEvent.EventType.leftMouseDown, .leftMouseUp] { if let e = NSEvent.mouseEvent(with: k, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: k == .leftMouseDown ? 1 : 0) { w.sendEvent(e) }; pump(0.06) } }
+        for t in tabs.reversed() {
+            let from = c.model.tab, at = NSPoint(x: left + each * (CGFloat(all.firstIndex(of: t)!) + 0.5), y: w.frame.height - c.model.top - c.model.shape.height + Island.foot + Island.strip / 2)
+            press(at); pump(0.5); if c.model.tab == t { continue }
+            if let d = SelfTest.pictures, let i = Snapshots.window(w) { try? NSBitmapImageRep(cgImage: i).representation(using: .png, properties: [:])?.write(to: d.appendingPathComponent("miss-\(t.rawValue).png")) }
+            var works: [Int] = []; for up in stride(from: -40, through: 40, by: 8) { press(NSPoint(x: at.x, y: at.y + CGFloat(up))); pump(0.3); if c.model.tab == t { works.append(up); break } }; pump(0.5)
+            missed.append("\(t.rawValue) from \(from.rawValue) at \(Int(at.x)),\(Int(at.y)), shape \(c.model.shape), works at \(works)"); if c.model.tab != t { c.model.pick(t); pump(0.7) }
+        }
+        let panel = OpenPanel(model: c.model, space: nil) {}, room = Island.openWidth - Island.pad * 2
+        let over = tabs.compactMap { t -> String? in let h = NSHostingController(rootView: panel.page(t)).sizeThatFits(in: CGSize(width: room, height: Island.page(t))).height; return h > Island.page(t) + 0.5 ? "\(t.rawValue) needs \(Int(ceil(h))), has \(Int(Island.page(t)))" : nil }
+        ck("every notch page fits above its buttons", over.isEmpty, over.joined(separator: "; "))
+        ck("every page button in the notch answers a click", missed.isEmpty, missed.joined(separator: "; ")); c.model.pick(was); pump(0.4)
+    }
     static func run() -> Never {
         func ck(_ n: String, _ ok: Bool, _ d: String = "") { SelfTest.check(n, ok, d) }
         let pump = Snapshots.pump
@@ -693,6 +711,7 @@ enum LiveCheck {
         ck("the pointer alone doesn't open it, and a click can reach it", !c.model.open && !c.panel.ignoresMouseEvents)
         Prefs.shared.openOnHover = true; c.mouseMoved(); pump(0.8); Prefs.shared.openOnHover = rests
         ck("hover opens it when that is switched on", c.model.open && !c.panel.ignoresMouseEvents, "\(c.model.shape)"); pic("live-open")
+        presses(c, ck)
         if LightMeter.ready { // a white sheet behind the open notch for a moment, then a black one
             let sheet = NSWindow(contentRect: NSRect(x: f.midX - 260, y: f.maxY - 330, width: 520, height: 330), styleMask: .borderless, backing: .buffered, defer: false)
             sheet.isReleasedWhenClosed = false; sheet.ignoresMouseEvents = true; sheet.level = NSWindow.Level(rawValue: c.panel.level.rawValue - 1); sheet.collectionBehavior = c.panel.collectionBehavior
@@ -754,6 +773,8 @@ enum LiveCheck {
         Outputs.shared.refresh(); pump(0.6); print("INFO outputs \(Outputs.shared.list.map(\.name)), launcher shortcut taken \(Launcher.shared.shortcutFailed), real glass \(Glass.native != nil)")
         NotchManager.shared.locked(); pump(0.6)
         ck("lock layer accepts the notch", onscreen(c.panel))
+        do { let small = c.model.shape; FaceLock.shared.pose(.looking); Activities.shared.present(.lock(true), for: 9); pump(1); let big = c.model.shape; pic("live-face-looking"); FaceLock.shared.pose(.blink); Activities.shared.present(.lock(true), for: 9); pump(0.8); pic("live-face-blink"); FaceLock.shared.pose(.opening); Activities.shared.present(.lock(true), for: 9); pump(1.2); pic("live-face-known")
+            ck("the face scan is large on the Lock Screen", big.height > small.height + 80, "\(small) to \(big)"); FaceLock.shared.pose(nil); Activities.shared.dismiss(); pump(0.6) }
         c.setOpen(true); ck("cannot be opened while locked", !c.model.open)
         Activities.shared.present(.device(name: "Private", symbol: "x", battery: nil, connected: true)); pump(0.2)
         ck("device names hidden while locked", Activities.shared.current?.kind != "device")
@@ -824,7 +845,6 @@ enum ToolsCheck {
         func window(_ n: String, _ open: () -> Void, _ close: () -> Void) { let c = NSApp.windows.filter(\.isVisible).count; open(); pump(0.6); let o = NSApp.windows.filter(\.isVisible).count; close(); pump(0.4); check("\(n) opens and closes", o > c && NSApp.windows.filter(\.isVisible).count <= c) }
         window("command bar", { CommandBar.shared.toggle() }, { CommandBar.shared.toggle() }); window("radial menu", { RadialMenu.shared.toggle() }, { RadialMenu.shared.toggle() }); window("scratchpad", { Scratchpad.shared.toggle() }, { Scratchpad.shared.toggle() }); window("clipboard window", { ClipWindow.shared.toggle() }, { ClipWindow.shared.toggle() })
         CommandBar.shared.show(); for (q, a) in [("2+3*4", "14"), ("10 km in mi", "6.2"), ("safari", "Safari"), ("dark", "Switch light and dark")] { CommandBar.shared.query = q; pump(0.8); check("command bar answers \(q)", CommandBar.shared.list.first?.title.hasPrefix(a) == true || CommandBar.shared.list.contains { $0.title == a }) }; CommandBar.shared.hide()
-        let odd = FaceDoor.shared.rehearse(); check("the face curtain covers every display and opens again" + (odd.map { ": " + $0 } ?? ""), odd == nil)
         let snap = t.file(); check("settings survive a round trip", t.load(snap) && t.file() == snap)
         for f in Feat.allCases { t.set(f, before.contains(f)) }; t.end(); pump(0.5); check("everything shuts down", !Input.shared.running); print(bad == 0 ? "ALL PASS" : "\(bad) FAILED"); return bad == 0
     }
@@ -931,7 +951,7 @@ extension SelfTest {
         check("following one player ignores the others", Media.follows("com.spotify.client", only: "") && Media.follows("com.spotify.client", only: "com.spotify.client") && !Media.follows("com.apple.Safari", only: "com.spotify.client"))
 
         // The window
-        let placed = Page.areas.flatMap(\.1); check("every page is in the sidebar once", Set(placed) == Set(Page.allCases) && placed.count == Page.allCases.count)
+        let placed = Page.places.flatMap(\.pages); check("every page is in the sidebar once", Set(placed) == Set(Page.allCases) && placed.count == Page.allCases.count)
         check("every page has a picture", Page.allCases.allSatisfy { NSImage(systemSymbolName: $0.symbol, accessibilityDescription: nil) != nil } && NotchModel.Tab.allCases.allSatisfy { NSImage(systemSymbolName: $0.symbol, accessibilityDescription: nil) != nil && !$0.title.isEmpty })
         let lost = Page.allCases.filter { p in Spot.find(p.title).first.map { $0.page != p || $0.title != p.title } ?? true }; check("search finds every page by name", lost.isEmpty, lost.map(\.title).joined(separator: ", "))
         check("search finds settings by other words", Spot.find("spotify").first?.page == .music && Spot.find("pomodoro").first?.page == .settings && Spot.find("bass").first?.page == .music && Spot.find("celsius").contains { $0.page == .settings } && Spot.find("qzxv").isEmpty)
@@ -945,7 +965,7 @@ extension SelfTest {
         check("zipping leaves the files alone", fm.fileExists(atPath: a.path) && fm.fileExists(atPath: b.path))
     }
 
-    /// What the links share, the side for AirDrop, the live wallpaper and Face Unlock.
+    /// What the links share, the side for AirDrop and Face Unlock.
     /// Scripts, new files, chat downloads, radial groups, zooming on clicks, sound without a picture and words on pictures.
     static func workshop(_ base: URL) {
         let fm = FileManager.default, d = base.appendingPathComponent("workshop"); try! fm.createDirectory(at: d, withIntermediateDirectories: true)
@@ -1054,9 +1074,6 @@ extension SelfTest {
         p = FacePrefs(on: true, off: [], apps: ["com.example.notes", "com.apple.finder", "app.cove.Cove"], keep: 1); check("a locked app opens only for you, and the way out never locks", FaceApps.locked("com.example.notes", p, open: false) && !FaceApps.locked("com.example.notes", p, open: true) && !FaceApps.locked("com.apple.finder", p, open: false) && !FaceApps.locked("app.cove.Cove", p, open: false) && !FaceApps.locked("com.example.other", p, open: false))
         do { var went = false; FacePass.shared.ask(.clean, "") { went = true }; check("without a face nothing is held up", went); var opened = false; FacePass.shared.check("", { opened = true }); check("a check that can't be made never lets anyone through", !opened) }
 
-        // The live wallpaper
-        check("every kind of weather has something to fall", Fall.allCases.allSatisfy { f in (f.layer(CGSize(width: 1536, height: 960), amount: 0.5, wind: 0) == nil) == (f == .none) })
-        check("a settings file never carries the video of this Mac", { var w = WallPrefs(); w.file = "/Users/me/film.mov"; w.name = "film"; let x = w.shared; return x.file.isEmpty && x.name.isEmpty }())
     }
 }
 

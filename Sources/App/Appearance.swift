@@ -28,15 +28,15 @@ struct SkinEditor: View {
 }
 /// The real island on a small desktop. It follows every change, and clicking opens and closes it.
 struct AppearancePage: View {
-    enum Part: String, CaseIterable, Identifiable { case notch = "Island", bar = "Menu bar", dock = "Dock", window = "Window"; var id: String { rawValue } }
+    enum Part: String, CaseIterable, Identifiable { case notch = "Notch", bar = "Menu bar", dock = "Dock", window = "Window"; var id: String { rawValue } }
     @ObservedObject var p = Prefs.shared
     @ObservedObject var dock = DockTools.shared
     @State var part = Part.notch
     private static let accents = [0x5aa9ff, 0x7c8cff, 0xb08bff, 0xff7eb0, 0xff8a5c, 0xffc857, 0x4fd6a0, 0xe8ecf2].map(RGB.init(hex:))
     var body: some View {
         Scroll {
-            Head(t: "Appearance", d: "Shape the island, menu bar, Dock and windows your way")
-            Choices($part, [(.notch, "Island", "capsule"), (.bar, "Menu bar", "menubar.rectangle"), (.dock, "Dock", "dock.rectangle"), (.window, "Window", "macwindow")])
+            Head(t: "Appearance")
+            Choices($part, [(.notch, "Notch", "capsule"), (.bar, "Menu bar", "menubar.rectangle"), (.dock, "Dock", "dock.rectangle"), (.window, "Window", "macwindow")])
             switch part { case .notch: notch; case .bar: bar; case .dock: dockPart; case .window: window }
         }.onAppear { dock.load() }
     }
@@ -45,10 +45,10 @@ struct AppearancePage: View {
         Panel {
             HStack { Text("Style").font(.headline); Spacer(); Picker("Style", selection: $p.look.style.animation(Theme.spring)) { ForEach(IslandStyle.allCases) { Text($0.title).tag($0) } }.pickerStyle(.segmented).labelsHidden().frame(width: 300, alignment: .trailing) }
             if p.look.liquid { slide("Depth", $p.look.depth, 0...1, "\(Int(p.look.depth * 100))%"); Text(p.look.style == .light ? "Lower is clearer. Higher is whiter, and easier to read on a busy wallpaper." : "Lower is clearer. Higher is darker, and easier to read on a busy wallpaper.").font(.system(size: 11.5)).foregroundStyle(.secondary)
-                if Lens.ready { Toggle(isOn: $p.look.bend) { label("Clear, bending glass", "Uses a kind of macOS glass that Apple hasn't opened to apps. Off, or if macOS ever drops it, the island uses the standard glass") } }
+                if Lens.ready { Toggle(isOn: $p.look.bend) { label("Clear, bending glass", "Uses a kind of macOS glass that Apple hasn't opened to apps. Off, or if macOS ever drops it, the notch uses the standard glass") } }
                 if p.look.style == .glass, !p.look.bend, LightMeter.ready { Toggle(isOn: $p.look.adapts) { label("Darker over bright windows", "Keeps words readable over a white page. Uses a part of macOS that Apple hasn't opened to apps") } } }
             if p.look.style == .custom { SkinEditor(skin: $p.look.skin, finishes: [.solid, .gradient, .moonlight, .clear, .frosted]) }
-            Toggle(isOn: $p.look.horizon) { label("Line of light", "Along the lower edge of the open island. It fills while charging and swells once for an alert") }
+            Toggle(isOn: $p.look.horizon) { label("Line of light", "Along the lower edge of the open notch. It fills while charging and swells once for an alert") }
         }.toggleStyle(Trailing())
         Panel {
             Text("Accent").font(.headline)
@@ -63,12 +63,12 @@ struct AppearancePage: View {
             Text("Edge").font(.headline)
             HStack { Text("Outline").font(.system(size: 13)); Spacer(); Picker("Outline", selection: $p.look.outline) { ForEach(Outline.allCases) { Text($0.title).tag($0) } }.labelsHidden().frame(width: 160, alignment: .trailing) }
             if p.look.outline != .off { slide("Outline width", $p.look.outlineWidth, 0.5...3, String(format: "%.1f", p.look.outlineWidth)) }
-            Toggle("Shadow when open", isOn: $p.look.shadow).disabled(p.look.liquid && !Lens.on); Toggle(isOn: $p.look.coverGlow) { label("Color from the cover", "Lets the cover of what is playing color the open island") }
+            Toggle("Shadow when open", isOn: $p.look.shadow).disabled(p.look.liquid && !Lens.on); Toggle(isOn: $p.look.coverGlow) { label("Color from the cover", "Lets the cover of what is playing color the open notch") }
         }.toggleStyle(Trailing())
         Panel {
             Text("Volume and brightness").font(.headline)
             HStack { Text("Style").font(.system(size: 13)); Spacer(); Picker("Style", selection: $p.look.hud) { ForEach(HUDStyle.allCases) { Text($0.title).tag($0) } }.labelsHidden().frame(width: 160, alignment: .trailing) }
-            Toggle("Show the number", isOn: $p.look.hudNumber).disabled(p.look.hud == .icon || p.look.hud == .slim); Toggle(isOn: $p.look.overshoot) { label("Stretch at the end", "The island gives a little when a level can't go further") }
+            Toggle("Show the number", isOn: $p.look.hudNumber).disabled(p.look.hud == .icon || p.look.hud == .slim); Toggle(isOn: $p.look.overshoot) { label("Stretch at the end", "The notch gives a little when a level can't go further") }
             Button("Try it") { Activities.shared.present(.level(.volume, Double(Volume.shared.level ?? 0.6), muted: false), for: 1.5) }.controlSize(.small)
         }.toggleStyle(Trailing())
         Panel {
@@ -81,7 +81,7 @@ struct AppearancePage: View {
         }.toggleStyle(Trailing())
         Panel {
             Text("Motion").font(.headline)
-            slide("Speed", Binding(get: { 0.8 - p.look.speed }, set: { p.look.speed = 0.8 - $0 }), 0.15...0.6, String(format: "%.2f s", p.look.speed)); slide("Bounce", $p.look.bounce, 0...0.5, "\(Int(p.look.bounce * 200))%"); slide("Open after", $p.look.hoverDelay, 0.05...1, String(format: "%.2f s", p.look.hoverDelay)); Toggle("Trackpad taps", isOn: $p.look.haptics); Toggle(isOn: $p.look.swipePages) { label("Swipe across to turn the page", "While the island is open. When off, it changes the track on the Now page") }
+            slide("Speed", Binding(get: { 0.8 - p.look.speed }, set: { p.look.speed = 0.8 - $0 }), 0.15...0.6, String(format: "%.2f s", p.look.speed)); slide("Bounce", $p.look.bounce, 0...0.5, "\(Int(p.look.bounce * 200))%"); slide("Open after", $p.look.hoverDelay, 0.05...1, String(format: "%.2f s", p.look.hoverDelay)); Toggle("Trackpad taps", isOn: $p.look.haptics); Toggle(isOn: $p.look.swipePages) { label("Swipe across to turn the page", "While the notch is open. When off, it changes the track on the Now page") }
         }.toggleStyle(Trailing())
         TabArranger()
         Button("Restore the standard look") { p.look = NotchLook() }

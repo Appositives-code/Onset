@@ -21,9 +21,9 @@ enum Permit: String, CaseIterable, Identifiable {
         case .bluetooth: return "Shows your headphones when they connect, with how full they are."
         case .calendar: return "Shows what's next, and a Join button when a call starts."
         case .location: return "Gets the forecast for where you are. A rough position is enough."
-        case .notifications: return "Lets Onset tell you about a finished timer while the island is hidden."
+        case .notifications: return "Lets Onset tell you about a finished timer while the notch is hidden."
         case .disk: return "Lets the cleaner see everything it can clear, and shows when Focus changes. You can skip this."
-        case .login: return "Starts Onset with your Mac, so the island is always there. You can skip this."
+        case .login: return "Starts Onset with your Mac, so the notch is always there. You can skip this."
         }
     }
     /// What stops working without it.
@@ -35,7 +35,7 @@ enum Permit: String, CaseIterable, Identifiable {
         case .bluetooth: return "Headphones and other devices"
         case .calendar: return "Events and Join buttons"
         case .location: return "Weather for where you are"
-        case .notifications: return "Alerts while the island is hidden"
+        case .notifications: return "Alerts while the notch is hidden"
         case .disk: return "Focus changes and parts of the cleaner"
         case .login: return "Opening with your Mac"
         }

@@ -107,7 +107,7 @@ struct ConvertPage: View {
     @State private var options = false
     var body: some View {
         Scroll {
-            Head(t: "Convert", d: "Change files into other formats, or edit them, without leaving this Mac") { Choices($options, [(false, "Files", nil), (true, "Options", nil)]).frame(width: 190) }
+            Head(t: "Convert") { Choices($options, [(false, "Files", nil), (true, "Options", nil)]).frame(width: 190) }
             if options { saving; dragging } else {
                 stage
                 if !d.files.isEmpty { ready }

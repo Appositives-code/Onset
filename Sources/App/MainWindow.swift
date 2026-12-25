@@ -3,12 +3,21 @@ import ServiceManagement
 import SwiftUI
 
 enum Page: String, CaseIterable, Identifiable {
-    case home, activity, temperature, performance, cleaner, uninstaller, appearance, music, lock, wallpaper, weather, airdrop, face, features, utilities, convert, launcher, permissions, settings
+    case home, activity, temperature, performance, cleaner, uninstaller, appearance, music, lock, weather, airdrop, face, features, utilities, convert, launcher, permissions, settings
     var id: String { rawValue }
     var title: String { self == .lock ? "Lock Screen" : self == .airdrop ? "AirDrop" : self == .face ? "Face Unlock" : rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
-    var symbol: String { ["home": "sun.horizon", "permissions": "hand.raised", "music": "music.note", "lock": "lock", "weather": "cloud.sun", "wallpaper": "photo.on.rectangle.angled", "airdrop": "dot.radiowaves.left.and.right", "face": "faceid", "features": "switch.2", "utilities": "wrench.and.screwdriver", "convert": "arrow.triangle.2.circlepath", "launcher": "square.grid.3x3", "appearance": "paintbrush", "activity": "waveform.path.ecg", "temperature": "thermometer.medium", "performance": "gauge.with.dots.needle.50percent", "cleaner": "sparkles", "uninstaller": "xmark.bin", "settings": "slider.horizontal.3"][rawValue]! }
-    static let areas: [(String, [Page])] = [("", [.home]), ("This Mac", [.activity, .temperature, .performance, .cleaner, .uninstaller]), ("The island", [.appearance, .music, .lock, .wallpaper, .weather, .airdrop]), ("Tools", [.convert, .features, .utilities, .launcher]), ("Onset", [.face, .permissions, .settings])]
-    var hue: Hue { switch self { case .home: return .home; case .activity, .temperature, .performance, .cleaner, .uninstaller: return .mac; case .appearance, .music, .lock, .wallpaper, .weather, .airdrop: return .island; case .features, .utilities, .convert, .launcher: return .tools; case .face, .permissions, .settings: return .onset } }
+    var symbol: String { ["home": "sun.horizon", "permissions": "hand.raised", "music": "music.note", "lock": "lock", "weather": "cloud.sun", "airdrop": "dot.radiowaves.left.and.right", "face": "faceid", "features": "switch.2", "utilities": "wrench.and.screwdriver", "convert": "arrow.triangle.2.circlepath", "launcher": "square.grid.3x3", "appearance": "paintbrush", "activity": "waveform.path.ecg", "temperature": "thermometer.medium", "performance": "gauge.with.dots.needle.50percent", "cleaner": "trash", "uninstaller": "xmark.bin", "settings": "slider.horizontal.3"][rawValue]! }
+    /// A line in the sidebar, and the pages behind it.
+    struct Place: Identifiable { let name: String, symbol: String, pages: [Page]; var id: String { name } }
+    static let areas: [[Place]] = [
+        [Place(name: "Home", symbol: "sun.horizon", pages: [.home])],
+        [Place(name: "Notch", symbol: "rectangle.topthird.inset.filled", pages: [.appearance, .music, .weather]), Place(name: "Lock Screen", symbol: "lock", pages: [.lock]), Place(name: "Face Unlock", symbol: "faceid", pages: [.face]), Place(name: "AirDrop", symbol: "dot.radiowaves.left.and.right", pages: [.airdrop])],
+        [Place(name: "This Mac", symbol: "laptopcomputer", pages: [.activity, .temperature, .performance]), Place(name: "Clean up", symbol: "trash", pages: [.cleaner, .uninstaller]), Place(name: "Convert", symbol: "arrow.triangle.2.circlepath", pages: [.convert]), Place(name: "Tools", symbol: "wrench.and.screwdriver", pages: [.features, .utilities, .launcher])],
+        [Place(name: "Settings", symbol: "gearshape", pages: [.settings, .permissions])]]
+    static let places = areas.flatMap { $0 }
+    /// Its name next to the pages it belongs with.
+    var word: String { switch self { case .appearance: return "Look"; case .settings: return "General"; case .features: return "All tools"; default: return title } }
+    var hue: Hue { switch self { case .home: return .home; case .activity, .temperature, .performance, .cleaner, .uninstaller: return .mac; case .appearance, .music, .lock, .weather, .airdrop: return .island; case .features, .utilities, .convert, .launcher: return .tools; case .face, .permissions, .settings: return .onset } }
     /// The ones worth a line in the menu bar menu.
     static let menu = allCases.filter { ![.music, .lock, .weather, .airdrop, .face, .permissions].contains($0) }
 }
@@ -71,7 +80,7 @@ struct PerformancePage: View {
     }
     var body: some View {
         Scroll {
-            Head(t: "Performance", d: "Choose between quiet and fast")
+            Head(t: "Performance")
             if !p.installed { Panel {
                 Text("One-time setup").font(.headline)
                 Text("macOS only lets an administrator change fans, Low Power Mode and graphics switching. Onset installs a small helper that can do those three things and nothing else.").font(.system(size: 12.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -123,16 +132,15 @@ enum SettingsFile {
 /// What changed, told in the app itself.
 enum News {
     static let items: [(String, String, String)] = [
+        ("faceid", "Your face opens your Mac", "Look at the Lock Screen and it opens. Onset can fill in macOS's password windows too, once you click."),
         ("speedometer", "A lighter notch", "It opens as you point at it, moves smoothly, and Onset does far less work in the background."),
-        ("faceid", "Face Unlock", "The notch opens, looks for you and lets you through: for permissions, installs, updates, clean-ups and apps you lock."),
         ("lock", "A clear Lock Screen", "Your wallpaper stays in view. The cover, a glass player and large words sit right on it."),
-        ("photo.on.rectangle.angled", "Live wallpaper", "Any video of yours, on the desktop and the Lock Screen, with snow, rain, leaves and more over it."),
         ("dot.radiowaves.left.and.right", "AirDrop at the edge", "The whole side of the screen opens for a file, and light ripples across it when you send and when something arrives."),
         ("cloud.sun", "Weather at a glance", "The next hours in one row, or the whole day with wind, rain and the sun's path."),
-        ("macwindow", "Settings in glass", "Calmer pages, clear cards and one place for everything.")]
+        ("macwindow", "New settings", "Half as many places to look, and black that melts into glass, like the notch.")]
 }
 struct SettingsPage: View {
-    enum Part: String, CaseIterable { case island = "Island", behavior = "Behavior", timer = "Timer", backup = "Backup", about = "About" }
+    enum Part: String, CaseIterable { case island = "Notch", behavior = "Behavior", timer = "Timer", backup = "Backup", about = "About" }
     @ObservedObject var nav = MainWindow.shared.nav
     @ObservedObject var tools = Tools.shared
     @ObservedObject var p = Prefs.shared
@@ -145,34 +153,34 @@ struct SettingsPage: View {
     @State private var before: Data?
     var body: some View {
         Scroll {
-            Head(t: "Settings", d: "Choose what the island shows and how it behaves")
+            Head(t: "Settings")
             Choices($nav.tab, Part.allCases.map { ($0, $0.rawValue, nil) })
             switch nav.tab { case .island: island; case .behavior: behavior; case .timer: timer; case .backup: backup; case .about: about }
         }.task { login = await Task.detached { SMAppService.mainApp.status == .enabled }.value }
     }
     @ViewBuilder private var island: some View {
-        IslandStage(tall: 128) { Text("This is your island as it is now").font(.system(size: 13, weight: .medium)).opacity(0.85) }
+        IslandStage(tall: 128) { Text("This is your notch as it is now").font(.system(size: 13, weight: .medium)).opacity(0.85) }
         Panel {
-            Group2("Show in the island")
+            Group2("Show in the notch")
             Toggle("Music and video", isOn: $p.showMedia); Toggle("Upcoming events", isOn: $p.showCalendar); if p.showCalendar { Count("Tell me this long before", $tools.monitor.eventLead, 1...60) { "\($0) min" } }
             Toggle(isOn: $p.showMessages) { label("Messages, mail and other notifications", "Needs Accessibility access") }; if p.showMessages { Toggle("Show message text", isOn: $p.messagePreviews) }
             if !p.mutedApps.isEmpty { HStack { label("Muted apps", p.mutedApps.joined(separator: ", ")); Spacer(); Button("Unmute all") { p.mutedApps = [] }.controlSize(.small) } }
             Divider()
-            Toggle("Headphones and Bluetooth devices", isOn: $p.showDevices); if p.showDevices { Toggle(isOn: $p.deviceBattery) { label("Keep their battery in the island", "Shows while a Bluetooth device that reports its battery is connected") } }
+            Toggle("Headphones and Bluetooth devices", isOn: $p.showDevices); if p.showDevices { Toggle(isOn: $p.deviceBattery) { label("Keep their battery in the notch", "Shows while a Bluetooth device that reports its battery is connected") } }
             Toggle("Charging and low battery", isOn: $p.showPower); Toggle("Remind me to unplug at 80%", isOn: $p.unplugReminder); Toggle("Overheating alert", isOn: $p.heatAlerts)
             Divider()
             Toggle(isOn: $p.replaceHUD) { label("Volume, brightness and keyboard light", KeyTap.trusted ? "Replaces the macOS indicators" : "Needs Accessibility access to replace the macOS indicators") }
             Toggle(isOn: $p.showFocus) { label("Focus changes", "Needs Full Disk Access") }; Toggle(isOn: $p.showInput) { label("Keyboard language", "Says which one you are typing in when it changes") }
-            Toggle(isOn: $p.awayAlerts) { label("Use macOS notifications when the island can't be seen", "For timers and Onset's own alerts") }; Toggle("Lock Screen", isOn: $p.lockScreen)
+            Toggle(isOn: $p.awayAlerts) { label("Use macOS notifications when the notch can't be seen", "For timers and Onset's own alerts") }; Toggle("Lock Screen", isOn: $p.lockScreen)
         }.toggleStyle(Trailing())
         Panel { Group2("When nothing is happening"); side("Left side", $p.idleLeft); side("Right side", $p.idleRight) }
     }
     @ViewBuilder private var behavior: some View {
         Panel {
-            Group2("The island")
+            Group2("The notch")
             Toggle(isOn: $p.openOnHover) { label("Open by itself", "When the pointer rests on it, or with a two-finger swipe down") }; Toggle("Show on every display", isOn: $p.allDisplays); Toggle("Hide in full screen", isOn: $p.hideFullscreen)
-            Toggle("Hide when there is nothing to show", isOn: $p.hideWhenIdle); Toggle(isOn: $p.makeRoom) { label("Make room for menus and icons", "The island draws in its sides when the menu bar is crowded") }
-            Text("Point at the island or click it to open it. A two-finger swipe up closes it. Across changes the track, or the page while it is open. Drag files onto it to keep them on the shelf.").font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Toggle("Hide when there is nothing to show", isOn: $p.hideWhenIdle); Toggle(isOn: $p.makeRoom) { label("Make room for menus and icons", "The notch draws in its sides when the menu bar is crowded") }
+            Text("Point at the notch or click it to open it. A two-finger swipe up closes it. Across changes the track, or the page while it is open. Drag files onto it to keep them on the shelf.").font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }.toggleStyle(Trailing())
         Panel {
             Group2("Onset")
@@ -186,8 +194,8 @@ struct SettingsPage: View {
     }
     private var timer: some View {
         Panel {
-            Toggle(isOn: $tools.tools.ringAgain) { label("Keep ringing", "Repeats the sound for up to a minute, until you click the island") }
-            Divider(); Group2("Buttons in the island")
+            Toggle(isOn: $tools.tools.ringAgain) { label("Keep ringing", "Repeats the sound for up to a minute, until you click the notch") }
+            Divider(); Group2("Buttons in the notch")
             ForEach(tools.tools.timers.indices, id: \.self) { i in Count(["First", "Second", "Third", "Fourth", "Fifth"][min(i, 4)], $tools.tools.timers[i], 1...600) { "\($0) min" } }
             Divider(); Group2("Focus rounds")
             Count("Focus", $tools.tools.rounds.focus, 5...120) { "\($0) min" }; Count("Short break", $tools.tools.rounds.short, 1...30) { "\($0) min" }; Count("Long break", $tools.tools.rounds.long, 5...60) { "\($0) min" }

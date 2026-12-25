@@ -66,13 +66,19 @@ private final class Guest {
 }
 
 /// Small secrets, kept in this Mac's own keychain. They never sync and never land in exported settings.
+/// A small program of its own keeps them (see Sources/Key). It stays the same from version to version, so macOS never asks for a password after an update.
 enum Secrets {
-    private static func ask(_ n: String) -> [String: Any] { [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: (Bundle.main.bundleIdentifier ?? "app.cove.Cove") + "." + n, kSecAttrAccount as String: "Onset"] }
-    static func read(_ n: String) -> Data? { var q = ask(n), v: CFTypeRef?; q[kSecReturnData as String] = true; return SecItemCopyMatching(q as CFDictionary, &v) == errSecSuccess ? v as? Data : nil }
-    @discardableResult static func write(_ d: Data?, _ n: String) -> Bool {
-        guard let d, !d.isEmpty else { let s = SecItemDelete(ask(n) as CFDictionary); return s == errSecSuccess || s == errSecItemNotFound }
-        if SecItemUpdate(ask(n) as CFDictionary, [kSecValueData as String: d] as CFDictionary) == errSecSuccess { return true }
-        var q = ask(n); q[kSecValueData as String] = d; q[kSecAttrLabel as String] = "Onset"; q[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-        return SecItemAdd(q as CFDictionary, nil) == errSecSuccess
+    private static let line: NSXPCConnection = { let c = NSXPCConnection(serviceName: "app.cove.key"); c.remoteObjectInterface = NSXPCInterface(with: OnsetKeys.self); c.resume(); return c }()
+    private static func name(_ n: String) -> String { (Bundle.main.bundleIdentifier ?? "app.cove.Cove") + "." + n }
+    private static func ask(_ f: (OnsetKeys) -> Void) { if let k = line.synchronousRemoteObjectProxyWithErrorHandler({ _ in }) as? OnsetKeys { f(k) } }
+    static func read(_ n: String) -> Data? { var d: Data?; ask { $0.read(name(n)) { d = $0 } }; return d }
+    @discardableResult static func write(_ d: Data?, _ n: String) -> Bool { var ok = false; ask { $0.write(d, name: name(n)) { ok = $0 } }; return ok }
+    /// Before 3.0.3 Onset kept them itself. What macOS hands over without a question moves along, and the rest is left to be entered again.
+    static func move() {
+        guard !KeyTap.quiet, !UserDefaults.standard.bool(forKey: "secrets.moved") else { return }
+        DispatchQueue.global(qos: .utility).async {
+            if let d = onset_old_secret(name("storage")) { write(d, "storage") } else if UserDefaults.standard.bool(forKey: "links.secret"), read("storage") == nil { UserDefaults.standard.removeObject(forKey: "links.secret") }
+            onset_drop_old_secret(name("storage")); onset_drop_old_secret(name("face")); UserDefaults.standard.set(true, forKey: "secrets.moved")
+        }
     }
 }

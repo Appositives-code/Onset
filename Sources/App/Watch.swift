@@ -249,19 +249,18 @@ extension Act {
         Act(id: "screen.off", title: "Turn off the display with the pointer", feat: .displays, usual: nil) { ScreenSwitch.shared.turnOffHere() },
         Act(id: "screens.on", title: "Turn every display back on", feat: .displays, usual: nil) { ScreenSwitch.shared.all() },
         Act(id: "links.shelf", title: "Copy a link to what's on the shelf", feat: .links, usual: nil) { LinkDesk.shared.share(Shelf.shared.files) },
-        Act(id: "door.close", title: "Close the face curtain", feat: .faceDoor, usual: nil) { FaceDoor.shared.close() },
         Act(id: "area.watch", title: "Watch part of the screen", feat: .watchArea, usual: nil) { AreaWatch.shared.toggle() }]
     // Carbon's names for the modifier keys.
     private static let cmdBit = 256, shiftBit = 512, optBit = 2048, ctlBit = 4096
     static let moreLifecycle: [Feat: (Bool) -> Void] = [
         .mixer: { $0 ? Mixer.shared.start() : Mixer.shared.stop() }, .earModes: { _ in EarModes.shared.refresh() }, .musicBlock: { MusicBlock.set($0) }, .micKey: { if !$0 { MicMute.shared.release() } },
-        .displays: { if $0 { Displays.shared.start() } else { ScreenSwitch.shared.all(); Displays.shared.stop() } }, .links: { $0 ? LinkDesk.shared.start() : LinkDesk.shared.stop() }, .airplay: { if !$0 { AppCast.shared.stop() } }, .faceDoor: { $0 ? FaceDoor.shared.start() : FaceDoor.shared.stop() }, .movingCovers: { $0 ? MovingCovers.shared.start() : MovingCovers.shared.stop() }, .extraBright: { $0 ? ExtraBright.shared.start() : ExtraBright.shared.stop() }, .bluetoothSleep: { $0 ? BluetoothSleep.shared.start() : BluetoothSleep.shared.stop() }, .awakeRules: { _ in Awake.shared.refresh() },
+        .displays: { if $0 { Displays.shared.start() } else { ScreenSwitch.shared.all(); Displays.shared.stop() } }, .links: { $0 ? LinkDesk.shared.start() : LinkDesk.shared.stop() }, .airplay: { if !$0 { AppCast.shared.stop() } }, .movingCovers: { $0 ? MovingCovers.shared.start() : MovingCovers.shared.stop() }, .extraBright: { $0 ? ExtraBright.shared.start() : ExtraBright.shared.stop() }, .bluetoothSleep: { $0 ? BluetoothSleep.shared.start() : BluetoothSleep.shared.stop() }, .awakeRules: { _ in Awake.shared.refresh() },
         .shelfNear: { $0 ? ShelfNear.shared.start() : ShelfNear.shared.stop() }, .diskImages: { $0 ? DiskImages.shared.start() : DiskImages.shared.stop() },
         .appUpdates: { $0 ? AppUpdates.shared.start() : AppUpdates.shared.stop() }, .autoClean: { $0 ? AutoClean.shared.start() : AutoClean.shared.stop() }, .trashWatch: { $0 ? TrashWatch.shared.start() : TrashWatch.shared.stop() },
         .readouts: { _ in Readings.shared.refresh() }, .alerts: { $0 ? Alerts.shared.start() : Alerts.shared.stop() }, .lyrics: { $0 ? Lyrics.shared.start() : Lyrics.shared.stop() }, .downloads: { $0 ? Downloads.shared.start() : Downloads.shared.stop() },
         .agents: { $0 ? Agents.shared.start() : Agents.shared.stop() }, .watchArea: { if !$0 { AreaWatch.shared.stop() } }, .companion: { $0 ? Companion.shared.start() : Companion.shared.stop() }, .weather: { $0 ? Weather.shared.start() : Weather.shared.stop() },
         .corners: { $0 ? Corners.shared.start() : Corners.shared.stop() }]
     static func soundChanged() { SoundDesk.shared.refresh(); if Tools.shared.has(.mixer) { Mixer.shared.refresh() } }
-    static func energyChanged() { Awake.shared.refresh(); FaceDoor.shared.refresh(); if Tools.shared.has(.extraBright) { ExtraBright.shared.start() } }
+    static func energyChanged() { Awake.shared.refresh(); if Tools.shared.has(.extraBright) { ExtraBright.shared.start() } }
     static func monitorChanged() { Readings.shared.refresh(); MovingCovers.shared.refresh() }
 }

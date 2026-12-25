@@ -204,7 +204,7 @@ struct Behind: NSViewRepresentable {
 enum HUDStyle: String, Codable, CaseIterable, Identifiable {
     case sides, bar, slim, icon
     var id: String { rawValue }
-    var title: String { ["sides": "Beside the island", "bar": "Below the island", "slim": "Thin line", "icon": "Icon and number"][rawValue]! }
+    var title: String { ["sides": "Beside the notch", "bar": "Below the notch", "slim": "Thin line", "icon": "Icon and number"][rawValue]! }
 }
 enum WaveStyle: String, Codable, CaseIterable, Identifiable {
     case bars, live, dots, still

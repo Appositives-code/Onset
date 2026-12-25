@@ -20,34 +20,43 @@ struct HomePage: View {
         Scroll {
             IslandStage(tall: 206) { VStack(alignment: .leading, spacing: 2) { Text(Sky.greeting(Double(Calendar.current.component(.hour, from: Date())))).font(.system(size: 26, weight: .bold)); Text(Self.mac).font(.system(size: 13, weight: .medium)).opacity(0.85) } }
             ForEach(news, id: \.0) { title, note, button, go in
-                HStack(spacing: 13) { Glyph(symbol: "sparkle", size: 30); label(title, note); Spacer(); Button(button, action: go) }.padding(14).card()
+                HStack(spacing: 13) { label(title, note); Spacer(); Button(button, action: go) }.padding(14).card()
             }
-            HStack(spacing: 14) {
-                gauge(.activity) { Dial(value: s.cpu, text: "\(Int((s.cpu * 100).rounded()))%", name: "Processor", note: "\(s.cores.count) threads", tint: Hue.mac.ink) }
-                gauge(.temperature) { Dial(value: s.cpuTemp.map { ($0 - 25) / 80 }, text: s.cpuTemp.map { p.temp($0, digits: 0) } ?? "–", name: "Temperature", note: s.fans.first.map { "Fans \(Int($0.rpm)) rpm" } ?? "Processor", tint: (s.cpuTemp ?? 0) >= 75 ? Theme.heat(s.cpuTemp ?? 0) : Hue.mac.ink) }
-                gauge(.activity) { Dial(value: Double(s.memUsed) / Double(max(1, s.memTotal)), text: "\(Int((Double(s.memUsed) / Double(max(1, s.memTotal)) * 100).rounded()))%", name: "Memory", note: ByteCountFormatter.string(fromByteCount: s.memUsed, countStyle: .memory), tint: Hue.mac.ink) }
-                if b.present { gauge(.activity) { Dial(value: Double(b.percent) / 100, text: "\(b.percent)%", name: "Battery", note: b.charging ? "Charging" : b.plugged ? "Plugged in" : "On battery", tint: b.percent <= 20 && !b.charging ? Theme.flare : Hue.mac.ink) } }
-                else { gauge(.activity) { Dial(value: s.diskTotal > 0 ? 1 - Double(s.diskFree) / Double(s.diskTotal) : nil, text: s.diskTotal > 0 ? "\(Int(((1 - Double(s.diskFree) / Double(s.diskTotal)) * 100).rounded()))%" : "–", name: "Storage", note: "\(bytes(s.diskFree)) free", tint: Hue.mac.ink) } }
-            }
-            HStack { Group2("Quick switches"); Spacer(); Button("All features") { nav.page = .features }.buttonStyle(.link).font(.system(size: 12.5)) }
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 10) {
-                flip("Keep awake", "cup.and.saucer.fill", .mac, Binding(get: { power.awake }, set: { power.setAwake($0) }))
-                flip("Clipboard", "doc.on.clipboard.fill", .tools, $p.clipboardOn)
-                flip("Lyrics", "quote.bubble.fill", .island, feat(.lyrics)); flip("Weather", "cloud.sun.fill", .island, feat(.weather))
-                flip("Mixer", "slider.vertical.3", .island, feat(.mixer)); flip("AirDrop", "dot.radiowaves.left.and.right", .island, $t.air.edge)
-                flip("Screenshots", "camera.viewfinder", .tools, feat(.screenshot)); flip("Command bar", "command", .tools, feat(.commandBar))
-            }
+            HStack(spacing: 0) {
+                read(.activity, "Processor", "\(Int((s.cpu * 100).rounded()))%", "\(s.cores.count) threads", s.cpu)
+                read(.temperature, "Temperature", s.cpuTemp.map { p.temp($0, digits: 0) } ?? "–", s.fans.first.map { "Fans \(Int($0.rpm)) rpm" } ?? "Processor", s.cpuTemp.map { ($0 - 25) / 80 }, (s.cpuTemp ?? 0) >= 75 ? Theme.heat(s.cpuTemp ?? 0) : nil)
+                read(.activity, "Memory", ByteCountFormatter.string(fromByteCount: s.memUsed, countStyle: .memory), "of \(ByteCountFormatter.string(fromByteCount: s.memTotal, countStyle: .memory))", Double(s.memUsed) / Double(max(1, s.memTotal)))
+                if b.present { read(.activity, "Battery", "\(b.percent)%", b.charging ? "Charging" : b.plugged ? "Plugged in" : "On battery", Double(b.percent) / 100, b.percent <= 20 && !b.charging ? Theme.flare : nil) }
+                else { read(.activity, "Storage", s.diskTotal > 0 ? bytes(s.diskFree) : "–", "free", s.diskTotal > 0 ? 1 - Double(s.diskFree) / Double(s.diskTotal) : nil) }
+            }.padding(.horizontal, 4).card()
+            HStack(alignment: .top, spacing: 0) {
+                flip("Keep awake", "cup.and.saucer.fill", Binding(get: { power.awake }, set: { power.setAwake($0) })); flip("Clipboard", "doc.on.clipboard.fill", $p.clipboardOn)
+                flip("Lyrics", "quote.bubble.fill", feat(.lyrics)); flip("Weather", "cloud.sun.fill", feat(.weather)); flip("Mixer", "slider.vertical.3", feat(.mixer))
+                flip("AirDrop", "dot.radiowaves.left.and.right", $t.air.edge); flip("Screenshots", "camera.viewfinder", feat(.screenshot)); flip("Commands", "command", feat(.commandBar))
+            }.padding(.top, 10)
         }.onAppear { book.watch(true) }.onDisappear { book.watch(false) }
     }
     private func feat(_ f: Feat) -> Binding<Bool> { Binding(get: { t.has(f) }, set: { t.set(f, $0) }) }
-    private func gauge<C: View>(_ to: Page, @ViewBuilder _ c: () -> C) -> some View { let v = c(); return Button { nav.page = to } label: { v.padding(.vertical, 16).padding(.horizontal, 6).card() }.buttonStyle(Press()) }
-    private func flip(_ n: String, _ s: String, _ h: Hue, _ on: Binding<Bool>) -> some View {
-        Button { withAnimation(.spring(response: 0.3, dampingFraction: 0.9)) { on.wrappedValue.toggle() } } label: {
-            HStack(spacing: 10) {
-                Glyph(symbol: s, size: 30, on: on.wrappedValue)
-                VStack(alignment: .leading, spacing: 0) { Text(n).font(.system(size: 12.5, weight: .medium)).lineLimit(1).minimumScaleFactor(0.85); Text(on.wrappedValue ? "On" : "Off").font(.system(size: 11)).foregroundStyle(.secondary) }; Spacer(minLength: 0)
-            }.padding(10).card(14).environment(\.hue, h)
-        }.buttonStyle(Press()).accessibilityAddTraits(on.wrappedValue ? .isSelected : []).accessibilityValue(on.wrappedValue ? "On" : "Off")
+    /// A reading: the number first, and a thin line for how much of it is used.
+    private func read(_ to: Page, _ n: String, _ v: String, _ note: String, _ k: Double?, _ c: Color? = nil) -> some View {
+        Button { nav.page = to } label: {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(n).font(.system(size: 12)).foregroundStyle(.secondary)
+                Text(v).font(.system(size: 25, weight: .semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(c ?? .primary)
+                Text(note).font(.system(size: 11.5)).foregroundStyle(.secondary).lineLimit(1)
+                Meter(value: min(1, max(0, k ?? 0)), tint: c ?? Theme.accentDeep, height: 3).frame(height: 3).padding(.top, 7).opacity(k == nil ? 0 : 1)
+            }.padding(.horizontal, 12).padding(.vertical, 14).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+        }.buttonStyle(Press()).accessibilityElement(children: .ignore).accessibilityLabel(n).accessibilityValue("\(v), \(note)").accessibilityAddTraits(.isButton)
+    }
+    /// A round switch, as in Control Center.
+    private func flip(_ n: String, _ s: String, _ on: Binding<Bool>) -> some View {
+        let v = on.wrappedValue
+        return Button { withAnimation(.spring(response: 0.3, dampingFraction: 0.9)) { on.wrappedValue.toggle() } } label: {
+            VStack(spacing: 7) {
+                Image(systemName: s).font(.system(size: 17, weight: .medium)).foregroundStyle(v ? Color.white : .primary.opacity(0.8)).frame(width: 46, height: 46).background(v ? AnyShapeStyle(Hue.home.fill) : AnyShapeStyle(Color.primary.opacity(0.1)), in: Circle())
+                Text(n).font(.system(size: 11.5)).foregroundStyle(v ? .primary : .secondary).lineLimit(1)
+            }.frame(maxWidth: .infinity).contentShape(Rectangle())
+        }.buttonStyle(Press()).accessibilityLabel(n).accessibilityAddTraits(v ? .isSelected : []).accessibilityValue(v ? "On" : "Off")
     }
     /// Only what is worth doing something about.
     private var news: [(String, String, String, () -> Void)] {
@@ -70,7 +79,7 @@ struct IslandStage<C: View>: View {
         let h = m.open ? max(tall, m.height(Island.page(m.tab)) + 34) : tall
         ZStack(alignment: .top) {
             Sky()
-            VStack { Spacer(); HStack(alignment: .bottom) { words; Spacer(); if !m.open { Text("Click the island").font(.system(size: 11.5, weight: .medium)).opacity(0.75) } } }.padding(18).foregroundStyle(.white).shadow(color: .black.opacity(0.35), radius: 6, y: 1).opacity(m.open ? 0 : 1)
+            VStack { Spacer(); HStack(alignment: .bottom) { words; Spacer(); if !m.open { Text("Click the notch").font(.system(size: 11.5, weight: .medium)).opacity(0.75) } } }.padding(18).foregroundStyle(.white).shadow(color: .black.opacity(0.35), radius: 6, y: 1).opacity(m.open ? 0 : 1)
             NotchView(model: m, close: { withAnimation(Theme.spring) { m.open = false } }).padding(.top, m.hangs ? 0 : 8)
         }.frame(height: h).frame(maxWidth: .infinity).clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous)).overlay { RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(.white.opacity(0.14), lineWidth: 1).allowsHitTesting(false) }.contentShape(Rectangle())
             .onTapGesture { withAnimation(Theme.spring) { m.open.toggle() } }.animation(Theme.spring, value: m.tab)

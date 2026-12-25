@@ -9,7 +9,7 @@ struct UninstallerPage: View {
     @State private var confirm = false
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Head(t: "Uninstaller", d: "Remove an app with everything it left behind")
+            Head(t: "Uninstaller")
             HStack(alignment: .top, spacing: 14) {
                 VStack(spacing: 8) {
                     HStack(spacing: 7) { Image(systemName: "magnifyingglass").foregroundStyle(.secondary); TextField("Search apps", text: $find).textFieldStyle(.plain) }.font(.system(size: 13)).padding(.horizontal, 11).frame(height: 30).background(Color.primary.opacity(0.06), in: Capsule())

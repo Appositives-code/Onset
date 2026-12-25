@@ -437,7 +437,7 @@ struct AirPage: View {
     @ObservedObject var look = Prefs.shared
     var body: some View {
         Scroll {
-            Head(t: "AirDrop", d: "Drag a file to the side of the screen and let go on someone") { Button("Show it") { AirDesk.shared.show() } }
+            Head(t: "AirDrop") { Button("Show it") { AirDesk.shared.show() } }
             Panel {
                 Toggle(isOn: $t.air.edge) { label("AirDrop at the edge", "The whole side of the screen opens as a file gets there") }
                 if t.air.edge {

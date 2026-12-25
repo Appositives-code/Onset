@@ -70,12 +70,11 @@ final class Prefs: ObservableObject {
     @Published var windowSkin: Skin { didSet { Saved.write(windowSkin, "windowSkin", d); MainWindow.shared.restyle() } }
     @Published var launch: LaunchPrefs { didSet { Saved.write(launch, "launch", d); if launch != oldValue { Launcher.shared.settingsChanged(from: oldValue) } } }
     @Published var lock: LockPrefs { didSet { Saved.write(lock, "lock", d) } }
-    @Published var wall: WallPrefs { didSet { Saved.write(wall, "wall", d); LiveWall.shared.changed(from: oldValue) } }
     @Published var convert: ConvertPrefs { didSet { Saved.write(convert, "convert", d) } }
 
     private init() {
         look = NotchLook.saved(d); bar = Saved.read("bar", BarLook(), d); windowSkin = Saved.read("windowSkin", Skin(.system), d)
-        launch = Saved.read("launch", LaunchPrefs(), d); convert = Saved.read("convert", ConvertPrefs(), d); lock = Saved.read("lock", LockPrefs(), d); wall = Saved.read("wall", WallPrefs(), d)
+        launch = Saved.read("launch", LaunchPrefs(), d); convert = Saved.read("convert", ConvertPrefs(), d); lock = Saved.read("lock", LockPrefs(), d)
         d.register(defaults: ["openOnHover": true, "replaceHUD": true, "showMedia": true, "showStats": true,
                               "showDevices": true, "deviceBattery": true, "showPower": true, "showFocus": true, "showCalendar": true,
                               "heatAlerts": true, "lockScreen": true, "allDisplays": false, "hideFullscreen": true,

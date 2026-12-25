@@ -10,11 +10,11 @@ enum Feat: String, Codable, CaseIterable, Identifiable {
     case keyFilter, superKey, snippets, quitGuard
     case clipHistory, clipClear, pastePlain, finderCut, finderRename, finderNew, cleanLinks, shelfNear, diskImages, links
     case mixer, outputKey, audioOrder, micKey, musicBlock, quietUnplug, earModes, airplay
-    case awakeRules, displays, extraBright, bluetoothSleep, corners, faceDoor
-    case commandBar, radial, scratchpad, colorPick, textScan, screenshot, recorder, cleaning, camera, quitApps, ports, brew, appUpdates, wallpaper, autoClean, trashWatch
+    case awakeRules, displays, extraBright, bluetoothSleep, corners
+    case commandBar, radial, scratchpad, colorPick, textScan, screenshot, recorder, cleaning, camera, quitApps, ports, brew, appUpdates, autoClean, trashWatch
     case readouts, alerts, lyrics, downloads, agents, watchArea, companion, weather, movingCovers
     var id: String { rawValue }
-    enum Group: String, CaseIterable, Identifiable { case windows = "Windows and Dock", input = "Mouse and keyboard", clip = "Clipboard and files", sound = "Sound", energy = "Energy and displays", tools = "Everyday tools", monitor = "Island and monitoring"; var id: String { rawValue } }
+    enum Group: String, CaseIterable, Identifiable { case windows = "Windows and Dock", input = "Mouse and keyboard", clip = "Clipboard and files", sound = "Sound", energy = "Energy and displays", tools = "Everyday tools", monitor = "Notch and monitoring"; var id: String { rawValue } }
     enum Need: String { case accessibility = "Accessibility", screen = "Screen Recording", audio = "System audio", camera = "Camera", automation = "Automation" }
     private var info: (Group, String, String, String, [Need]) {
         switch self {
@@ -59,14 +59,13 @@ enum Feat: String, Codable, CaseIterable, Identifiable {
         case .micKey: return (.sound, "Microphone mute key", "mic.slash", "Mutes every microphone from anywhere", [])
         case .musicBlock: return (.sound, "Stop Music opening", "nosign", "When the play key has nothing to play", [.accessibility])
         case .quietUnplug: return (.sound, "Quiet when unplugged", "headphones", "Turns the volume down as headphones disconnect", [])
-        case .earModes: return (.sound, "Listening modes", "airpodspro", "Noise cancelling and transparency from the island", [])
+        case .earModes: return (.sound, "Listening modes", "airpodspro", "Noise cancelling and transparency from the notch", [])
         case .airplay: return (.sound, "AirPlay for one app", "airplayaudio", "One app plays on a speaker while the rest stays on the Mac", [.audio])
         case .awakeRules: return (.energy, "Keep awake rules", "cup.and.saucer", "On a timer, on power, or while an app is open", [])
         case .displays: return (.energy, "Display controls", "display.2", "Brightness and volume for every monitor, and an off switch for each", [])
         case .extraBright: return (.energy, "Extra brightness", "sun.max", "Beyond the normal maximum on XDR displays", [])
         case .bluetoothSleep: return (.energy, "Bluetooth off while asleep", "wave.3.right.circle", "Headphones are free to connect elsewhere", [])
         case .corners: return (.energy, "Rounded screen corners", "square.dashed", "Softens square corners on any display", [])
-        case .faceDoor: return (.energy, "Face curtain", "person.fill.viewfinder", "Covers your screens until it sees you, or you use Touch ID", [.accessibility, .camera])
         case .commandBar: return (.tools, "Command bar", "command", "Apps, files, sums, units, emoji and menus in one field", [.accessibility])
         case .radial: return (.tools, "Radial menu", "circle.dashed", "Your favorites in a ring around the pointer", [])
         case .scratchpad: return (.tools, "Scratchpad", "note.text", "Notes that save themselves", [])
@@ -80,18 +79,17 @@ enum Feat: String, Codable, CaseIterable, Identifiable {
         case .ports: return (.tools, "Processes and ports", "network", "See what is running or listening, and stop it", [])
         case .brew: return (.tools, "Homebrew", "mug", "Search, install, update and remove packages", [])
         case .appUpdates: return (.tools, "App updates", "arrow.down.app", "Finds newer versions of your apps", [])
-        case .wallpaper: return (.tools, "Wallpaper", "photo", "Browse and set it in one click", [])
         case .autoClean: return (.tools, "Scheduled cleaning", "calendar.badge.clock", "Moves old caches and logs to the Trash for you", [])
         case .trashWatch: return (.tools, "Tidy after deleting apps", "trash", "Offers to remove what a deleted app left behind", [])
         case .readouts: return (.monitor, "Menu bar readings", "menubar.rectangle", "CPU, memory, heat, network and more", [])
         case .alerts: return (.monitor, "System alerts", "exclamationmark.bubble", "Heat, load, memory, disk space and battery", [])
-        case .lyrics: return (.monitor, "Lyrics", "quote.bubble", "In time with the music, in the island", [])
-        case .downloads: return (.monitor, "Downloads in the island", "arrow.down.circle", "Progress, and a notice when one finishes", [])
+        case .lyrics: return (.monitor, "Lyrics", "quote.bubble", "In time with the music, in the notch", [])
+        case .downloads: return (.monitor, "Downloads in the notch", "arrow.down.circle", "Progress, and a notice when one finishes", [])
         case .agents: return (.monitor, "AI agents", "brain", "What your AI coding tools are using and doing", [])
         case .watchArea: return (.monitor, "Watch part of the screen", "eye", "Tells you when it changes", [.screen])
         case .weather: return (.monitor, "Weather", "cloud.sun", "The day ahead for a town you choose", [])
-        case .movingCovers: return (.monitor, "Moving album covers", "square.stack.3d.forward.dottedline", "The cover comes alive in the island and on the Lock Screen", [])
-        case .companion: return (.monitor, "Companion", "face.smiling", "A small friend who lives beside the island", [])
+        case .movingCovers: return (.monitor, "Moving album covers", "square.stack.3d.forward.dottedline", "The cover comes alive in the notch and on the Lock Screen", [])
+        case .companion: return (.monitor, "Companion", "face.smiling", "A small friend who lives beside the notch", [])
         }
     }
     var group: Group { info.0 }; var title: String { info.1 }; var symbol: String { info.2 }; var blurb: String { info.3 }; var needs: [Need] { info.4 }
@@ -164,8 +162,6 @@ struct EnergyPrefs: Codable, Equatable {
     var step = 16, names: [String: String] = [:], dimBelow = true, boost = 1.5, restoreBluetooth = true, corner = 12.0
     /// Really disconnects a display that is switched off, instead of only turning it black.
     var apart = false
-    var door = Door()
-    struct Door: Codable, Equatable { var face = true, move = true, idle = 0, real = 5, tries = 5; var strict: Bool? }
 }
 struct ToolPrefs: Codable, Equatable {
     /// One place on the radial menu. A group holds more of them.
@@ -210,7 +206,7 @@ final class Tools: ObservableObject {
     @Published var tools: ToolPrefs { didSet { Saved.write(tools, "t.tools", d); if tools.ring != oldValue.ring { changed([.input]) } } }
     @Published var monitor: MonitorPrefs { didSet { Saved.write(monitor, "t.monitor", d); if monitor != oldValue { changed([.monitor]) } } }
     @Published var air: AirPrefs { didSet { Saved.write(air, "t.air", d) } }
-    @Published var face: FacePrefs { didSet { Saved.write(face, "t.face", d); if live, face != oldValue { FaceApps.shared.refresh() } } }
+    @Published var face: FacePrefs { didSet { Saved.write(face, "t.face", d); if live, face != oldValue { FaceApps.shared.refresh(); FaceLock.shared.refresh(); FaceFill.shared.refresh() } } }
     @Published var shortcuts: [String: Shortcut] { didSet { Saved.write(ShortcutBox(all: shortcuts), "t.shortcuts", d); bindKeys() } }
     @Published private(set) var taken: Set<String> = []
     struct ShortcutBox: Codable { var all: [String: Shortcut] }
@@ -236,7 +232,7 @@ final class Tools: ObservableObject {
         live = true
         // Version 2.0 gave the command bar the launcher's own keys, so it could never open.
         if let s = shortcuts["bar.open"], Self.launcherKeys.contains(s), let u = Act.all.first(where: { $0.id == "bar.open" })?.usual, !shortcuts.values.contains(u) { shortcuts["bar.open"] = u }
-        bindKeys(); changed([.input, .sound, .energy, .monitor]); for f in on { start(f, true) }; FaceApps.shared.refresh(); AirCatch.shared.refresh()
+        bindKeys(); changed([.input, .sound, .energy, .monitor]); for f in on { start(f, true) }; Secrets.move(); FaceApps.shared.refresh(); FaceLock.shared.refresh(); FaceFill.shared.refresh(); AirCatch.shared.refresh()
     }
     /// The keys the launcher holds, which no tool can share.
     static var launcherKeys: [Shortcut] { let l = Prefs.shared.launch; return l.on ? [l.shortcut, l.modeShortcut].compactMap { $0 } : [] }
@@ -258,13 +254,13 @@ final class Tools: ObservableObject {
     func pose(_ f: Set<Feat>) { on = f }
     /// Another action already using these keys.
     func clash(_ id: String) -> String? { guard let s = shortcuts[id] else { return nil }; if Self.launcherKeys.contains(s) { return "the launcher" }; return Act.all.first { $0.id != id && has($0.feat) && shortcuts[$0.id] == s }?.title }
-    struct File: Codable { var on: [String], mouse: MousePrefs, keys: KeyPrefs, windows: WindowPrefs, clip: ClipPrefs, sound: SoundPrefs, energy: EnergyPrefs, tools: ToolPrefs, monitor: MonitorPrefs, shortcuts: [String: Shortcut], look: NotchLook, bar: BarLook, windowSkin: Skin, launch: LaunchPrefs, convert: ConvertPrefs, lock: LockPrefs, air: AirPrefs, wall: WallPrefs, flags: [String: Bool]?, words: [String: String]?, muted: [String]? }
-    func file() -> Data { let p = Prefs.shared, e = JSONEncoder(); e.outputFormatting = [.prettyPrinted, .sortedKeys]; return (try? e.encode(File(on: on.map(\.rawValue).sorted(), mouse: mouse, keys: keys, windows: windows, clip: clip, sound: sound, energy: energy, tools: tools, monitor: monitor, shortcuts: shortcuts, look: p.look, bar: p.bar, windowSkin: p.windowSkin, launch: p.launch, convert: p.convert, lock: p.lock, air: air, wall: p.wall.shared, flags: p.flags, words: ["left": p.idleLeft.rawValue, "right": p.idleRight.rawValue, "player": p.mediaFrom], muted: p.mutedApps))) ?? Data() }
+    struct File: Codable { var on: [String], mouse: MousePrefs, keys: KeyPrefs, windows: WindowPrefs, clip: ClipPrefs, sound: SoundPrefs, energy: EnergyPrefs, tools: ToolPrefs, monitor: MonitorPrefs, shortcuts: [String: Shortcut], look: NotchLook, bar: BarLook, windowSkin: Skin, launch: LaunchPrefs, convert: ConvertPrefs, lock: LockPrefs, air: AirPrefs, flags: [String: Bool]?, words: [String: String]?, muted: [String]? }
+    func file() -> Data { let p = Prefs.shared, e = JSONEncoder(); e.outputFormatting = [.prettyPrinted, .sortedKeys]; return (try? e.encode(File(on: on.map(\.rawValue).sorted(), mouse: mouse, keys: keys, windows: windows, clip: clip, sound: sound, energy: energy, tools: tools, monitor: monitor, shortcuts: shortcuts, look: p.look, bar: p.bar, windowSkin: p.windowSkin, launch: p.launch, convert: p.convert, lock: p.lock, air: air, flags: p.flags, words: ["left": p.idleLeft.rawValue, "right": p.idleRight.rawValue, "player": p.mediaFrom], muted: p.mutedApps))) ?? Data() }
     func load(_ data: Data) -> Bool {
         guard let base = try? JSONDecoder().decode(File.self, from: file()), let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any], o["on"] != nil, o["shortcuts"] != nil else { return false }
         let f = Saved.merge(data, base), p = Prefs.shared
         mouse = f.mouse; keys = f.keys; windows = f.windows; clip = f.clip; sound = f.sound; energy = f.energy; tools = f.tools; monitor = f.monitor; air = f.air; shortcuts = f.shortcuts
-        p.look = f.look; p.bar = f.bar; p.windowSkin = f.windowSkin; p.launch = f.launch; p.convert = f.convert; p.lock = f.lock; do { var w = f.wall; w.file = p.wall.file; w.name = p.wall.name; w.before = p.wall.before; if w.file.isEmpty { w.on = false }; p.wall = w }
+        p.look = f.look; p.bar = f.bar; p.windowSkin = f.windowSkin; p.launch = f.launch; p.convert = f.convert; p.lock = f.lock
         if let l = f.flags { p.flags = l }; if let w = f.words { if let r = w["left"].flatMap(Readout.init), r != p.idleLeft { p.idleLeft = r }; if let r = w["right"].flatMap(Readout.init), r != p.idleRight { p.idleRight = r }; if let b = w["player"], b != p.mediaFrom { p.mediaFrom = b } }; if let m = f.muted, m != p.mutedApps { p.mutedApps = m }
         let want = Set(f.on.compactMap(Feat.init)); for x in Feat.allCases { set(x, want.contains(x)) }
         bindKeys() // the launcher may have just let go of keys a tool needs
@@ -274,7 +270,7 @@ final class Tools: ObservableObject {
     func reset() {
         let p = Prefs.shared, notes = tools.notes, snippets = keys.snippets; for f in on { set(f, false) }
         mouse = MousePrefs(); keys = { var k = KeyPrefs(); k.snippets = snippets; return k }(); windows = WindowPrefs(); clip = ClipPrefs(); sound = SoundPrefs(); energy = EnergyPrefs(); tools = { var t = ToolPrefs(); t.notes = notes; return t }(); monitor = MonitorPrefs(); air = AirPrefs(); shortcuts = [:]
-        p.look = NotchLook(); p.bar = BarLook(); p.windowSkin = Skin(.system); p.launch = LaunchPrefs(); p.convert = ConvertPrefs(); p.lock = LockPrefs(); do { var w = WallPrefs(); w.file = p.wall.file; w.name = p.wall.name; w.before = p.wall.before; p.wall = w }; p.flags = Prefs.usual; p.idleLeft = .nothing; p.idleRight = .nothing; p.mediaFrom = ""; p.mutedApps = []
+        p.look = NotchLook(); p.bar = BarLook(); p.windowSkin = Skin(.system); p.launch = LaunchPrefs(); p.convert = ConvertPrefs(); p.lock = LockPrefs(); p.flags = Prefs.usual; p.idleLeft = .nothing; p.idleRight = .nothing; p.mediaFrom = ""; p.mutedApps = []
     }
 }
 

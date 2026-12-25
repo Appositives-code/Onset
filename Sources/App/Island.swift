@@ -50,10 +50,10 @@ enum Island {
         case .now: return Media.shared.track == nil || Lyrics.shared.lines.isEmpty && !UpNext.shared.open ? 114 : 208
         case .calendar: return CalendarStore.shared.authorized ? full : 122
         case .inbox: return KeyTap.trusted && !(Inbox.shared.notes.isEmpty && Inbox.shared.badges.isEmpty) ? 240 : 122
-        case .shelf: return !Prefs.shared.clipboardOn ? 190 : Clipboard.shared.clips.isEmpty ? 160 : full
-        case .convert: return ConvertDesk.shared.files.isEmpty && Jobs.shared.list.isEmpty ? 150 : full
+        case .shelf: return !Prefs.shared.clipboardOn ? 204 : Clipboard.shared.clips.isEmpty ? 160 : full
+        case .convert: return ConvertDesk.shared.files.isEmpty && Jobs.shared.list.isEmpty ? 162 : full
         case .timer: return Stopwatch.shared.active && !Stopwatch.shared.laps.isEmpty ? 206 : 122
-        case .activity: return 188
+        case .activity: return 196
         case .power: return (Battery.shared.devices.isEmpty ? 158 : 186) + (EarModes.shared.name == nil ? 0 : 38)
         case .tools: return 188
         case .agents: return min(full, max(118, CGFloat(Agents.shared.bots.count) * 53 + 20))
@@ -292,7 +292,8 @@ struct IslandBody<C: View, O: View>: View, Animatable {
             }.frame(width: w, height: h).transition(.identity) }
             shape.fill(.black).frame(width: w, height: h).opacity(grown ? 0 : 1).animation(Island.calm ? nil : grown ? .easeOut(duration: 0.34) : .easeIn(duration: 0.18), value: grown)
             Still(mark: mark, content: content).equatable().frame(width: Self.room.width, height: Self.room.height, alignment: .top)
-            edge(shape).frame(width: w, height: h)
+            // It lies over everything, so without this it would take every click.
+            edge(shape).frame(width: w, height: h).allowsHitTesting(false)
         }
         .frame(width: Self.room.width, height: Self.room.height, alignment: .top)
         .clipShape(Cutout(size: CGSize(width: w, height: h), shape: shape)).modifier(Pour(lens: lens, on: on && clear, shape: Cutout(size: CGSize(width: w, height: h), shape: shape), light: look.face.pale))

@@ -121,7 +121,7 @@ struct TourView: View {
                         .opacity(shown ? 1 : 0).offset(y: shown ? 0 : 6).onAppear { if !shown { withAnimation(.easeOut(duration: 0.5).delay(1.9)) { shown = true } } }
                 }.frame(maxWidth: .infinity).padding(.top, 14)
             case .look:
-                title("Pick a look", "The island changes as you choose.")
+                title("Pick a look", "The notch changes as you choose.")
                 HStack(spacing: 10) { ForEach(IslandStyle.plain) { style($0) } }
                 Spacer(minLength: 0); steps()
             case .features:
@@ -136,7 +136,7 @@ struct TourView: View {
                 title("Turn the page", "Swipe sideways with two fingers."); FingerDemo(way: .side); Spacer(minLength: 0)
                 HStack(spacing: 10) { round("chevron.left", "Back") { Tour.shared.back() }; Button("Next") { Tour.shared.next() }.buttonStyle(GlassButton()) }
             case .ready:
-                title("That's everything", "The island stays at the top of your screen. Click it whenever you need it."); Spacer(minLength: 0)
+                title("That's everything", "The notch stays at the top of your screen. Click it whenever you need it."); Spacer(minLength: 0)
                 HStack(spacing: 10) { round("chevron.left", "Back") { Tour.shared.back() }; Button("Start using Onset") { Tour.shared.end() }.buttonStyle(GlassButton(main: true)).keyboardShortcut(.defaultAction) }
             case .click: EmptyView()
             }

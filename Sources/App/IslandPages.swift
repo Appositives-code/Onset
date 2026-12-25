@@ -80,7 +80,7 @@ struct CalendarTab: View {
     private let c = Calendar.current
     private var week: [Date] { let s = c.dateInterval(of: .weekOfYear, for: day)?.start ?? day; return (0..<7).compactMap { c.date(byAdding: .day, value: $0, to: s) } }
     var body: some View {
-        if !cal.authorized { Hollow(symbol: "calendar", t: "Your day, in the island", d: "Allow Calendar access to see events and join calls.", act: ("Connect Calendar", { cal.ask() })) }
+        if !cal.authorized { Hollow(symbol: "calendar", t: "Your day, in the notch", d: "Allow Calendar access to see events and join calls.", act: ("Connect Calendar", { cal.ask() })) }
         else { VStack(spacing: 9) {
             PageHead(day.formatted(.dateTime.month(.wide).year())) {
                 arrow("chevron.left", "Previous week", -7); if !c.isDateInToday(day) { Word("Today") { day = c.startOfDay(for: Date()) } }; arrow("chevron.right", "Next week", 7)

@@ -156,7 +156,7 @@ enum ToolList {
         var l = [Command(id: "dark", title: "Switch light and dark", note: "Appearance", symbol: "moon.fill", run: dark), Command(id: "mic", title: "Mute or unmute the microphone", note: "Sound", symbol: "mic.slash") { MicMute.shared.toggle() }, Command(id: "awake", title: "Keep awake", note: "Energy", symbol: "cup.and.saucer") { Power.shared.setAwake(!Power.shared.awake); Banner.shared.show(Power.shared.awake ? "Staying awake" : "Your Mac can sleep", symbol: "cup.and.saucer") },
                  Command(id: "lock", title: "Lock the screen", note: "System", symbol: "lock") { onset_lock_screen() }, Command(id: "off", title: "Turn the display off", note: "System", symbol: "display") { Switches.shared.displayOff() }, Command(id: "saver", title: "Start the screen saver", note: "System", symbol: "sparkles.tv") { NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Library/CoreServices/ScreenSaverEngine.app")) },
                  Command(id: "trash", title: "Empty the Trash", note: "Files", symbol: "trash", run: emptyTrash), Command(id: "eject", title: "Eject all disks", note: "Files", symbol: "eject", run: ejectAll), Command(id: "hidden", title: "Show or hide hidden files", note: "Files", symbol: "eye.slash") { finder("AppleShowAllFiles", reads("AppleShowAllFiles", false)) }, Command(id: "desktop", title: "Show or hide desktop icons", note: "Files", symbol: "menubar.dock.rectangle") { finder("CreateDesktop", reads("CreateDesktop", true)) },
-                 Command(id: "launcher", title: "Open the launcher", note: "Onset", symbol: "square.grid.3x3") { Launcher.shared.show() }, Command(id: "convert", title: "Convert files", note: "Onset", symbol: "arrow.triangle.2.circlepath") { MainWindow.shared.show(.convert); ConvertDesk.shared.choose() }, Command(id: "notch", title: "Open the island", note: "Onset", symbol: "rectangle.topthird.inset.filled") { NotchManager.shared.toggle() }]
+                 Command(id: "launcher", title: "Open the launcher", note: "Onset", symbol: "square.grid.3x3") { Launcher.shared.show() }, Command(id: "convert", title: "Convert files", note: "Onset", symbol: "arrow.triangle.2.circlepath") { MainWindow.shared.show(.convert); ConvertDesk.shared.choose() }, Command(id: "notch", title: "Open the notch", note: "Onset", symbol: "rectangle.topthird.inset.filled") { NotchManager.shared.toggle() }]
         l += Act.all.filter { t.has($0.feat) && !["switch.windows", "switch.app", "bar.open"].contains($0.id) }.map { a in Command(id: "act:" + a.id, title: a.title, note: t.shortcuts[a.id]?.text ?? a.feat.title, symbol: a.feat.symbol, run: a.run) }
         l += Page.allCases.map { p in Command(id: "page:" + p.rawValue, title: p.title, note: "Onset window", symbol: p.symbol) { MainWindow.shared.show(p) } }
         return l
@@ -383,19 +383,8 @@ final class AppUpdates: ObservableObject {
     }
 }
 
-// MARK: Wallpaper and tidying
+// MARK: Tidying
 
-final class Wallpapers: ObservableObject {
-    static let shared = Wallpapers()
-    @Published var list: [URL] = []
-    func load() {
-        DispatchQueue.global().async { let own = UserDefaults.standard.stringArray(forKey: "t.walls") ?? []
-            let l = (["/System/Library/Desktop Pictures", "/Library/Desktop Pictures"] + own).flatMap { d in ((try? FileManager.default.contentsOfDirectory(at: URL(fileURLWithPath: d), includingPropertiesForKeys: nil, options: .skipsHiddenFiles)) ?? []) }.filter { ["heic", "jpg", "jpeg", "png", "tiff"].contains($0.pathExtension.lowercased()) }.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
-            DispatchQueue.main.async { self.list = l } }
-    }
-    func addFolder() { let p = NSOpenPanel(); p.canChooseDirectories = true; p.canChooseFiles = false; NSApp.activate(ignoringOtherApps: true); if p.runModal() == .OK, let u = p.url { let d = UserDefaults.standard, l = d.stringArray(forKey: "t.walls") ?? []; if !l.contains(u.path) { d.set(l + [u.path], forKey: "t.walls") }; load() } }
-    func use(_ u: URL, everywhere: Bool) { for s in everywhere ? NSScreen.screens : [NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main].compactMap({ $0 }) { do { try NSWorkspace.shared.setDesktopImageURL(u, for: s, options: [:]) } catch { Banner.shared.show("macOS refused that picture", symbol: "photo") } } }
-}
 /// Cleans caches and logs on a schedule. Only what the Cleaner page selects by itself is touched.
 final class AutoClean {
     static let shared = AutoClean()
@@ -428,5 +417,18 @@ final class TrashWatch {
                 let e = UninstallEngine(), left = e.leftovers(app, all: e.apps()).dropFirst().filter { !$0.needsAdmin }; guard !left.isEmpty else { return }; let size = left.reduce(0) { $0 + $1.size }
                 DispatchQueue.main.async { let a = NSAlert(); a.messageText = "Remove what \(name) left behind?"; a.informativeText = "\(left.count) item\(left.count == 1 ? "" : "s"), \(bytes(size)). They move to the Trash too."; a.addButton(withTitle: "Move to Trash"); a.addButton(withTitle: "Keep"); NSApp.activate(ignoringOtherApps: true); if a.runModal() == .alertFirstButtonReturn { for x in left { try? FileManager.default.trashItem(at: x.url, resultingItemURL: nil) } } } }
         }
+    }
+}
+
+/// Wallpapers have an app of their own now. This puts back the picture that was there before Onset's video, once, and moves the video to the Trash.
+enum Parting {
+    static func wallpaper() {
+        let d = UserDefaults.standard, home = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Onset/Wallpaper", isDirectory: true); defer { d.removeObject(forKey: "wall") }
+        guard d.data(forKey: "wall") != nil, FileManager.default.fileExists(atPath: home.path) else { return }
+        let was = (d.data(forKey: "wall").flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] })?["before"] as? [String: String] ?? [:], ws = NSWorkspace.shared; var back = true
+        for s in NSScreen.screens where ws.desktopImageURL(for: s)?.path.hasPrefix(home.path) == true {
+            let old = was["\((s.deviceDescription[.init("NSScreenNumber")] as? NSNumber)?.intValue ?? 0)"]; if let o = old, FileManager.default.fileExists(atPath: o) { try? ws.setDesktopImageURL(URL(fileURLWithPath: o), for: s, options: [:]) } else { back = false }
+        }
+        if back { try? FileManager.default.trashItem(at: home, resultingItemURL: nil) } // otherwise the picture is still in use
     }
 }

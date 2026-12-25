@@ -8,7 +8,7 @@ struct ActivityPage: View {
     @Environment(\.hue) private var hue
     var body: some View {
         Scroll {
-            Head(t: "Activity", d: "What your Mac is doing right now")
+            Head(t: "Activity")
             HStack(spacing: 0) {
                 Dial(value: s.cpu, text: "\(Int((s.cpu * 100).rounded()))%", name: "Processor", note: "\(s.cores.count) threads")
                 Dial(value: s.gpu, text: s.gpu.map { "\(Int(($0 * 100).rounded()))%" } ?? "–", name: "Graphics", note: s.watts.map { String(format: "%.0f W in all", $0) } ?? "")
@@ -102,7 +102,7 @@ struct CleanerPage: View {
     var body: some View {
         VStack(spacing: 0) {
             Scroll {
-                Head(t: "Cleaner", d: "Remove files your Mac doesn't need")
+                Head(t: "Cleaner")
                 if let r = c.result { Panel {
                     HStack { Label(r, systemImage: "checkmark.circle.fill").font(.system(size: 13, weight: .semibold)); Spacer(); if c.moved { Button("Empty the Trash…") { ToolList.emptyTrash(); c.moved = false }.controlSize(.small) } }
                     if c.moved { Text("The space is free once the Trash is emptied. Until then you can put anything back.").font(.system(size: 12)).foregroundStyle(.secondary) }
