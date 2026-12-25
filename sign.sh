@@ -7,5 +7,5 @@ if [ -z "$ID" ]; then
   [ -z "${NEEDS_CERTIFICATE:-}" ] || { echo "No \"Onset Signing\" certificate here. Run: bash certificate.sh"; exit 1; }
   echo "Signed without a certificate, so macOS will ask for permissions again after this version. Run: bash certificate.sh"; ID=-
 fi
-# From the inside out, because each signature covers what is inside it.
-codesign -f -s "$ID" "$A/Contents/Frameworks/libonsetmedia.dylib"; codesign -f -s "$ID" -i app.cove.helper "$A/Contents/MacOS/onset-helper"; codesign -f -s "$ID" "$A"
+# From the inside out, because each signature covers what is inside it. "restrict" keeps other programs from loading code into Onset, which may ask the key keeper for what it saved.
+codesign -f -s "$ID" "$A/Contents/Frameworks/libonsetmedia.dylib"; codesign -f -s "$ID" -i app.cove.helper "$A/Contents/MacOS/onset-helper"; codesign -f -o restrict -s "$ID" "$A"

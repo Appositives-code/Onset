@@ -1,5 +1,28 @@
 # Changelog
 
+## 3.0.3
+
+**The notch**
+- The buttons work again. In 3.0.2 an invisible layer over the glass style caught every click.
+- Convert, Shelf and Activity no longer push the row of buttons out of place.
+
+**Face Unlock**
+- Your face opens your Mac. Look at the Lock Screen and Onset types your password for you. Touch ID and typing keep working.
+- When macOS asks for your password in a window, click Look at me in the notch and Onset fills it in.
+- The scan is much faster, large enough to see on the Lock Screen, and says what to do: come closer, blink, turn.
+- It finds you in poor light and from further away, and learns how you look over time. Adding your face takes about ten seconds.
+- The curtain is gone.
+
+**Settings**
+- Half as many places in the sidebar. Pages that belong together stand next to each other at the top.
+- The window is black at the top and melts into glass, like the notch.
+
+**Wallpaper**
+- Live wallpaper, weather over the desktop and the wallpaper browser are gone from Onset. An app of their own may come later. Your old picture comes back, and the copy Onset kept of your video goes to the Trash.
+
+**Updates**
+- After this one, macOS no longer asks for your keychain password when Onset updates.
+
 ## 3.0.2
 
 **The notch**

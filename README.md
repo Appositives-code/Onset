@@ -35,10 +35,8 @@ Onset turns the top of your Mac's screen into a place for music, messages, files
 - Solid, gradient, clear glass or frosted looks for the notch, launcher, menu bar layer, Dock layer and Onset's window
 - Size, corners, outline, motion, volume style, waveform and tab order
 - Dock size, position and hiding, and menu bar spacing
-- Your own video as a live wallpaper, on the desktop and the Lock Screen
-- Snow, rain and other weather over the desktop
 
-**Optional tools**, 75 in all, each off until you turn it on
+**Optional tools**, 74 in all, each off until you turn it on
 - Windows: layouts, edge snapping, drag from anywhere, a window switcher and Dock previews
 - Input: smooth or reversed scrolling, mouse buttons, a Super key, snippets, and filters for worn keys and buttons
 - Clipboard: a searchable window with pins, plain paste, clean links, cut and paste in Finder
@@ -47,8 +45,8 @@ Onset turns the top of your Mac's screen into a place for music, messages, files
 - AirPlay for one app, while everything else keeps playing on the Mac
 - Displays and energy: brightness for external monitors, extra XDR brightness, keep awake rules
 - An off switch for each display, while the others stay on
-- A face curtain that covers your screens until it sees you blink, or you use Touch ID
-- Face Unlock: approve installs, updates and other steps in Onset with a look and a blink
+- Face Unlock: look at the Lock Screen and your Mac opens
+- Fill in macOS's password windows with a click and a look, and approve steps in Onset the same way
 - Capture: screenshots, scrolling pages, markup, backgrounds, watermarks, recording to video, GIF or sound, zoom on clicks, text and QR codes, colors
 - Everyday: a command bar with your own scripts, radial menu, scratchpad, new files in Finder, cleaning mode, camera check, app updates, Homebrew, ports and processes
 - Notch and menu bar: live readings, alerts, lyrics, downloads, AI agent usage and a small companion
@@ -87,9 +85,9 @@ Each one is optional and only affects the feature beside it.
 
 | Permission | Used for |
 | --- | --- |
-| Accessibility | Notifications, unread counts, the volume and brightness keys, the layer behind the Dock, the window, mouse and keyboard tools, and the face curtain |
+| Accessibility | Notifications, unread counts, the volume and brightness keys, the layer behind the Dock, the window, mouse and keyboard tools, and typing your password for Face Unlock |
 | Screen Recording | Screenshots, recording, window previews, text from the screen and watching an area |
-| Camera and microphone | The camera check, the face curtain, Face Unlock, and recording your voice if you turn that on |
+| Camera and microphone | The camera check, Face Unlock, and recording your voice if you turn that on |
 | Calendar | Upcoming events |
 | Automation | Controlling Music and Spotify, new files in Finder and emptying the Trash |
 | Bluetooth | Headphones and other devices, and their batteries |
@@ -104,7 +102,7 @@ macOS ties these to who signed an app. Since 3.0.1, Onset is signed with its own
 
 ## Privacy
 
-Onset has no analytics and no account. Notifications stay in memory. Clipboard history does too, unless you choose to keep it between launches, which stores it encrypted. If you add your face, Onset keeps numbers that describe it in this Mac's keychain, and no picture.
+Onset has no analytics and no account. Notifications stay in memory. Clipboard history does too, unless you choose to keep it between launches, which stores it encrypted. If you add your face, Onset keeps numbers that describe it in this Mac's keychain, and no picture. If you let it unlock your Mac, your Mac's password is in the keychain too, where macOS gives it only to Onset.
 
 By default the only network request is the update check, which asks GitHub for the latest release once a day. You can turn it off in Settings. These connect only when you use them:
 
@@ -162,9 +160,9 @@ Installed copies find it, verify its checksum and its signature, and replace the
 ## Good to know
 
 - Onset uses some private macOS interfaces: what is playing, brightness, dark mode, the Lock Screen, trackpad touches, sensors and fans, Bluetooth power, headphone modes, pinching with a mouse, the clearest glass, noticing a bright page behind the notch, the list of people nearby for AirDrop, disconnecting a display, telling faces apart, and Apple's own moving covers. Each has a switch or a plainer fallback. A macOS update could break them, and they rule out the Mac App Store.
-- Face Unlock approves steps inside Onset. macOS asks for your password in its own windows, and no app can answer those with a face.
-- The face curtain is for short breaks. It is not the Mac's own lock. It asks for a blink, and Extra careful also asks for a turn of your head, but a good video or mask could still fool an ordinary camera. It was tested with drawn faces and simulated camera pictures, not with many people. macOS lets no app open its Lock Screen without your password, so Onset never asks for it: the password button hands you to the real Lock Screen.
-- If Onset stops while a display is off or the curtain is closed, a small guard process turns the display back on, or locks the Mac.
+- macOS has no way for an app to say "this is the right person". Face Unlock types your saved password for you after it has seen you, and only while the Mac is locked or in a password window that belongs to macOS. The first login after a restart, Apple Pay and `sudo` in Terminal still need you.
+- An ordinary camera can't measure depth as an iPhone does, so a good photo or video of you could open your Mac. You can ask for a blink, or a blink and a turn of your head, which makes that harder, not impossible. It was tested with public portraits and simulated camera pictures, not with many people.
+- If Onset stops while a display is off, a small guard process turns the display back on.
 - Fan control is Intel only. Fans return to automatic if Onset quits or crashes, if the Mac sleeps, or if the CPU reaches 92°C.
 - Development and testing happened on an Intel MacBook Pro. The Apple silicon version is compiled and checked, but it has not been run on an Apple silicon Mac yet.
 - The internal identifier is `app.cove.Cove`, from the app's first name. It stays that way so updates keep people's settings.
