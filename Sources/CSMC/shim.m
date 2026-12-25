@@ -167,4 +167,35 @@ bool onset_monitor_get(CGDirectDisplayID d, uint8_t code, uint16_t *v, uint16_t 
 
 bool onset_bluetooth_get(void) { int (*f)(void) = dlsym(RTLD_DEFAULT, "IOBluetoothPreferenceGetControllerPowerState"); return f && f() == 1; }
 void onset_bluetooth_set(bool on) { void (*f)(int) = dlsym(RTLD_DEFAULT, "IOBluetoothPreferenceSetControllerPowerState"); if (f) f(on); }
-void onset_lock_screen(void) { static void *h; if (!h) h = lib(PF "login.framework/login"); void (*f)(void) = h ? dlsym(h, "SACLockScreenImmediate") : 0; if (f) f(); }
+static void *locker(void) { static void *h; if (!h) h = lib(PF "login.framework/login"); return h ? dlsym(h, "SACLockScreenImmediate") : 0; }
+void onset_lock_screen(void) { void (*f)(void) = locker(); if (f) f(); }
+bool onset_can_lock(void) { return locker() != 0; }
+bool onset_display_apart(CGDirectDisplayID d, bool off) {
+    CGError (*f)(CGDisplayConfigRef, CGDirectDisplayID, bool) = sl("SLSConfigureDisplayEnabled"); if (!f) f = sl("CGSConfigureDisplayEnabled");
+    CGDisplayConfigRef c; if (!f || CGBeginDisplayConfiguration(&c) != kCGErrorSuccess) return false;
+    if (f(c, d, !off) != kCGErrorSuccess) { CGCancelDisplayConfiguration(c); return false; }
+    return CGCompleteDisplayConfiguration(c, kCGConfigureForSession) == kCGErrorSuccess;
+}
+
+static SEL far(void) { return NSSelectorFromString(@"computeDistance:withDistanceFunction:error:"); }
+bool onset_can_know_faces(void) {
+    Class r = NSClassFromString(@"VNCreateFaceprintRequest"), p = NSClassFromString(@"VNFaceprint");
+    return [r instancesRespondToSelector:NSSelectorFromString(@"setInputFaceObservations:")] && [VNFaceObservation instancesRespondToSelector:NSSelectorFromString(@"faceprint")] && [p instancesRespondToSelector:far()] && [p conformsToProtocol:@protocol(NSSecureCoding)];
+}
+NSData *onset_face_print(CGImageRef c, CVPixelBufferRef b, VNFaceObservation *face) {
+    if (!onset_can_know_faces() || (!c && !b)) return nil;
+    @try {
+        VNRequest *r = [NSClassFromString(@"VNCreateFaceprintRequest") new]; ((void (*)(id, SEL, id))objc_msgSend)(r, NSSelectorFromString(@"setInputFaceObservations:"), @[face]);
+        VNImageRequestHandler *h = c ? [[VNImageRequestHandler alloc] initWithCGImage:c options:@{}] : [[VNImageRequestHandler alloc] initWithCVPixelBuffer:b options:@{}];
+        if (![h performRequests:@[r] error:nil]) return nil;
+        id p = ((id (*)(id, SEL))objc_msgSend)(r.results.firstObject, NSSelectorFromString(@"faceprint")); return p ? [NSKeyedArchiver archivedDataWithRootObject:p requiringSecureCoding:YES error:nil] : nil;
+    } @catch (NSException *e) { return nil; }
+}
+static id printed(NSData *d) {
+    static NSCache *kept; static dispatch_once_t once; dispatch_once(&once, ^{ kept = [NSCache new]; kept.countLimit = 64; });
+    id p = [kept objectForKey:d]; if (!p) { p = [NSKeyedUnarchiver unarchivedObjectOfClass:NSClassFromString(@"VNFaceprint") fromData:d error:nil]; if (p) [kept setObject:p forKey:d]; } return p;
+}
+float onset_face_far(NSData *a, NSData *b) {
+    if (!onset_can_know_faces()) return -1;
+    @try { id x = printed(a), y = printed(b); if (!x || !y) return -1; id n = ((id (*)(id, SEL, id, unsigned long, NSError **))objc_msgSend)(x, far(), y, 0, NULL); return [n isKindOfClass:NSNumber.class] ? [n floatValue] : -1; } @catch (NSException *e) { return -1; }
+}
