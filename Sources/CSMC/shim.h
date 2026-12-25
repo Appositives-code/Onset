@@ -51,4 +51,9 @@ bool  onset_display_apart(CGDirectDisplayID d, bool off);
 /// Counters shared with the audio thread.
 static inline int64_t onset_load(const int64_t *p) { return __atomic_load_n(p, __ATOMIC_ACQUIRE); }
 static inline void onset_store(int64_t *p, int64_t v) { __atomic_store_n(p, v, __ATOMIC_RELEASE); }
+
+// Secrets that versions before 3.0.3 kept without the key keeper. macOS may refuse, but it never puts up a window for these.
+#import "../Key/key.h"
+NSData *_Nullable onset_old_secret(NSString *_Nonnull name);
+void onset_drop_old_secret(NSString *_Nonnull name);
 #endif

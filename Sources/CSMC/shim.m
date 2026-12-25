@@ -261,3 +261,14 @@ NSArray<NSNumber *> *onset_air_rehearse(void) {
         [said addObject:@(airOps[k] ? 0 : last)]; [airOps removeObjectForKey:k]; [airTold removeObjectForKey:k]; }
     return said;
 }
+
+#import <Security/Security.h>
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+static NSMutableDictionary *old(NSString *n) { return [@{(id)kSecClass: (id)kSecClassGenericPassword, (id)kSecAttrService: n, (id)kSecAttrAccount: @"Onset"} mutableCopy]; }
+NSData *onset_old_secret(NSString *n) {
+    NSMutableDictionary *q = old(n); q[(id)kSecReturnData] = @YES; CFTypeRef v = NULL; SecKeychainSetUserInteractionAllowed(false);
+    OSStatus s = SecItemCopyMatching((__bridge CFDictionaryRef)q, &v); SecKeychainSetUserInteractionAllowed(true); return s == errSecSuccess ? CFBridgingRelease(v) : nil;
+}
+void onset_drop_old_secret(NSString *n) { SecKeychainSetUserInteractionAllowed(false); SecItemDelete((__bridge CFDictionaryRef)old(n)); SecKeychainSetUserInteractionAllowed(true); }
+#pragma clang diagnostic pop
