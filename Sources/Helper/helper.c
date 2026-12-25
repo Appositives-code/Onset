@@ -31,6 +31,15 @@ static int set_manual(int i, int on) {
     int m = (int)v; m = on ? (m | (1 << i)) : (m & ~(1 << i));
     return onset_smc_write("FS! ", m);
 }
+#if defined(__arm64__)
+// On Apple silicon macOS keeps the fans. Nothing is written unless something left one on manual.
+static int fan_auto(void) {
+    int bad = 0;
+    for (int i = 0; i < fans(); i++) { char k[5]; double v; snprintf(k, 5, "F%dMd", i); if (!onset_smc_read(k, &v, 0) && v == 1) bad |= set_manual(i, 0); }
+    return bad;
+}
+static int fan_pct(int p) { (void)p; return -1; }
+#else
 static int fan_auto(void) {
     int bad = 0;
     for (int i = 0; i < fans(); i++) bad |= set_manual(i, 0);
@@ -51,7 +60,9 @@ static int fan_pct(int p) {
     if (bad) fan_auto();
     return bad;
 }
+#endif
 static double hottest(void) {
+    // Intel only. Fans are never held by hand on Apple silicon, where these don't exist.
     const char *ks[] = {"TCMX", "TCXC", "TC0E", "TC0F", "TC1C", "TC2C", "TC3C", "TC4C"};
     double m = -1, v;
     for (int i = 0; i < 8; i++) if (!onset_smc_read(ks[i], &v, 0) && v > m && v < 130) m = v;
@@ -73,6 +84,9 @@ static const char *handle(char *l) {
     else if (!strncmp(l, "fan ", 4)) {
         char *e; long p = strtol(l + 4, &e, 10);
         if (e == l + 4 || *e || p < 0 || p > 100) return "err range\n";
+#if defined(__arm64__)
+        return "err fans\n";
+#endif
         double t = hottest();
         if (t < 0) return "err no temperature reading\n";
         if (t >= HOT) return "err hot\n";
@@ -80,6 +94,8 @@ static const char *handle(char *l) {
     }
     else if (!strcmp(l, "lowpower 0")) r = pmset("lowpowermode", "0");
     else if (!strcmp(l, "lowpower 1")) r = pmset("lowpowermode", "1");
+    else if (!strcmp(l, "highpower 0")) r = pmset("highpowermode", "0");
+    else if (!strcmp(l, "highpower 1")) r = pmset("highpowermode", "1");
     else if (!strcmp(l, "gpu 0")) r = pmset("gpuswitch", "0");
     else if (!strcmp(l, "gpu 1")) r = pmset("gpuswitch", "1");
     else if (!strcmp(l, "gpu 2")) r = pmset("gpuswitch", "2");
