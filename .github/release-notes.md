@@ -1,14 +1,33 @@
-Onset now shows the same temperatures as Apple's `powermetrics`. For the Mac app; the Windows app has not changed.
+Onset 3.0 turns the notch into a small island of clear glass, and gives every page a new design. For the Mac app; the Windows app has not changed.
 
-## What's fixed
+## What's new
 
-- The CPU and graphics temperatures now come from the same sensors as Apple's `powermetrics`, so the numbers match. The CPU used to come from a sensor that jumps around from one moment to the next.
-- A sleeping Radeon shows 35°, as it does in `powermetrics`.
+- An island that stretches, splits and merges, and shows two things at once
+- A first launch inside the island that asks only for what you need
+- Words in time, an equalizer for each app, weather, coding assistants and new Lock Screen scenes
+- Your phone, paired and encrypted
+- Zoom on clicks, sound-only recording, watermarks, your own scripts, file templates and more
+
+And five things macOS doesn't offer:
+
+- Turn off one display while the others stay on
+- Share a file by a link that expires
+- Send one app to an AirPlay speaker and keep the rest on your Mac
+- Album covers that move
+- A face curtain for short breaks, which opens when it sees you, or with Touch ID
+
+The full list is in [CHANGELOG.md](https://github.com/Appositives-code/Onset/blob/main/CHANGELOG.md).
 
 ## Install
 
-**Using 2.0 or later?** Onset offers this update in Settings. It keeps your settings. macOS asks for Accessibility access again, which the Control and Command shortcut needs. Until you allow it, Command, Shift and Space opens the launcher.
+Open Terminal, paste this and press Return. It checks the download against GitHub's checksum, and macOS shows no warning this way:
 
-**Using 1.1?** Download 2.2.1 here, because 1.1 cannot find it by itself. It replaces the older copy and keeps your settings.
+```bash
+curl -fsSL https://raw.githubusercontent.com/Appositives-code/Onset/main/install.sh | bash
+```
 
-**Windows**: this update is only for the Mac. Get the Windows app from [Onset 2.0](https://github.com/Appositives-code/Onset/releases/tag/v2.0).
+**Using 2.0 or later?** Onset offers this update in Settings and keeps your settings. macOS asks for its permissions again after this update.
+
+**Phones**: scan the new code once, because transfers are now encrypted.
+
+**Windows**: the Windows app is the same as in 2.0. It's in the list below for new installs, so there is nothing to update.
