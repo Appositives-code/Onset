@@ -3,8 +3,9 @@
 <plist version="1.0"><dict>
 <key>CFBundleIdentifier</key><string>app.cove.Cove</string><key>CFBundleName</key><string>Onset</string><key>CFBundleDisplayName</key><string>Onset</string>
 <key>CFBundleExecutable</key><string>Onset</string><key>CFBundleIconFile</key><string>Onset</string><key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>3.0</string><key>CFBundleVersion</key><string>8</string><key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>CFBundleShortVersionString</key><string>3.0.1</string><key>CFBundleVersion</key><string>9</string><key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>OnsetRepository</key><string></string>
+<key>LSArchitecturePriority</key><array><string>arm64</string><string>x86_64</string></array><key>LSRequiresNativeExecution</key><true/>
 <key>LSUIElement</key><true/><key>NSHighResolutionCapable</key><true/><key>NSPrincipalClass</key><string>NSApplication</string>
 <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
 <key>NSBluetoothAlwaysUsageDescription</key><string>Onset shows when headphones and other devices connect, with their battery level.</string>

@@ -20,3 +20,8 @@ cp Info.plist "$A/Contents/"; plutil -replace OnsetRepository -string "${REPO:-$
 # Signed with Onset's own certificate when there is one (see certificate.sh), so macOS keeps its permissions from one version to the next.
 bash sign.sh "$A"
 codesign --verify --deep --strict "$A" && echo "built $A"
+# The same app cut down to one chip, a smaller download for each. The updater picks the one that suits the Mac it runs on.
+[ "$(lipo -archs "$A/Contents/MacOS/Onset" | wc -w)" -gt 1 ] || exit 0
+part() { local d=$B/$1/Onset.app; shift; rm -rf "$d"; mkdir -p "$(dirname "$d")"; ditto "$@" "$A" "$d"; [ "$*" != "--arch x86_64" ] || plutil -remove LSRequiresNativeExecution "$d/Contents/Info.plist"; bash sign.sh "$d"; codesign --verify --deep --strict "$d" && echo "built $d for $(lipo -archs "$d/Contents/MacOS/Onset")"; }
+part Apple-silicon --arch arm64 --arch arm64e
+part Intel --arch x86_64

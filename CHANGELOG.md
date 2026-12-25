@@ -1,5 +1,40 @@
 # Changelog
 
+## 3.0.1
+
+**Updates**
+- Onset is now signed with its own certificate. macOS asks for your permissions one last time after this update, and later updates keep them.
+- From this version on, Onset only installs updates signed with that same certificate.
+- There is a version made for Apple silicon and one made for Intel. Onset looks at the Mac it is on and gets the right one.
+
+**The notch**
+- On a Mac without a notch, a plain black one now sits at the top of the screen, as large as a real one on that display. On a Mac with a notch, Onset is exactly as large as the notch until something happens.
+- It opens when you click it. Opening without a click can be switched on in Settings.
+- Nothing is shown inside it until something happens. Readings such as the temperature or battery can be switched on in Settings.
+- The open notch is smooth frosted glass, black at the top and clearer toward the bottom, with no colored line. It turns darker over a white page, so words stay readable. The clear, bending glass and the line of light are still in Settings.
+- The player has a new, calmer layout. Swipe sideways for the other pages, or move the pointer back up to the top edge to see them all.
+- The player stays plain. Color from the album cover is a setting now, and it is off.
+- Fixed a cause of album covers missing from the Lock Screen on newer versions of macOS.
+
+**AirDrop at the edge**
+- Swipe a file to the side of the screen and a drawer comes out with the people nearby. Let go on someone to send it, or let go on the drawer and choose afterwards.
+- It replaces the old drop spot, which was slow and only passed files to your phone's browser. If a phone is paired, that is still a button in the drawer.
+- The list of people uses parts of AirDrop that Apple hasn't opened to apps, so there is a switch for it. Without it, the drawer opens AirDrop's own window.
+
+**Face curtain**
+- A black sheet could stay on the screen after the curtain opened. It no longer does.
+- Adding your face works again. It used to wait for a head turn it could not measure.
+- The blink is now recognized, and a photo that is tilted, bent or shaken doesn't pass for one.
+- It says what would help, such as more light or coming closer, and stops when someone else is in the picture.
+- New: Extra careful, which also asks for a turn of your head, and more looks for glasses or other light. If it knew your face before, add it again.
+
+**Apple silicon**
+- The power modes work without the parts only Intel Macs have, and offer High Power Mode where the Mac has it.
+- Temperatures come from the right sensors, and gestures are timed correctly.
+
+**First launch**
+- Onset writes hello by hand, in one flowing line, inside the notch when you set it up. You can see it again in Settings.
+
 ## 3.0
 
 **The island**
