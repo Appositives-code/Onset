@@ -7,7 +7,7 @@ rm -rf "$A"; mkdir -p "$A/Contents/"{MacOS,Resources,Frameworks}
 one() { local a=$1; mkdir -p $B/$a
   clang -c -O2 -arch $a -mmacosx-version-min=$MIN Sources/CSMC/smc.c -o $B/$a/smc.o
   clang -c -O2 -fobjc-arc -arch $a -mmacosx-version-min=$MIN Sources/CSMC/shim.m -o $B/$a/shim.o
-  swiftc ${OPT:--O} -wmo -file-prefix-map "$PWD"=. -swift-version 5 -target $a-apple-macosx$MIN -sdk "$SDK" -module-name Onset -import-objc-header Sources/CSMC/shim.h Sources/App/*.swift $B/$a/smc.o $B/$a/shim.o -framework IOKit -framework ScreenCaptureKit -framework AVKit -framework MetalKit -framework Vision -framework ApplicationServices -framework IOBluetooth -framework EventKit -framework CoreAudio -framework ServiceManagement -framework Carbon -framework AVFoundation -framework SceneKit -framework PDFKit -framework Vision -o $B/$a/Onset; }
+  swiftc ${OPT:--O} -wmo -file-prefix-map "$PWD"=. -swift-version 5 -target $a-apple-macosx$MIN -sdk "$SDK" -module-name Onset -import-objc-header Sources/CSMC/shim.h Sources/App/*.swift $B/$a/smc.o $B/$a/shim.o -framework IOKit -framework ScreenCaptureKit -framework AVKit -framework MetalKit -framework Vision -framework ApplicationServices -framework IOBluetooth -framework EventKit -framework CoreAudio -framework ServiceManagement -framework Carbon -framework AVFoundation -framework SceneKit -framework PDFKit -framework LocalAuthentication -framework LocalAuthenticationEmbeddedUI -framework Security -o $B/$a/Onset; }
 P=(); for a in ${ARCHS:-x86_64 arm64}; do one $a > $B/$a.log 2>&1 & P+=($!); done
 clang -O2 -fobjc-arc -dynamiclib -arch x86_64 -arch arm64 -arch arm64e -mmacosx-version-min=$MIN -framework Foundation -install_name @rpath/libonsetmedia.dylib Sources/Media/onsetmedia.m -o "$A/Contents/Frameworks/libonsetmedia.dylib"
 clang -O2 -Wall -arch x86_64 -arch arm64 -mmacosx-version-min=$MIN Sources/Helper/helper.c Sources/CSMC/smc.c -framework IOKit -o "$A/Contents/MacOS/onset-helper"
@@ -17,5 +17,6 @@ F=0; for p in "${P[@]}"; do wait $p || F=1; done
 O=(); for a in ${ARCHS:-x86_64 arm64}; do O+=($B/$a/Onset); done
 lipo -create "${O[@]}" -output "$A/Contents/MacOS/Onset"; strip -Sx "$A/Contents/MacOS/Onset"
 cp Info.plist "$A/Contents/"; plutil -replace OnsetRepository -string "${REPO:-$(cat .repository 2>/dev/null || true)}" "$A/Contents/Info.plist"; cp $B/Onset.icns Sources/Media/onsetmedia.pl "$A/Contents/Resources/"
-codesign -f -s - "$A/Contents/Frameworks/libonsetmedia.dylib"; codesign -f -s - -i app.cove.helper "$A/Contents/MacOS/onset-helper"; codesign -f -s - "$A"
+# Signed with Onset's own certificate when there is one (see certificate.sh), so macOS keeps its permissions from one version to the next.
+bash sign.sh "$A"
 codesign --verify --deep --strict "$A" && echo "built $A"
