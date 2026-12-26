@@ -146,7 +146,7 @@ final class AppCast: ObservableObject {
 /// Apple's own button and list of speakers. It only moves the player it was given.
 struct RouteButton: NSViewRepresentable {
     let player: AVPlayer
-    func makeNSView(context: Context) -> AVRoutePickerView { let v = AVRoutePickerView(); v.player = player; v.isRoutePickerButtonBordered = false; v.setRoutePickerButtonColor(.controlAccentColor, for: .normal); v.setRoutePickerButtonColor(.controlAccentColor, for: .active); return v }
+    func makeNSView(context: Context) -> AVRoutePickerView { let v = AVRoutePickerView(); v.player = player; v.isRoutePickerButtonBordered = false; v.setRoutePickerButtonColor(.labelColor, for: .normal); v.setRoutePickerButtonColor(.labelColor, for: .active); return v }
     func updateNSView(_ v: AVRoutePickerView, context: Context) { if v.player !== player { v.player = player } }
 }
 /// The app that is on its way to a speaker.

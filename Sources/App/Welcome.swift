@@ -161,7 +161,7 @@ struct TourView: View {
         return Button { withAnimation(Theme.spring) { prefs.look.style = s }; Haptic.tap() } label: {
             VStack(spacing: 6) {
                 ZStack {
-                    LinearGradient(colors: [Color(red: 0.32, green: 0.55, blue: 0.95), Color(red: 0.98, green: 0.64, blue: 0.42)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    LinearGradient(colors: [Color(red: 0.36, green: 0.60, blue: 0.66), Color(red: 0.93, green: 0.55, blue: 0.36)], startPoint: .topLeading, endPoint: .bottomTrailing)
                     let c = RoundedRectangle(cornerRadius: 11, style: .continuous)
                     Group { switch s { case .glass: c.fill(LinearGradient(colors: [.black.opacity(0.85), .black.opacity(0.22)], startPoint: .top, endPoint: .bottom)); case .light: c.fill(LinearGradient(colors: [.white.opacity(0.9), .white.opacity(0.5)], startPoint: .top, endPoint: .bottom)); default: c.fill(.black) } }.overlay(c.strokeBorder(.white.opacity(s == .dark ? 0 : 0.4), lineWidth: 0.7)).frame(width: 66, height: 38)
                     VStack(alignment: .leading, spacing: 4) { Capsule().frame(width: 34, height: 4); Capsule().opacity(0.5).frame(width: 24, height: 3.5) }.foregroundStyle(s == .light ? .black : .white).offset(x: -9)

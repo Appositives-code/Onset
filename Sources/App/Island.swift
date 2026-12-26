@@ -288,7 +288,7 @@ struct IslandBody<C: View, O: View>: View, Animatable {
                     LinearGradient(gradient: look.veil, startPoint: .top, endPoint: .bottom)
                     if look.style == .glass, shade > 0 { LinearGradient(gradient: NotchLook.shade, startPoint: .top, endPoint: .bottom).opacity(shade) }
                 }
-                else { SkinFill(skin: look.style == .light ? Skin(.solid, RGB(hex: 0xf4f5f8), light: true) : look.style == .glass ? Skin(.solid) : look.face).clipShape(shape) }
+                else { SkinFill(skin: look.style == .light ? Skin(.solid, RGB(hex: 0xf5f5f5), light: true) : look.style == .glass ? Skin(.solid) : look.face).clipShape(shape) }
             }.frame(width: w, height: h).transition(.identity) }
             shape.fill(.black).frame(width: w, height: h).opacity(grown ? 0 : 1).animation(Island.calm ? nil : grown ? .easeOut(duration: 0.34) : .easeIn(duration: 0.18), value: grown)
             Still(mark: mark, content: content).equatable().frame(width: Self.room.width, height: Self.room.height, alignment: .top)
@@ -314,7 +314,7 @@ struct DawnLine: View {
     let alerts: Int
     @State private var swell = 0.0
     var body: some View {
-        let warm = mood == .music, a = Prefs.shared.look.accent.color, e = Color(red: 1, green: 0.62, blue: 0.36)
+        let warm = mood == .music, a = Prefs.shared.look.accent.color, e = Color(red: 0.68, green: 0.68, blue: 0.68)
         GeometryReader { g in
             let w = g.size.width, full: CGFloat = { if case .charge(let p) = mood { return CGFloat(min(1, max(0.06, p))) }; return 1 }(), edge = min(shape.round, g.size.height / 2)
             // A plain gradient seen through the outline. Stroking with the gradient itself would be painted by hand at every step.

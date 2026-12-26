@@ -233,9 +233,9 @@ final class LightView: NSView {
     }
     private func build() {
         let h = Self.half; dim.backgroundColor = CGColor(gray: 0, alpha: 1); dim.opacity = 0; clip.masksToBounds = true
-        Self.paint(glow, CGSize(width: h.width * 2.9, height: h.height * 1.7), [(0, 0x5fa8ff, 0.62), (0.4, 0x4f93ff, 0.34), (0.72, 0x3f7dff, 0.10), (1, 0x3f7dff, 0)])
-        Self.paint(lens, h, [(0, 0xffffff, 1), (0.60, 0xffffff, 1), (0.70, 0xf4fbff, 0.94), (0.76, 0xbfeaff, 0.8), (0.81, 0xc9ffd9, 0.66), (0.85, 0xfff2b8, 0.58), (0.89, 0xffb3c4, 0.5), (0.94, 0xff8fc4, 0.22), (1, 0xc77dff, 0)])
-        Self.paint(ring, CGSize(width: 520, height: 900), [(0, 0xffffff, 0), (0.74, 0xffffff, 0), (0.79, 0x9fe8ff, 0.20), (0.83, 0xc8ffe0, 0.34), (0.865, 0xffffff, 0.62), (0.89, 0x8fb4ff, 0.66), (0.92, 0xb98cff, 0.5), (0.955, 0xff9ad0, 0.2), (1, 0xff9ad0, 0)])
+        Self.paint(glow, CGSize(width: h.width * 2.9, height: h.height * 1.7), [(0, 0x9f9f9f, 0.62), (0.4, 0x8c8c8c, 0.34), (0.72, 0x797979, 0.10), (1, 0x797979, 0)])
+        Self.paint(lens, h, [(0, 0xffffff, 1), (0.60, 0xffffff, 1), (0.70, 0xfafafa, 0.94), (0.76, 0xe2e2e2, 0.8), (0.81, 0xf1f1f1, 0.66), (0.85, 0xf1f1f1, 0.58), (0.89, 0xc4c4c4, 0.5), (0.94, 0xababab, 0.22), (1, 0x969696, 0)])
+        Self.paint(ring, CGSize(width: 520, height: 900), [(0, 0xffffff, 0), (0.74, 0xffffff, 0), (0.79, 0xdadada, 0.20), (0.83, 0xf1f1f1, 0.34), (0.865, 0xffffff, 0.62), (0.89, 0xb2b2b2, 0.66), (0.92, 0x9e9e9e, 0.5), (0.955, 0xb3b3b3, 0.2), (1, 0xb3b3b3, 0)])
         layer?.addSublayer(dim); layer?.addSublayer(clip); [glow, ring, lens].forEach(clip.addSublayer)
     }
     func fit(left l: Bool) {

@@ -339,7 +339,7 @@ struct EditorView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 3) {
-                ForEach(Mark.Kind.allCases, id: \.self) { k in Button { e.commit(); e.tool = k } label: { Image(systemName: k.symbol).frame(width: 28, height: 26).background(e.tool == k ? Color.accentColor.opacity(0.35) : .clear, in: RoundedRectangle(cornerRadius: 7)).contentShape(Rectangle()) }.buttonStyle(.plain).help(k.title).accessibilityLabel(k.title) }
+                ForEach(Mark.Kind.allCases, id: \.self) { k in Button { e.commit(); e.tool = k } label: { Image(systemName: k.symbol).frame(width: 28, height: 26).background(e.tool == k ? Color.primary.opacity(0.22) : .clear, in: RoundedRectangle(cornerRadius: 7)).contentShape(Rectangle()) }.buttonStyle(.plain).help(k.title).accessibilityLabel(k.title) }
                 Divider().frame(height: 20).padding(.horizontal, 5); ForEach([0xff453a, 0xff9f0a, 0xffd60a, 0x32d74b, 0x5aa9ff, 0xbf5af2, 0xffffff, 0x000000], id: \.self) { h in Button { e.color = RGB(hex: h) } label: { Circle().fill(RGB(hex: h).color).frame(width: 16, height: 16).overlay(Circle().strokeBorder(.white.opacity(e.color == RGB(hex: h) ? 1 : 0.25), lineWidth: e.color == RGB(hex: h) ? 2 : 1)) }.buttonStyle(.plain).accessibilityLabel("Color") }
                 Slider(value: $e.size, in: 2...16).frame(width: 80).controlSize(.small).padding(.leading, 6).accessibilityLabel("Size"); Spacer()
                 Button { e.undo() } label: { Image(systemName: "arrow.uturn.backward") }.disabled(e.marks.isEmpty && e.crop == nil).keyboardShortcut("z").accessibilityLabel("Undo"); Button { e.redo() } label: { Image(systemName: "arrow.uturn.forward") }.disabled(e.undone.isEmpty).keyboardShortcut("z", modifiers: [.command, .shift]).accessibilityLabel("Redo")
@@ -351,10 +351,10 @@ struct EditorView: View {
             Divider()
             if e.water.on { HStack(spacing: 10) { TextField("Your name or site", text: $e.water.text).textFieldStyle(.roundedBorder).frame(width: 220); Picker("Place", selection: $e.water.spot) { ForEach(MarkSpot.allCases) { Text($0.title).tag($0) } }.labelsHidden().fixedSize(); Slider(value: $e.water.pale, in: 0.15...1).frame(width: 110).accessibilityLabel("Strength"); Text("\(Int(e.water.pale * 100))%").foregroundStyle(.secondary).monospacedDigit(); Spacer() }.controlSize(.small).padding(.horizontal, 14).frame(height: 38); Divider() }
             HStack(spacing: 10) {
-                Toggle("Watermark", isOn: $e.water.on).toggleStyle(.checkbox)
-                Toggle("Background", isOn: $e.back.on).toggleStyle(.checkbox)
+                Toggle("Watermark", isOn: $e.water.on).toggleStyle(Tick())
+                Toggle("Background", isOn: $e.back.on).toggleStyle(Tick())
                 if e.back.on { ForEach(Skin.presets.prefix(6), id: \.0) { n, s in Button { e.back.skin = s } label: { RoundedRectangle(cornerRadius: 5).fill(s.gradient).frame(width: 24, height: 18).overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(.white.opacity(e.back.skin == s ? 0.9 : 0.2))) }.buttonStyle(.plain).help(n).accessibilityLabel(n) }; Slider(value: $e.back.pad, in: 16...160).frame(width: 90).accessibilityLabel("Padding"); Slider(value: $e.back.corner, in: 0...40).frame(width: 70).accessibilityLabel("Corners") }
-                Spacer(); Button("Pin") { if let i = e.result { Pins.add(i, scale: e.scale); close() } }; Button("Copy") { if let i = e.result { Capture.toClipboard(i, scale: e.scale); Banner.shared.show("Copied", symbol: "doc.on.doc"); close() } }.keyboardShortcut("c"); Button("Save") { if let i = e.result, let u = Capture.shared.save(i, scale: e.scale) { Banner.shared.show("Saved in \(u.deletingLastPathComponent().lastPathComponent)", symbol: "checkmark.circle"); close() } }.keyboardShortcut("s").buttonStyle(.borderedProminent)
+                Spacer(); Button("Pin") { if let i = e.result { Pins.add(i, scale: e.scale); close() } }; Button("Copy") { if let i = e.result { Capture.toClipboard(i, scale: e.scale); Banner.shared.show("Copied", symbol: "doc.on.doc"); close() } }.keyboardShortcut("c"); Button("Save") { if let i = e.result, let u = Capture.shared.save(i, scale: e.scale) { Banner.shared.show("Saved in \(u.deletingLastPathComponent().lastPathComponent)", symbol: "checkmark.circle"); close() } }.keyboardShortcut("s").buttonStyle(MainButton())
             }.controlSize(.small).padding(.horizontal, 14).frame(height: 44)
         }
     }
@@ -467,8 +467,8 @@ private struct ClipEditorView: View {
     init(url: URL, close: @escaping () -> Void) { self.url = url; self.close = close; _player = State(initialValue: AVPlayer(url: url)) }
     var body: some View {
         VStack(spacing: 0) { Player(player: player) { view = $0 }; HStack(spacing: 10) {
-            Button("Trim") { if view?.canBeginTrimming == true { view?.beginTrimming { _ in } } }; if !clicks.isEmpty { Toggle("Zoom in on \(clicks.count == 1 ? "the click" : "\(clicks.count) clicks")", isOn: $zoom).toggleStyle(.checkbox).font(.system(size: 12)) }; if let b = busy { ProgressView().controlSize(.small); Text(b).font(.system(size: 12)).foregroundStyle(.secondary) }; Spacer()
-            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }; Button("Share") { Sharer.show(url) }; Button("Save as GIF") { save(gif: true) }; Button(zoom ? "Save with zoom" : "Save trimmed copy") { save(gif: false) }.buttonStyle(.borderedProminent)
+            Button("Trim") { if view?.canBeginTrimming == true { view?.beginTrimming { _ in } } }; if !clicks.isEmpty { Toggle("Zoom in on \(clicks.count == 1 ? "the click" : "\(clicks.count) clicks")", isOn: $zoom).toggleStyle(Tick()).font(.system(size: 12)) }; if let b = busy { ProgressView().controlSize(.small); Text(b).font(.system(size: 12)).foregroundStyle(.secondary) }; Spacer()
+            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }; Button("Share") { Sharer.show(url) }; Button("Save as GIF") { save(gif: true) }; Button(zoom ? "Save with zoom" : "Save trimmed copy") { save(gif: false) }.buttonStyle(MainButton())
         }.disabled(busy != nil).padding(12) }.onDisappear { player.pause() }
     }
     private func save(gif: Bool) {

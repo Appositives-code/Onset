@@ -16,7 +16,7 @@ struct UninstallerPage: View {
                     ScrollView { LazyVStack(spacing: 1) { ForEach(u.apps.filter { find.isEmpty || $0.name.localizedCaseInsensitiveContains(find) }) { a in
                         let on = u.selected == a
                         Button { u.pick(a) } label: { HStack(spacing: 10) { Image(nsImage: NSWorkspace.shared.icon(forFile: a.url.path)).resizable().frame(width: 26, height: 26); Text(a.name).font(.system(size: 13, weight: on ? .semibold : .regular)).lineLimit(1); Spacer(minLength: 0) }
-                            .foregroundStyle(on ? AnyShapeStyle(.white) : AnyShapeStyle(.primary)).padding(.horizontal, 8).frame(height: 36).background(on ? AnyShapeStyle(hue.fill) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: 10, style: .continuous)).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+                            .foregroundStyle(on ? AnyShapeStyle(hue.on) : AnyShapeStyle(.primary)).padding(.horizontal, 8).frame(height: 36).background(on ? AnyShapeStyle(hue.fill) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: 10, style: .continuous)).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
                     } } }
                 }.padding(10).frame(width: 226).card(18)
                 detail.frame(maxWidth: .infinity, maxHeight: .infinity).card(18)
@@ -37,14 +37,14 @@ struct UninstallerPage: View {
                 Divider()
                 ScrollView { VStack(spacing: 10) { ForEach($u.items) { $x in
                     HStack(spacing: 10) {
-                        Toggle(x.kind, isOn: $x.on).labelsHidden().toggleStyle(.checkbox)
+                        Toggle(x.kind, isOn: $x.on).labelsHidden().toggleStyle(Tick())
                         VStack(alignment: .leading, spacing: 1) { HStack(spacing: 6) { Text(x.kind); if x.needsAdmin { Image(systemName: "lock").font(.system(size: 9)).foregroundStyle(.secondary).help("Asks for an administrator password") } }
                             Text(x.url.path.replacingOccurrences(of: NSHomeDirectory(), with: "~")).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle) }
                         Spacer(); Text(bytes(x.size)).foregroundStyle(.secondary).monospacedDigit()
                     }.font(.system(size: 12.5))
                 } }.padding(18) }
                 Divider()
-                HStack { if let w = u.working { ProgressView().controlSize(.small); Text(w).foregroundStyle(.secondary) } else { Text("Everything goes to the Trash").foregroundStyle(.secondary) }; Spacer(); Button("Uninstall") { confirm = true }.buttonStyle(.borderedProminent).disabled(u.working != nil || u.items.filter(\.on).isEmpty) }.font(.system(size: 12.5)).padding(.horizontal, 18).frame(height: 52)
+                HStack { if let w = u.working { ProgressView().controlSize(.small); Text(w).foregroundStyle(.secondary) } else { Text("Everything goes to the Trash").foregroundStyle(.secondary) }; Spacer(); Button("Uninstall") { confirm = true }.buttonStyle(MainButton()).disabled(u.working != nil || u.items.filter(\.on).isEmpty) }.font(.system(size: 12.5)).padding(.horizontal, 18).frame(height: 52)
             }
         } else {
             VStack(spacing: 13) {

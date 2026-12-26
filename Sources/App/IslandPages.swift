@@ -57,7 +57,7 @@ struct NowTab: View {
                     if let t { Text(t.artist.isEmpty ? t.album : t.artist).font(.system(size: 12.5)).foregroundStyle(Theme.dim).lineLimit(1) }
                 }
                 Spacer(minLength: 4)
-                if t == nil { HStack(spacing: 2.2) { ForEach(0..<6, id: \.self) { _ in Circle().fill(Theme.dim).frame(width: 2, height: 2) } }.accessibilityHidden(true) } else { Wave(on: m.playing, tint: Theme.tone(m.tint)) }
+                if t == nil { HStack(spacing: 2.2) { ForEach(0..<6, id: \.self) { _ in Circle().fill(Theme.dim).frame(width: 2, height: 2) } }.accessibilityHidden(true) } else { Wave(on: m.playing, tint: Theme.tone(m.shade)) }
             }.frame(height: 46).padding(.horizontal, 6)
             if t != nil { if next.open { UpNextView().frame(height: 85) } else if !words.lines.isEmpty { LyricsView().frame(height: 85).mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.24), .init(color: .black, location: 0.76), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)) } }
             Scrubber(inline: true).padding(.horizontal, 6).disabled(t == nil)
@@ -260,7 +260,7 @@ struct PowerTab: View {
                 else { Text(p.message ?? p.profile?.blurb ?? "").foregroundStyle(p.message == nil ? Theme.dim : Theme.ember).lineLimit(2).fixedSize(horizontal: false, vertical: true) }
             }.font(.system(size: 11.5)).frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
             Spacer(minLength: 0)
-            HStack(spacing: 8) { Image(systemName: "cup.and.saucer").foregroundStyle(p.awake ? Theme.accent : Theme.dim); Text("Keep awake").font(.system(size: 12.5)); AwakeMenu(); Spacer(); if p.busy { ProgressView().controlSize(.small) }; Toggle("Keep awake", isOn: Binding(get: { p.awake }, set: { p.setAwake($0) })).toggleStyle(.switch).controlSize(.mini).labelsHidden().tint(Theme.accent) }.frame(height: 22)
+            HStack(spacing: 8) { Image(systemName: "cup.and.saucer").foregroundStyle(p.awake ? Theme.accent : Theme.dim); Text("Keep awake").font(.system(size: 12.5)); AwakeMenu(); Spacer(); if p.busy { ProgressView().controlSize(.small) }; Toggle("Keep awake", isOn: Binding(get: { p.awake }, set: { p.setAwake($0) })).labelsHidden().toggleStyle(Flip(tall: 16)) }.frame(height: 22)
         }.onAppear { EarModes.shared.refresh() }
     }
 }
@@ -334,7 +334,7 @@ struct WeatherTab: View {
         } else if w.place == nil { Hollow(symbol: "cloud.sun", t: "Where should the forecast be for?", d: "Pick a town, or use where your Mac is.", act: ("Choose a place", { MainWindow.shared.show(.weather) })) }
         else { Hollow(symbol: "cloud.sun", t: w.problem == nil ? "Getting the forecast…" : "No forecast yet", d: w.problem ?? "This takes a moment.") }
     }
-    private func icon(_ c: Int, _ day: Bool, _ z: CGFloat) -> some View { Image(systemName: Weather.symbol(c, day: day)).symbolRenderingMode(.multicolor).font(.system(size: z)) }
+    private func icon(_ c: Int, _ day: Bool, _ z: CGFloat) -> some View { Image(systemName: Weather.symbol(c, day: day)).symbolRenderingMode(.hierarchical).font(.system(size: z)) }
     private func turn() { withAnimation(Theme.spring) { w.detail.toggle() } }
     private func range(_ r: Weather.Report) -> Text { Text("H:\(Weather.temp(r.high))") + Text("  L:\(Weather.temp(r.low))").foregroundColor(Theme.dim) }
     /// The day at a glance, and the next hours under it.

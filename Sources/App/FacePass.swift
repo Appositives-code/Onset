@@ -186,7 +186,7 @@ struct FacePage: View {
                 Text(d.key == nil ? "Adding your face takes about ten seconds. Onset keeps numbers that describe it, never a picture, and they stay on this Mac." : "It looks only while the Mac is locked or when you ask it to.").font(.system(size: 12.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
-            if d.key == nil { Button("Add your face") { sheet = .new }.buttonStyle(.borderedProminent).controlSize(.large).disabled(!DoorEye.ready) }
+            if d.key == nil { Button("Add your face") { sheet = .new }.buttonStyle(MainButton()).controlSize(.large).disabled(!DoorEye.ready) }
             else {
                 Button("Try it") { sheet = .trying }
                 Menu("Change") {

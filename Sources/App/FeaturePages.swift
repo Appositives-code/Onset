@@ -46,7 +46,7 @@ struct FeaturesPage: View {
                 label(f.title, f.blurb); Spacer()
                 if on, let n = f.needs.first(where: { !Access.ok($0) }) { Button("Allow \(n.rawValue)") { Access.ask(n) }.controlSize(.small) }
                 if on, more { Button { withAnimation(.easeOut(duration: 0.18)) { if shown { open.remove(f) } else { open.insert(f) } } } label: { Image(systemName: "chevron.right").rotationEffect(.degrees(shown ? 90 : 0)).frame(width: 24, height: 24).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityLabel(shown ? "Hide options for \(f.title)" : "Options for \(f.title)") }
-                Toggle(f.title, isOn: Binding(get: { t.has(f) }, set: { v in withAnimation(.easeOut(duration: 0.18)) { t.set(f, v); if v, more { open.insert(f) } } })).labelsHidden().toggleStyle(.switch).controlSize(.small).tint(Hue.tools.ink)
+                Toggle(f.title, isOn: Binding(get: { t.has(f) }, set: { v in withAnimation(.easeOut(duration: 0.18)) { t.set(f, v); if v, more { open.insert(f) } } })).labelsHidden().toggleStyle(Flip())
             }
             if shown {
                 VStack(alignment: .leading, spacing: 10) {
@@ -348,7 +348,7 @@ private struct UpdatesView: View {
     @ObservedObject var u = AppUpdates.shared
     var body: some View {
         HStack { Text(u.busy ? "Checking your apps" : u.checked == nil ? "Asks each app's own update address and the App Store." : u.list.isEmpty ? "Every app that can be checked is up to date." : "\(u.list.count) update\(u.list.count == 1 ? "" : "s")").font(.system(size: 12.5)).foregroundStyle(.secondary); Spacer(); if u.busy { ProgressView().controlSize(.small) }; Button("Check now") { u.check() }.disabled(u.busy) }
-        ScrollView { LazyVStack(spacing: 8) { ForEach(u.list) { x in HStack(spacing: 11) { AppIcon(bundle: nil, path: x.path, size: 30); label(x.name, "\(x.have) → \(x.new), from \(x.from.lowercased() == "app store" ? "the App Store" : "the developer")"); Spacer(); Button("Skip") { Tools.shared.tools.updateSkip.append(x.id); u.check() }; Button(x.page.isEmpty ? "Open app" : "Update") { if let p = URL(string: x.page), !x.page.isEmpty { NSWorkspace.shared.open(p) } else { NSWorkspace.shared.open(URL(fileURLWithPath: x.path)) } }.buttonStyle(.borderedProminent) }.controlSize(.small).padding(10).background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10)) } } }
+        ScrollView { LazyVStack(spacing: 8) { ForEach(u.list) { x in HStack(spacing: 11) { AppIcon(bundle: nil, path: x.path, size: 30); label(x.name, "\(x.have) → \(x.new), from \(x.from.lowercased() == "app store" ? "the App Store" : "the developer")"); Spacer(); Button("Skip") { Tools.shared.tools.updateSkip.append(x.id); u.check() }; Button(x.page.isEmpty ? "Open app" : "Update") { if let p = URL(string: x.page), !x.page.isEmpty { NSWorkspace.shared.open(p) } else { NSWorkspace.shared.open(URL(fileURLWithPath: x.path)) } }.buttonStyle(MainButton()) }.controlSize(.small).padding(10).background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10)) } } }
     }
 }
 private struct BrewView: View {

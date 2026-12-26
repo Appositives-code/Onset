@@ -40,7 +40,7 @@ struct LaunchPrefs: Codable, Equatable {
     var ring: [String]?
     var columns = 7, rows = 5, icon = 72.0, panel = 1.0
     var vertical = false, autoFill = true
-    var skin = Skin(.frosted, RGB(hex: 0x05070b), RGB(hex: 0x16407f), tint: 0.35)
+    var skin = Skin(.frosted, Skin.dusk.top, Skin.dusk.bottom, tint: 0.35)
     /// 0 returns to the last page, otherwise the page to open on.
     var home = 1
     var scanHome = false, hidden: [String] = [], names: [String: String] = [:]
@@ -557,7 +557,7 @@ struct LauncherPage: View {
     @State private var confirm = false; @State private var note: String?
     var body: some View {
         Scroll {
-            Head(t: "Launcher", d: p.launch.wheel ? "Your apps in a wheel around the pointer" : "Every app on this Mac, one shortcut away") { Button("Open launcher") { l.show() }.buttonStyle(.borderedProminent).disabled(!p.launch.on) }
+            Head(t: "Launcher", d: p.launch.wheel ? "Your apps in a wheel around the pointer" : "Every app on this Mac, one shortcut away") { Button("Open launcher") { l.show() }.buttonStyle(MainButton()).disabled(!p.launch.on) }
             Panel {
                 Toggle("Use the launcher", isOn: $p.launch.on)
                 HStack { Text("Open and close").font(.system(size: 13)); Spacer(); ShortcutField(value: $p.launch.shortcut) }

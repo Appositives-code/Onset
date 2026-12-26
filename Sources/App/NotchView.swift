@@ -328,7 +328,7 @@ struct NotchView: View {
             case .timer: TimelineView(.periodic(from: .now, by: 1)) { _ in Text(Countdown.clock(timer.left)).foregroundStyle(Theme.ember) }
             case .stopwatch: TimelineView(.periodic(from: .now, by: watch.running ? 1 : 60)) { _ in Text(Stopwatch.clock(watch.time())).foregroundStyle(Theme.ember) }
             case .download: Text(says(.download)).lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(Theme.accent)
-            case .music: if let g = gadget { EarRing(value: g.percent, size: z).help("\(g.name), \(g.percent)%") }; if verse == nil || waves { Wave(on: true, tint: media.tint, style: look.wave).padding(.trailing, hangs ? 0 : 6) }
+            case .music: if let g = gadget { EarRing(value: g.percent, size: z).help("\(g.name), \(g.percent)%") }; if verse == nil || waves { Wave(on: true, tint: media.shade, style: look.wave).padding(.trailing, hangs ? 0 : 6) }
             case .agent: EmptyView()
             case .asking: Text(says(.asking)).lineLimit(1).foregroundStyle(Theme.ember)
             case .awake: TimelineView(.periodic(from: .now, by: 20)) { _ in Text(says(.awake)).lineLimit(1).foregroundStyle(Theme.accent) }
@@ -532,7 +532,7 @@ struct Scrubber: View {
             let d = m.duration, p = drag ?? m.position
             let left = m.track == nil ? "-:--" : clock(p), rest = m.track == nil ? "-:--" : d > 0 ? "-" + clock(max(0, d - p)) : ""
             let bar = GeometryReader { g in
-                Meter(value: d > 0 && m.track != nil ? p / d : 0, tint: m.track == nil ? Theme.ink : Theme.tone(m.tint)).frame(maxHeight: .infinity).contentShape(Rectangle())
+                Meter(value: d > 0 && m.track != nil ? p / d : 0, tint: m.track == nil ? Theme.ink : Theme.tone(m.shade)).frame(maxHeight: .infinity).contentShape(Rectangle())
                     .gesture(DragGesture(minimumDistance: 0)
                         .onChanged { if d > 0 { drag = min(1, max(0, $0.location.x / g.size.width)) * d } }
                         .onEnded { _ in if let x = drag { m.seek(x) }; drag = nil })

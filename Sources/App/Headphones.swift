@@ -57,7 +57,7 @@ enum EarScene {
     private static func paint(_ f: EarPart.Finish) -> SCNMaterial {
         let m = SCNMaterial(); m.lightingModel = .physicallyBased
         func set(_ c: Int, _ rough: Double, _ metal: Double) { m.diffuse.contents = NSColor(srgbRed: CGFloat(c >> 16 & 255) / 255, green: CGFloat(c >> 8 & 255) / 255, blue: CGFloat(c & 255) / 255, alpha: 1); m.roughness.contents = NSNumber(value: rough); m.metalness.contents = NSNumber(value: metal) }
-        switch f { case .shell: set(0xf4f5f7, 0.24, 0); case .dark: set(0x121419, 0.55, 0); case .metal: set(0xc4cad4, 0.22, 1); case .cushion: set(0x30343d, 0.85, 0) }
+        switch f { case .shell: set(0xf5f5f5, 0.24, 0); case .dark: set(0x141414, 0.55, 0); case .metal: set(0xc9c9c9, 0.22, 1); case .cushion: set(0x343434, 0.85, 0) }
         return m
     }
     static func model(_ k: EarKind) -> SCNNode {
@@ -90,7 +90,7 @@ enum EarScene {
         }
         let eye = SCNNode(), cam = SCNCamera(); cam.usesOrthographicProjection = true; cam.orthographicScale = 1.16; cam.zNear = 0.1; cam.zFar = 20; eye.camera = cam; eye.position = SCNVector3(0, 0.55, 6); eye.look(at: SCNVector3(0, 0, 0)); s.rootNode.addChildNode(eye)
         func light(_ x: CGFloat, _ y: CGFloat, _ z: CGFloat, _ i: CGFloat, _ c: NSColor) { let l = SCNLight(); l.type = .directional; l.intensity = i; l.color = c; let n = SCNNode(); n.light = l; n.position = SCNVector3(x, y, z); n.look(at: SCNVector3(0, 0, 0)); s.rootNode.addChildNode(n) }
-        light(2, 3, 4, 520, .white); light(-3, 1, -3, 620, NSColor(srgbRed: 0.62, green: 0.72, blue: 1, alpha: 1))
+        light(2, 3, 4, 520, .white); light(-3, 1, -3, 620, NSColor(srgbRed: 0.72, green: 0.72, blue: 0.72, alpha: 1))
         return s
     }
 }

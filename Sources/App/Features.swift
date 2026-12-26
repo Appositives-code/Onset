@@ -266,7 +266,7 @@ final class Tools: ObservableObject {
         guard let base = try? JSONDecoder().decode(File.self, from: file()), let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any], o["on"] != nil, o["shortcuts"] != nil else { return false }
         let f = Saved.merge(data, base), p = Prefs.shared
         mouse = f.mouse; keys = f.keys; windows = f.windows; clip = f.clip; sound = f.sound; energy = f.energy; tools = f.tools; monitor = f.monitor; air = f.air; fall = f.fall; shortcuts = f.shortcuts
-        p.look = f.look; p.bar = f.bar; p.windowSkin = f.windowSkin; p.launch = f.launch; p.convert = f.convert; p.lock = f.lock
+        p.look = f.look.gray; p.bar = f.bar.gray; p.windowSkin = f.windowSkin.warmed; p.launch = f.launch.gray; p.convert = f.convert; p.lock = f.lock
         if let l = f.flags { p.flags = l }; if let w = f.words { if let r = w["left"].flatMap(Readout.init), r != p.idleLeft { p.idleLeft = r }; if let r = w["right"].flatMap(Readout.init), r != p.idleRight { p.idleRight = r }; if let b = w["player"], b != p.mediaFrom { p.mediaFrom = b } }; if let m = f.muted, m != p.mutedApps { p.mutedApps = m }
         let want = Set(f.on.compactMap(Feat.init)); for x in Feat.allCases { set(x, want.contains(x)) }
         bindKeys() // the launcher may have just let go of keys a tool needs

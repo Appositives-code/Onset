@@ -9,6 +9,8 @@ final class Media: ObservableObject {
     @Published var duration = 0.0
     @Published var art: NSImage?
     @Published var tint = Theme.accent
+    /// What the waves and the song line are drawn in: the accent, or the color of the cover for those who switched that on.
+    var shade: Color { Prefs.shared.look.coverGlow ? tint : Theme.accent }
     private var elapsed = 0.0, stamp = Date(), speed = 0.0
     private var proc: Process?, buffer = Data(), stopping = false, failures = 0
 

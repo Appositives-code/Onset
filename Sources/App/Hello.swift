@@ -41,7 +41,7 @@ struct Handwriting: Shape {
 struct Hello: View {
     static let long = 2.4
     @State private var written = Island.calm || Effects.plain ? 1.0 : 0
-    private static let colors: [Color] = [Color(red: 0.48, green: 0.72, blue: 1), Color(red: 0.60, green: 0.60, blue: 1), Color(red: 0.76, green: 0.55, blue: 0.96), Color(red: 0.95, green: 0.60, blue: 0.76), Color(red: 1, green: 0.70, blue: 0.62)]
+    private static let colors: [Color] = [.white, Color(red: 0.91, green: 0.91, blue: 0.91), Color(red: 0.8, green: 0.8, blue: 0.8), Color(red: 0.63, green: 0.63, blue: 0.63), Color(red: 0.51, green: 0.51, blue: 0.51)]
     var body: some View {
         LinearGradient(colors: Self.colors, startPoint: .leading, endPoint: .trailing)
             .mask { Handwriting().trim(from: 0, to: written).stroke(style: StrokeStyle(lineWidth: 7.4, lineCap: .round, lineJoin: .round)) }

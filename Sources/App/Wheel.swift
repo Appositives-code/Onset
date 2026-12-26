@@ -137,7 +137,7 @@ struct ImageEditor: View {
                 Button { if let i = image { image = Engine().rotated(i, 90); crop = nil; redact = [] } } label: { Image(systemName: "rotate.right") }.help("Rotate right")
                 Button("Undo") { if redacting, !redact.isEmpty { redact.removeLast() } else { crop = nil } }.disabled(crop == nil && redact.isEmpty)
                 Spacer(); Button("Cancel", action: close).keyboardShortcut(.cancelAction)
-                Button("Save a copy") { guard let i = image else { return }; let c = crop, r = redact, u = url; Jobs.shared.start("Edit image", [(u.lastPathComponent, { [try $0.save($0.edited(i, crop: c, redact: r), like: u, " edited")] })]); close() }.buttonStyle(.borderedProminent).disabled(image == nil).keyboardShortcut(.defaultAction)
+                Button("Save a copy") { guard let i = image else { return }; let c = crop, r = redact, u = url; Jobs.shared.start("Edit image", [(u.lastPathComponent, { [try $0.save($0.edited(i, crop: c, redact: r), like: u, " edited")] })]); close() }.buttonStyle(MainButton()).disabled(image == nil).keyboardShortcut(.defaultAction)
             }.padding(12).padding(.leading, 70)
             Divider()
             GeometryReader { g in
@@ -177,7 +177,7 @@ struct PageOrganizer: View {
             }
             Divider()
             HStack { Text("\(sheets.count) pages").foregroundStyle(.secondary); Spacer(); Button("Cancel", action: close).keyboardShortcut(.cancelAction)
-                Button("Save a copy") { let u = url, l = sheets.map { (page: $0.page, turn: $0.turn) }; Jobs.shared.start("Organize pages", [(u.lastPathComponent, { [try $0.assemble(u, l)] })]); close() }.buttonStyle(.borderedProminent).disabled(sheets.isEmpty).keyboardShortcut(.defaultAction) }.padding(14)
+                Button("Save a copy") { let u = url, l = sheets.map { (page: $0.page, turn: $0.turn) }; Jobs.shared.start("Organize pages", [(u.lastPathComponent, { [try $0.assemble(u, l)] })]); close() }.buttonStyle(MainButton()).disabled(sheets.isEmpty).keyboardShortcut(.defaultAction) }.padding(14)
         }.tint(Theme.accentDeep).onAppear {
             guard let d = PDFDocument(url: url), !d.isLocked else { error = "The PDF could not be opened."; return }
             file = d; sheets = (0..<d.pageCount).map { Sheet(page: $0) }

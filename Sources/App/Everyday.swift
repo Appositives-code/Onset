@@ -272,7 +272,7 @@ struct CleaningView: View {
     let dark: Bool
     var body: some View {
         ZStack { if dark { Color.black } else { RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color(white: 0.07).opacity(0.95)) }
-            VStack(spacing: 10) { Text("The keyboard is locked").font(.system(size: dark ? 24 : 15, weight: .semibold)); Text("Hold both Command keys to finish. It also ends by itself after five minutes.").font(.system(size: 12.5)).foregroundStyle(Theme.dim).multilineTextAlignment(.center); Button("Unlock") { Cleaning.shared.stop() }.buttonStyle(.borderedProminent).tint(Theme.accent) }.foregroundStyle(.white).padding() }
+            VStack(spacing: 10) { Text("The keyboard is locked").font(.system(size: dark ? 24 : 15, weight: .semibold)); Text("Hold both Command keys to finish. It also ends by itself after five minutes.").font(.system(size: 12.5)).foregroundStyle(Theme.dim).multilineTextAlignment(.center); Button("Unlock") { Cleaning.shared.stop() }.buttonStyle(MainButton()).tint(Theme.accent) }.foregroundStyle(.white).padding() }
     }
 }
 final class Mirror: ObservableObject {

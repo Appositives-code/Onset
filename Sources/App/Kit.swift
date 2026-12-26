@@ -7,8 +7,9 @@ import SwiftUI
 enum Hue: CaseIterable {
     case home, mac, island, tools, onset
     private var tone: RGB { Prefs.shared.look.accent }
-    /// Deep enough for a white symbol on it.
-    var fill: LinearGradient { let c = tone.mixed(with: .black, 0.22).color; return LinearGradient(colors: [c, c], startPoint: .top, endPoint: .bottom) }
+    /// White with black on it, or a color deep enough for a white symbol.
+    var fill: LinearGradient { let c = tone.plain ? Theme.accentDeep : tone.mixed(with: .black, 0.22).color; return LinearGradient(colors: [c, c], startPoint: .top, endPoint: .bottom) }
+    var on: Color { tone.plain ? Theme.onAccent : .white }
     /// For symbols and lines on the page itself.
     var ink: Color { Theme.accentDeep }
     var glow: Color { tone.color }
@@ -64,8 +65,41 @@ struct Panel<C: View>: View {
     var body: some View { VStack(alignment: .leading, spacing: 11, content: c).padding(pad).frame(maxWidth: .infinity, alignment: .leading).card() }
 }
 struct Trailing: ToggleStyle {
-    @Environment(\.hue) private var hue
-    func makeBody(configuration c: Configuration) -> some View { HStack(spacing: 14) { c.label.font(.system(size: 13)); Spacer(minLength: 0); Toggle("", isOn: c.$isOn).labelsHidden().toggleStyle(.switch).controlSize(.small).tint(hue.ink) }.frame(minHeight: 24) }
+    func makeBody(configuration c: Configuration) -> some View { HStack(spacing: 14) { c.label.font(.system(size: 13)); Spacer(minLength: 0); Toggle("", isOn: c.$isOn).labelsHidden().toggleStyle(Flip()) }.frame(minHeight: 24) }
+}
+/// A switch in black and white: the track fills with white and the knob turns black.
+struct Flip: ToggleStyle {
+    var tall: CGFloat = 20
+    @Environment(\.isEnabled) private var able
+    func makeBody(configuration c: Configuration) -> some View {
+        Button { withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) { c.isOn.toggle() } } label: {
+            Capsule().fill(c.isOn ? AnyShapeStyle(Theme.accentDeep) : AnyShapeStyle(Color.primary.opacity(0.2))).frame(width: tall * 1.75, height: tall)
+                .overlay(alignment: c.isOn ? .trailing : .leading) { Circle().fill(c.isOn ? Theme.onAccent : .white).padding(2.5).shadow(color: .black.opacity(c.isOn ? 0 : 0.25), radius: 1, y: 0.5) }.contentShape(Capsule())
+        }.buttonStyle(.plain).opacity(able ? 1 : 0.4).accessibilityRepresentation { Toggle(isOn: c.$isOn) { c.label } }
+    }
+}
+/// A checkbox in black and white.
+struct Tick: ToggleStyle {
+    @Environment(\.isEnabled) private var able
+    func makeBody(configuration c: Configuration) -> some View {
+        Button { c.isOn.toggle() } label: {
+            HStack(spacing: 7) {
+                RoundedRectangle(cornerRadius: 4.5, style: .continuous).fill(c.isOn ? AnyShapeStyle(Theme.accentDeep) : AnyShapeStyle(Color.primary.opacity(0.12))).frame(width: 16, height: 16)
+                    .overlay { if c.isOn { Image(systemName: "checkmark").font(.system(size: 9.5, weight: .bold)).foregroundStyle(Theme.onAccent) } else { RoundedRectangle(cornerRadius: 4.5, style: .continuous).strokeBorder(.primary.opacity(0.25), lineWidth: 1) } }
+                c.label
+            }.contentShape(Rectangle())
+        }.buttonStyle(.plain).opacity(able ? 1 : 0.4).accessibilityRepresentation { Toggle(isOn: c.$isOn) { c.label } }
+    }
+}
+/// The one button on a page that does the main thing: white, with black words.
+struct MainButton: ButtonStyle {
+    @Environment(\.isEnabled) private var able
+    @Environment(\.controlSize) private var size
+    func makeBody(configuration c: Configuration) -> some View {
+        let big = size == .large, small = size == .small
+        c.label.font(.system(size: big ? 14 : small ? 11.5 : 13, weight: .semibold)).lineLimit(1).foregroundStyle(Theme.onAccent).padding(.horizontal, big ? 18 : small ? 10 : 14).frame(height: big ? 34 : small ? 21 : 27)
+            .background(Theme.accentDeep, in: Capsule()).contentShape(Capsule()).opacity(!able ? 0.35 : c.isPressed ? 0.75 : 1).scaleEffect(c.isPressed ? 0.97 : 1).animation(.easeOut(duration: 0.12), value: c.isPressed)
+    }
 }
 func label(_ t: String, _ d: String) -> some View { VStack(alignment: .leading, spacing: 2) { Text(t).font(.system(size: 13)); Text(d).font(.system(size: 11.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) } }
 /// The name of a group of cards.
@@ -111,7 +145,7 @@ struct Invite: View {
             Image(systemName: f.symbol).font(.system(size: 34, weight: .medium)).foregroundStyle(hue.ink).frame(width: 78, height: 78).background { GlassPill(corner: 23) }
             Text(title).font(.system(size: 19, weight: .bold)).multilineTextAlignment(.center)
             VStack(alignment: .leading, spacing: 9) { ForEach(lines, id: \.1) { s, l in HStack(spacing: 10) { Image(systemName: s).foregroundStyle(hue.ink).frame(width: 20); Text(l).font(.system(size: 13)) } } }
-            Button { withAnimation(.spring(response: 0.4, dampingFraction: 1)) { t.set(f, true) } } label: { Text("Turn on \(f.title)").font(.system(size: 13, weight: .semibold)).foregroundStyle(.white).padding(.horizontal, 20).frame(height: 34).background(hue.fill, in: Capsule()) }.buttonStyle(Press())
+            Button { withAnimation(.spring(response: 0.4, dampingFraction: 1)) { t.set(f, true) } } label: { Text("Turn on \(f.title)").font(.system(size: 13, weight: .semibold)).foregroundStyle(hue.on).padding(.horizontal, 20).frame(height: 34).background(hue.fill, in: Capsule()) }.buttonStyle(Press())
         }.padding(.vertical, 34).padding(.horizontal, 24).frame(maxWidth: .infinity).card(20)
     }
 }
@@ -139,7 +173,7 @@ struct Choices<V: Hashable>: View {
 struct Sky: View {
     var hour: Double = { let c = Calendar.current.dateComponents([.hour, .minute], from: Date()); return Double(c.hour ?? 12) + Double(c.minute ?? 0) / 60 }()
     /// Top, middle and horizon for a few hours, blended between them.
-    private static let looks: [(Double, Int, Int, Int)] = [(0, 0x070b1e, 0x111a3c, 0x26305c), (4.5, 0x0a1130, 0x27305f, 0x6a4d78), (6.5, 0x24408c, 0x8a78b8, 0xffa66b), (9, 0x2f74d0, 0x7db4ee, 0xffe3c2), (13, 0x2a78dc, 0x6cb2f3, 0xcfe8fb), (17, 0x3268c4, 0x92a8dc, 0xffd29a), (19, 0x2b3777, 0xa5628f, 0xff8f58), (20.7, 0x141c46, 0x3d3569, 0x8a5373), (24, 0x070b1e, 0x111a3c, 0x26305c)]
+    private static let looks: [(Double, Int, Int, Int)] = [(0, 0x0c0c0c, 0x1b1b1b, 0x313131), (4.5, 0x121212, 0x313131, 0x565656), (6.5, 0x404040, 0x808080, 0xb5b5b5), (9, 0x6c6c6c, 0xacacac, 0xe7e7e7), (13, 0x6f6f6f, 0xa8a8a8, 0xe4e4e4), (17, 0x636363, 0xa7a7a7, 0xd8d8d8), (19, 0x393939, 0x737373, 0xa3a3a3), (20.7, 0x1d1d1d, 0x3a3a3a, 0x616161), (24, 0x0c0c0c, 0x1b1b1b, 0x313131)]
     static func colors(_ h: Double) -> [RGB] {
         let i = max(0, (looks.firstIndex { $0.0 > h } ?? looks.count - 1) - 1), a = looks[i], b = looks[min(i + 1, looks.count - 1)], k = b.0 > a.0 ? (h - a.0) / (b.0 - a.0) : 0
         return [(a.1, b.1), (a.2, b.2), (a.3, b.3)].map { RGB(hex: $0.0).mixed(with: RGB(hex: $0.1), k) }
@@ -153,8 +187,8 @@ struct Sky: View {
             ZStack {
                 LinearGradient(stops: [.init(color: c[0], location: 0), .init(color: c[1], location: 0.55), .init(color: c[2], location: 1)], startPoint: .top, endPoint: .bottom)
                 if night { ForEach(0..<26, id: \.self) { i in let x = Double((i * 73 + 19) % 101) / 101, y = Double((i * 37 + 11) % 61) / 61; Circle().fill(.white.opacity(0.25 + Double(i % 4) * 0.16)).frame(width: i % 5 == 0 ? 2.2 : 1.4).position(x: w * x, y: h * 0.72 * y) } }
-                Circle().fill(RadialGradient(colors: [(night ? Color(red: 0.86, green: 0.9, blue: 1) : c[2]).opacity(0.75), .clear], center: .center, startRadius: 4, endRadius: h * 0.75)).frame(width: h * 1.5, height: h * 1.5).position(at)
-                Circle().fill(night ? Color(red: 0.93, green: 0.95, blue: 1) : Color(red: 1, green: 0.96, blue: 0.86)).frame(width: night ? 24 : 34).position(at)
+                Circle().fill(RadialGradient(colors: [(night ? Color(red: 0.9, green: 0.9, blue: 0.9) : c[2]).opacity(0.75), .clear], center: .center, startRadius: 4, endRadius: h * 0.75)).frame(width: h * 1.5, height: h * 1.5).position(at)
+                Circle().fill(night ? Color(red: 0.95, green: 0.95, blue: 0.95) : Color(red: 0.96, green: 0.96, blue: 0.96)).frame(width: night ? 24 : 34).position(at)
                 Hill(y: 0.80, tall: 0.07, waves: 1.3, shift: 0.4).fill(Self.colors(hour)[1].mixed(with: Self.colors(hour)[0], 0.55).color.opacity(0.75))
                 Hill(y: 0.90, tall: 0.055, waves: 1.9, shift: 2.1).fill(Self.colors(hour)[0].mixed(with: .black, 0.32).color.opacity(0.92))
             }

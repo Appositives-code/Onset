@@ -316,6 +316,8 @@ extension SelfTest {
             check("the launcher opens with Control and Command", LaunchPrefs().shortcut == Shortcut.tap(controlKey | cmdKey) && LaunchPrefs().shortcut?.text == "⌃⌘")
         }
         check("app wheel starts at the top and goes clockwise", AppRing(4).hit(CGPoint(x: 0, y: 104)) == 0 && AppRing(4).hit(CGPoint(x: 104, y: 0)) == 1 && AppRing(0).hit(CGPoint(x: 0, y: 104)) == nil && AppRing(99).total == AppRing.most)
+        check("the old blue turns white and dusk, and a color of your own stays", { let n = "onset.blue.test", d = UserDefaults(suiteName: n)!; defer { d.removePersistentDomain(forName: n) }; let blue = Skin(.gradient, RGB(hex: 0x05070b), RGB(hex: 0x16407f)); var l = NotchLook(), p = LaunchPrefs(); l.accent = RGB(hex: 0x5aa9ff); p.skin = blue; Saved.write(l, "look", d); Saved.write(p, "launch", d); let a = NotchLook.saved(d).accent == .white && LaunchPrefs.saved(d).skin == Skin.dusk; l.accent = RGB(hex: 0xff7eb0); p.skin = Skin.moonlight; Saved.write(l, "look", d); Saved.write(p, "launch", d); return a && NotchLook.saved(d).accent == l.accent && LaunchPrefs.saved(d).skin == Skin.moonlight }())
+        check("everything Onset comes with is black, white or gray", (Skin.presets + Skin.pales).allSatisfy { max($0.1.top.r, $0.1.top.g, $0.1.top.b) == min($0.1.top.r, $0.1.top.g, $0.1.top.b) } && NotchLook().accent == .white && Skin(.gradient, RGB(hex: 0x0a0a12), RGB(hex: 0x2b1d5c)).warmed.bottom.plain && Skin(.gradient, RGB(hex: 0x112233), RGB(hex: 0x2b1d5c)).warmed.bottom == RGB(hex: 0x2b1d5c))
         check("older settings get the wheel and keep the rest", { let l = Saved.merge(Data(#"{"compact":true,"columns":5}"#.utf8), LaunchPrefs()); return l.wheel && l.ring == nil && l.compact && l.columns == 5 }())
         check("wheel keys", { if case .convert? = Wheel.Mode.from(.shift), case .tools? = Wheel.Mode.from(.command), case .actions? = Wheel.Mode.from(.control), Wheel.Mode.from([]) == nil { return true }; return false }())
     }
@@ -426,13 +428,13 @@ enum Snapshots {
         for _ in 0..<12 { Stats.shared.sample(); pump(0.25) }
         Battery.shared.update()
         let art = NSImage(size: NSSize(width: 200, height: 200), flipped: false) { r in
-            NSGradient(colors: [NSColor(red: 0.95, green: 0.5, blue: 0.35, alpha: 1), NSColor(red: 0.25, green: 0.2, blue: 0.5, alpha: 1)])!.draw(in: r, angle: 60)
+            NSGradient(colors: [NSColor(red: 0.93, green: 0.42, blue: 0.22, alpha: 1), NSColor(red: 0.42, green: 0.66, blue: 0.71, alpha: 1)])!.draw(in: r, angle: 60)
             NSColor(white: 1, alpha: 0.8).setFill(); NSBezierPath(ovalIn: NSRect(x: 60, y: 80, width: 80, height: 80)).fill(); return true }
         let b64 = NSBitmapImageRep(data: art.tiffRepresentation!)!.representation(using: .png, properties: [:])!.base64EncodedString()
         func song(_ on: Bool) { Media.shared.apply(["title": "First Light", "artist": "Sample Artist", "album": "Sample", "track": "t", "duration": 214.0, "elapsedtime": 71.0, "playbackrate": 1.0, "playing": on, "art": b64]) }
         func notch(_ n: String, real: Bool = false, open: Bool = false, tab: NotchModel.Tab = .now) {
             let m = NotchModel(notch: real ? CGSize(width: 190, height: 32) : Island.restSize, real: real); m.open = open; m.tab = tab
-            shot(NotchView(model: m, close: {}).background(LinearGradient(colors: [.blue.opacity(0.4), .teal.opacity(0.5)], startPoint: .top, endPoint: .bottom)), CGSize(width: real && !open ? 520 : 400, height: open ? m.height(Island.page(tab)) + 36 : ["t-message", "t-arrived"].contains(n) ? 116 : 70), dir.appendingPathComponent(n + ".png"), dark: true)
+            shot(NotchView(model: m, close: {}).background(LinearGradient(colors: [.gray.opacity(0.4), .gray.opacity(0.5)], startPoint: .top, endPoint: .bottom)), CGSize(width: real && !open ? 520 : 400, height: open ? m.height(Island.page(tab)) + 36 : ["t-message", "t-arrived"].contains(n) ? 116 : 70), dir.appendingPathComponent(n + ".png"), dark: true)
         }
         if want("island") { states(dir, song) }
         if want("living") { living(dir, song) { notch($0, real: $1, open: $2, tab: $3) } }
@@ -508,7 +510,7 @@ enum Snapshots {
         let nav = MainWindow.shared.nav; nav.page = .settings; for t in SettingsPage.Part.allCases { nav.tab = t; shot(Shell(nav: nav), wait: 0.5, CGSize(width: 1000, height: 820), dir.appendingPathComponent("b1-\(t.rawValue).png"), dark: true) }
         let bar = CommandBar.shared; bar.preview("re", [Command(id: "script:a", title: "Resize photos", note: "Script", symbol: "terminal") {}, Command(id: "blank:markdown", title: "New Markdown note", note: "In the front Finder window", symbol: "text.alignleft") {}, Command(id: "tool", title: "Record sound only", note: "Onset", symbol: "waveform") {}]); pic(CommandView(), 640, 430, "b2-command")
         bar.preview(":", Emoji.all.prefix(120).map(CommandBar.emoji)); pic(CommandView(), 640, 430, "b3-emoji"); bar.preview("", [])
-        let back = LinearGradient(colors: [.indigo, .orange], startPoint: .topLeading, endPoint: .bottomTrailing); RadialMenu.shared.preview(1, [.init(name: "Mail", target: "x", symbol: "envelope"), .init(name: "Notes", target: "y", symbol: "note.text"), .init(name: "Calendar", target: "z", symbol: "calendar"), .init(name: "Work", target: "group", symbol: "square.grid.2x2", items: [])], inside: true); pic(RadialView().background(back), 340, 340, "b4-group")
+        let back = LinearGradient(colors: [Color(white: 0.3), Color(white: 0.6)], startPoint: .topLeading, endPoint: .bottomTrailing); RadialMenu.shared.preview(1, [.init(name: "Mail", target: "x", symbol: "envelope"), .init(name: "Notes", target: "y", symbol: "note.text"), .init(name: "Calendar", target: "z", symbol: "calendar"), .init(name: "Work", target: "group", symbol: "square.grid.2x2", items: [])], inside: true); pic(RadialView().background(back), 340, 340, "b4-group")
         let g = CGContext(data: nil, width: 1200, height: 700, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!; let c = [CGColor(red: 0.2, green: 0.45, blue: 0.85, alpha: 1), CGColor(red: 0.95, green: 0.65, blue: 0.5, alpha: 1)]; g.drawLinearGradient(CGGradient(colorsSpace: nil, colors: c as CFArray, locations: nil)!, start: .zero, end: CGPoint(x: 1200, y: 700), options: [])
         let e = ShotEditor(g.makeImage()!, scale: 2); e.water = Watermark(on: true, text: "onset.app", spot: .bottomRight, pale: 0.8); pic(EditorView(e: e, close: {}), 900, 640, "b5-editor"); e.water.spot = .tiled; if let i = e.result, let d = NSBitmapImageRep(cgImage: i).representation(using: .png, properties: [:]) { try? d.write(to: dir.appendingPathComponent("b6-watermark.png")) }
         var one = Clipboard.Clip(text: "221B Baker Street"), two = Clipboard.Clip(text: "https://example.com/a-long-link"); one.label = "Delivery address"; two.pinned = true; Clipboard.shared.preview([one, two, Clipboard.Clip(text: "Buy oat milk and coffee")]); pic(ClipView(), 720, 440, "b7-clips"); Clipboard.shared.preview([])
@@ -1125,8 +1127,13 @@ private struct LockStage: View {
 /// A made-up desktop: a bright sky, dark hills, and fine lines that show how the glass bends them.
 struct Desktop: View {
     var kind = 0
+    private static let peak = Bundle.main.url(forResource: "Peak", withExtension: "jpg").flatMap { NSImage(contentsOf: $0) }
     var body: some View {
         Canvas { c, s in
+            // A gray desktop, for finding color in what Onset draws itself.
+            if kind == 0, ProcessInfo.processInfo.environment["ONSET_GRAY"] != nil { c.fill(Path(CGRect(origin: .zero, size: s)), with: .color(Color(white: 0.45))); return }
+            // The mountain, as large as it is on a whole screen, from the top down.
+            if kind == 0, let i = Self.peak { let h = max(1040, s.height, s.width * i.size.height / i.size.width), w = h * i.size.width / i.size.height; c.draw(Image(nsImage: i), in: CGRect(x: (s.width - w) / 2, y: 0, width: w, height: h)); return }
             let sky: [Color] = kind == 1 ? [.white, Color(white: 0.93)] : kind == 2 ? [Color(white: 0.05), Color(white: 0.02)] : [Color(red: 0.20, green: 0.42, blue: 0.86), Color(red: 0.62, green: 0.70, blue: 0.95), Color(red: 1.0, green: 0.78, blue: 0.55)]
             c.fill(Path(CGRect(origin: .zero, size: s)), with: .linearGradient(Gradient(colors: sky), startPoint: .zero, endPoint: CGPoint(x: s.width * 0.3, y: s.height)))
             guard kind == 0 else { for i in 0..<9 { c.fill(Path(CGRect(x: 24, y: 46 + CGFloat(i) * 30, width: s.width * [0.8, 0.6, 0.72][i % 3], height: 7)), with: .color(kind == 1 ? .black.opacity(0.35) : .white.opacity(0.3))) }; return }
@@ -1215,7 +1222,7 @@ extension Snapshots {
         let town = Weather.Place(name: "Springfield", region: "Illinois", lat: 39.8, lon: -89.6)
         let report = Weather.Report(celsius: 18.4, code: 2, day: true, high: 21.5, low: 11, rise: now.addingTimeInterval(-18000), set: now.addingTimeInterval(21600), hours: hours)
         Weather.shared.preview(town, report)
-        let desk = LinearGradient(colors: [Color.blue.opacity(0.4), Color.teal.opacity(0.5)], startPoint: .top, endPoint: .bottom)
+        let desk = LinearGradient(colors: [Color.gray.opacity(0.4), Color.gray.opacity(0.5)], startPoint: .top, endPoint: .bottom)
         notch("n2-weather", true, true, .weather); let more = Weather.shared.detail; Weather.shared.detail = !more; notch("n2-weather-2", true, true, .weather); Weather.shared.detail = more; song(true); notch("n3-player", true, true, .now)
         let look = Prefs.shared.look; Prefs.shared.look.player = .simple; notch("n3-player-simple", true, true, .now); Prefs.shared.look = look
         // Two things at once: the second gets its own drop.

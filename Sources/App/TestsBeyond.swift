@@ -251,7 +251,7 @@ extension Snapshots {
     /// Adding a face, links, AirPlay, moving covers and switching a display off.
     static func beyond(_ dir: URL) {
         func pic<V: View>(_ v: V, _ w: CGFloat, _ h: CGFloat, _ n: String, dark: Bool = true, wait: Double = 0.5) { shot(v, wait: wait, CGSize(width: w, height: h), dir.appendingPathComponent(n + ".png"), dark: dark) }
-        let page = Color(nsColor: .windowBackgroundColor), wall = LinearGradient(colors: [.indigo, .orange], startPoint: .topLeading, endPoint: .bottomTrailing)
+        let page = Color(nsColor: .windowBackgroundColor), wall = LinearGradient(colors: [Color(white: 0.3), Color(white: 0.6)], startPoint: .topLeading, endPoint: .bottomTrailing)
         for (i, x) in [(FaceStudy.Part.straight, 0.2, false), (.around, 0.5, false), (.done, 1, false), (.failed("Onset can't use a camera. Allow it in System Settings, or connect one."), 0, false), (.trying(.blink), 0, true), (.trying(.open), 0, true)].enumerated() { let s = FaceStudy(); s.pose(x.0, x.1); pic(FaceAdd(s: s, what: x.2 ? .trying : .new) {}.background(page), 416, 420, "z2-face-\(i)", dark: i % 2 == 0) }
         for (n, l, saved) in [("ready", 0, true), ("password", 1, false)] { FaceDoor.shared.pose(FaceKey(prints: [], limit: 0.5)); FaceLock.shared.pose(nil, saved: saved); let nav = Nav(); nav.page = .face; pic(Shell(nav: nav), 1000, 900, "z8-face-\(n)", dark: l == 0) }; FaceDoor.shared.pose(nil); FaceLock.shared.pose(nil)
         ScreenSwitch.shared.pose([.init(id: 9, name: "Studio Display", apart: true, light: nil)], 11); pic(KeepOffCard().padding(20).background(wall), 396, 164, "z3-keep-off", wait: 0.8); pic(VStack(alignment: .leading) { ScreensOff() }.padding(20).background(page), 620, 170, "z3-off-row"); ScreenSwitch.shared.pose([], 0)

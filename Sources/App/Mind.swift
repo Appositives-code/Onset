@@ -3,16 +3,16 @@ import EventKit
 
 /// Who answers the assistant.
 enum Maker: String, Codable, CaseIterable, Identifiable {
-    case none, claude, openai, ollama
+    case none, claude, openai, gemini, ollama
     var id: String { rawValue }
-    static let real: [Maker] = [.claude, .openai, .ollama]
-    var title: String { ["none": "Nobody", "claude": "Claude", "openai": "ChatGPT", "ollama": "This Mac"][rawValue]! }
-    var note: String { ["none": "", "claude": "By Anthropic", "openai": "By OpenAI", "ollama": "Free, with Ollama"][rawValue]! }
-    var symbol: String { ["none": "circle.slash", "claude": "sparkle", "openai": "bubble.left.and.text.bubble.right", "ollama": "laptopcomputer"][rawValue]! }
-    var keyed: Bool { self == .claude || self == .openai }
-    var base: String { ["none": "", "claude": "https://api.anthropic.com/v1/", "openai": "https://api.openai.com/v1/", "ollama": "http://localhost:11434/v1/"][rawValue]! }
+    static let real: [Maker] = [.claude, .openai, .gemini, .ollama]
+    var title: String { ["none": "Nobody", "claude": "Claude", "openai": "ChatGPT", "gemini": "Gemini", "ollama": "This Mac"][rawValue]! }
+    var note: String { ["none": "", "claude": "By Anthropic", "openai": "By OpenAI", "gemini": "By Google", "ollama": "Free, with Ollama"][rawValue]! }
+    var symbol: String { ["none": "circle.slash", "claude": "sparkle", "openai": "bubble.left.and.text.bubble.right", "gemini": "diamond", "ollama": "laptopcomputer"][rawValue]! }
+    var keyed: Bool { self != .none && self != .ollama }
+    var base: String { ["none": "", "claude": "https://api.anthropic.com/v1/", "openai": "https://api.openai.com/v1/", "gemini": "https://generativelanguage.googleapis.com/v1beta/openai/", "ollama": "http://localhost:11434/v1/"][rawValue]! }
     /// Where to get a key, or the app that runs models here.
-    var page: URL? { URL(string: ["claude": "https://platform.claude.com/settings/keys", "openai": "https://platform.openai.com/api-keys", "ollama": "https://ollama.com/download"][rawValue] ?? "") }
+    var page: URL? { URL(string: ["claude": "https://platform.claude.com/settings/keys", "openai": "https://platform.openai.com/api-keys", "gemini": "https://aistudio.google.com/apikey", "ollama": "https://ollama.com/download"][rawValue] ?? "") }
 }
 struct MindModel: Codable, Equatable, Identifiable { var id: String, name: String }
 struct MindPrefs: Codable, Equatable {
@@ -21,7 +21,7 @@ struct MindPrefs: Codable, Equatable {
     var name: String { models.first { $0.id == model }?.name ?? model }
 }
 
-/// What goes over the wire, and what comes back. Claude has its own language; the other two share one.
+/// What goes over the wire, and what comes back. Claude has its own language; the others share one.
 enum Wire {
     struct Trouble: Error, Equatable { let said: String }
     struct Call { let id: String, name: String, input: [String: Any] }
@@ -41,12 +41,17 @@ enum Wire {
             if e.code == .cancelled { throw CancellationError() }
             throw Trouble(said: m == .ollama ? "Ollama isn't running. Open it and try again." : e.code == .timedOut ? "\(m.title) took too long to answer. Try again." : "\(m.title) can't be reached. Check your internet connection.")
         }
-        let code = (a as? HTTPURLResponse)?.statusCode ?? 0, o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any]
+        let code = (a as? HTTPURLResponse)?.statusCode ?? 0, any = try? JSONSerialization.jsonObject(with: d)
+        let o = any as? [String: Any] ?? (any as? [[String: Any]])?.first // Google puts what went wrong in a list
         guard code == 200, let o else { throw Trouble(said: words(m, code, (o?["error"] as? [String: Any])?["message"] as? String ?? o?["error"] as? String ?? "")) }
         return o
     }
     static func words(_ m: Maker, _ code: Int, _ said: String) -> String {
         let l = said.lowercased()
+        if m == .gemini { // Google has its own codes for these two.
+            if code == 400, l.contains("api key") { return "Gemini didn't accept that key." }
+            if code == 429 { return "Gemini has reached its limit for now. Wait a little, or choose another model." }
+        }
         if l.contains("credit balance") || l.contains("quota") || l.contains("billing") { return "Your \(m.title) account has no credit left for this. Add some on its website." }
         switch code {
         case 401: return "\(m.title) didn't accept that key."
@@ -68,10 +73,19 @@ enum Wire {
             // Their list also holds models for pictures, sound and search, which can't use tools.
             let not = ["audio", "realtime", "image", "tts", "transcribe", "search", "instruct", "embedding", "codex", "live"]
             return l.sorted { ($0["created"] as? Double ?? 0) > ($1["created"] as? Double ?? 0) }.compactMap { $0["id"] as? String }.filter { i in (i.hasPrefix("gpt-") || i.range(of: "^o[0-9]", options: .regularExpression) != nil) && !not.contains { i.contains($0) } }.map { MindModel(id: $0, name: $0.replacingOccurrences(of: "gpt-", with: "GPT-")) }
+        case .gemini:
+            // Their list also holds models for pictures, sound, video and robots.
+            let not = ["image", "banana", "tts", "live", "audio", "transcribe", "translate", "embedding", "decision", "omni", "robotics", "computer", "research"]
+            return l.compactMap { ($0["id"] as? String)?.replacingOccurrences(of: "models/", with: "") }.filter { i in i.hasPrefix("gemini-") && !not.contains { i.contains($0) } }
+                .sorted { $0.compare($1, options: .numeric) == .orderedDescending }.map { MindModel(id: $0, name: $0.replacingOccurrences(of: "-", with: " ").capitalized) }
         default: return l.compactMap { $0["id"] as? String }.sorted().map { MindModel(id: $0, name: $0) }
         }
     }
-    static func usual(_ m: Maker, _ l: [MindModel]) -> String { (m == .claude ? l.first { $0.id == "claude-opus-5-6" } : nil)?.id ?? l.first?.id ?? "" }
+    static func usual(_ m: Maker, _ l: [MindModel]) -> String {
+        // For Gemini, one that Google also offers without paying.
+        let best = m == .claude ? ["claude-opus-5-6"] : m == .gemini ? ["gemini-helium", "gemini-3.8-flash", "gemini-flash-latest"] : []
+        return best.first { b in l.contains { $0.id == b } } ?? l.first?.id ?? ""
+    }
 
     // MARK: Questions and answers
 
@@ -84,7 +98,12 @@ enum Wire {
             var b: [String: Any] = ["model": model, "max_tokens": 16000, "system": system, "messages": talk, "tools": skills.map { ["name": $0.id, "description": $0.what, "input_schema": $0.schema] as [String: Any] }]
             if eager(model) { b["output_config"] = ["effort": "low"] }; if backed.contains(model) { b["fallbacks"] = "default" }; return b
         }
-        return ["model": model, "messages": [["role": "system", "content": system]] + talk, "tools": skills.map { ["type": "function", "function": ["name": $0.id, "description": $0.what, "parameters": $0.schema] as [String: Any]] as [String: Any] }]
+        var b: [String: Any] = ["model": model, "messages": [["role": "system", "content": system]] + talk, "tools": skills.map { s in
+            var f: [String: Any] = ["name": s.id, "description": s.what, "parameters": s.schema]
+            // Google's own form of these knows fewer words, and none for "nothing to fill in".
+            if m == .gemini { var p = s.schema; p["additionalProperties"] = nil; f["parameters"] = s.parts.isEmpty ? nil : p }
+            return ["type": "function", "function": f] as [String: Any] }]
+        if m == .gemini { b["reasoning_effort"] = "low" }; return b
     }
     static func reply(_ m: Maker, _ o: [String: Any]) throws -> Reply {
         var r = Reply(); let bad = Trouble(said: "\(m.title) gave an answer Onset can't read.")

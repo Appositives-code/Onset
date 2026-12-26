@@ -13,6 +13,9 @@ struct RGB: Codable, Equatable, Hashable {
     /// How bright the color looks, from 0 to 1.
     var luminance: Double { 0.2126 * r + 0.7152 * g + 0.0722 * b }
     func mixed(with o: RGB, _ k: Double) -> RGB { RGB(r + (o.r - r) * k, g + (o.g - g) * k, b + (o.b - b) * k) }
+    var gray: RGB { RGB(luminance, luminance, luminance) }
+    /// White, black or a gray.
+    var plain: Bool { max(r, g, b) - min(r, g, b) < 0.08 }
     /// The same color, dark enough to read on white.
     var deep: RGB { let l = luminance; return l > 0.38 ? mixed(with: .black, 1 - 0.38 / l) : self }
 }
@@ -42,7 +45,7 @@ struct Skin: Codable, Equatable {
         var glass: Bool { self == .clear || self == .frosted }
     }
     var finish: Finish
-    var top = RGB.black, bottom = RGB(hex: 0x0b2a5c)
+    var top = RGB.black, bottom = RGB(hex: 0x272727)
     /// Direction of the gradient in degrees. Zero runs from top to bottom.
     var angle = 0.0
     /// How much color sits on top of glass.
@@ -50,7 +53,7 @@ struct Skin: Codable, Equatable {
     /// A light surface with dark text. Missing from older settings, which were all dark.
     var light: Bool?
     var pale: Bool { light == true }
-    init(_ f: Finish, _ top: RGB = .black, _ bottom: RGB = RGB(hex: 0x0b2a5c), angle: Double = 0, tint: Double = 0.35, light: Bool? = nil) { finish = f; self.top = top; self.bottom = bottom; self.angle = angle; self.tint = tint; self.light = light }
+    init(_ f: Finish, _ top: RGB = .black, _ bottom: RGB = RGB(hex: 0x272727), angle: Double = 0, tint: Double = 0.35, light: Bool? = nil) { finish = f; self.top = top; self.bottom = bottom; self.angle = angle; self.tint = tint; self.light = light }
     var points: (UnitPoint, UnitPoint) {
         let a = angle * .pi / 180, x = sin(a) / 2, y = cos(a) / 2
         return (UnitPoint(x: 0.5 - x, y: 0.5 - y), UnitPoint(x: 0.5 + x, y: 0.5 + y))
@@ -75,14 +78,23 @@ struct Skin: Codable, Equatable {
         case .frosted: return 0.12
         }
     }
-    static let moonlight = Skin(.moonlight, RGB(hex: 0x141a2b), RGB(hex: 0x04060c))
+    /// The default: near black into a dark gray.
+    static let dusk = Skin(.gradient, RGB(hex: 0x0f0f0f), RGB(hex: 0x474747)), duskDown = Skin(.gradient, RGB(hex: 0x474747), RGB(hex: 0x0f0f0f))
+    /// The colored pairs Onset offered before 3.0.6. One of them turns gray; a color somebody mixed themselves stays.
+    private static let old: Set<[RGB]> = Set([(0x000000, 0x0b2a5c), (0x05070b, 0x16407f), (0x141a2b, 0x04060c), (0x0a0a12, 0x2b1d5c), (0x0c0706, 0x6a2413), (0x050a08, 0x0f4a38), (0x0b0c0e, 0x3a3f47), (0xe3efff, 0xfff0dc), (0xffffff, 0xdfeaf8), (0xf7f6f3, 0x0b2a5c)].flatMap { [[RGB(hex: $0.0), RGB(hex: $0.1)], [RGB(hex: $0.1), RGB(hex: $0.0)]] })
+    var warmed: Skin {
+        guard Self.old.contains([top, bottom]) else { return self }
+        var s = self; let blue = [RGB(hex: 0x05070b), RGB(hex: 0x16407f)]
+        if [top, bottom] == blue { s.top = Self.dusk.top; s.bottom = Self.dusk.bottom } else if [bottom, top] == blue { s.top = Self.dusk.bottom; s.bottom = Self.dusk.top } else { s.top = top.gray; s.bottom = bottom.gray }
+        return s
+    }
+    static let moonlight = Skin(.moonlight, RGB(hex: 0x1b1b1b), RGB(hex: 0x060606))
     static let presets: [(String, Skin)] = [
-        ("Black", Skin(.solid)), ("Horizon", Skin(.gradient, RGB(hex: 0x05070b), RGB(hex: 0x16407f))), ("Moonlight", moonlight), ("Midnight", Skin(.gradient, RGB(hex: 0x0a0a12), RGB(hex: 0x2b1d5c))),
-        ("Ember", Skin(.gradient, RGB(hex: 0x0c0706), RGB(hex: 0x6a2413))), ("Forest", Skin(.gradient, RGB(hex: 0x050a08), RGB(hex: 0x0f4a38))), ("Graphite", Skin(.gradient, RGB(hex: 0x0b0c0e), RGB(hex: 0x3a3f47))),
+        ("Black", Skin(.solid)), ("Dusk", dusk), ("Moonlight", moonlight), ("Graphite", Skin(.gradient, RGB(hex: 0x0c0c0c), RGB(hex: 0x2b2b2b))), ("Silver", Skin(.gradient, RGB(hex: 0x2b2b2b), RGB(hex: 0x6e6e6e))),
         ("Clear", Skin(.clear, tint: 0.1)), ("Frost", Skin(.frosted, tint: 0.3))]
     /// Light surfaces, for the open notch.
     static let pales: [(String, Skin)] = [
-        ("Paper", Skin(.solid, RGB(hex: 0xf7f6f3), light: true)), ("Daylight", Skin(.gradient, RGB(hex: 0xe3efff), RGB(hex: 0xfff0dc), light: true)), ("Haze", Skin(.frosted, RGB(hex: 0xffffff), RGB(hex: 0xdfeaf8), tint: 0.35, light: true))]
+        ("Paper", Skin(.solid, RGB(hex: 0xf6f6f6), light: true)), ("Daylight", Skin(.gradient, RGB(hex: 0xe6e6e6), RGB(hex: 0xffffff), light: true)), ("Haze", Skin(.frosted, RGB(hex: 0xffffff), RGB(hex: 0xe8e8e8), tint: 0.35, light: true))]
 }
 
 /// Real glass from macOS 26 when it is there, and the closest system material before that.
@@ -112,7 +124,7 @@ struct Moonlight: View {
     static let stars: [(Double, Double, Double)] = [(0.06, 0.62, 0.5), (0.13, 0.86, 0.3), (0.24, 0.74, 0.65), (0.35, 0.9, 0.35), (0.47, 0.58, 0.3), (0.55, 0.88, 0.6), (0.66, 0.7, 0.35), (0.93, 0.8, 0.55), (0.97, 0.52, 0.3)]
     var body: some View {
         GeometryReader { g in
-            let s = g.size, silver = Color(red: 0.80, green: 0.87, blue: 1), r: CGFloat = max(s.width * 0.5, 60)
+            let s = g.size, silver = Color(red: 0.86, green: 0.86, blue: 0.86), r: CGFloat = max(s.width * 0.5, 60)
             RadialGradient(stops: [.init(color: silver.opacity(0.42), location: 0), .init(color: silver.opacity(0.15), location: 0.3), .init(color: silver.opacity(0), location: 1)], center: UnitPoint(x: 0.8, y: -0.12), startRadius: 0, endRadius: r)
             if s.height > 90 {
                 ForEach(0..<Self.stars.count, id: \.self) { i in let t = Self.stars[i]
@@ -135,7 +147,7 @@ extension Skin {
         if pale { return LinearGradient(colors: [.black.opacity(0.05), .black.opacity(0.18)], startPoint: .top, endPoint: .bottom) }
         switch finish {
         case .clear: return LinearGradient(stops: [.init(color: .white.opacity(0.65), location: 0), .init(color: .white.opacity(0.12), location: 0.45), .init(color: .white.opacity(0.45), location: 1)], startPoint: .topLeading, endPoint: .bottomTrailing)
-        case .moonlight: let c = Color(red: 0.80, green: 0.87, blue: 1); return LinearGradient(stops: [.init(color: c.opacity(0.10), location: 0), .init(color: c.opacity(0.22), location: 0.5), .init(color: c.opacity(0.7), location: 1)], startPoint: .leading, endPoint: .trailing)
+        case .moonlight: let c = Color(red: 0.86, green: 0.86, blue: 0.86); return LinearGradient(stops: [.init(color: c.opacity(0.10), location: 0), .init(color: c.opacity(0.22), location: 0.5), .init(color: c.opacity(0.7), location: 1)], startPoint: .leading, endPoint: .trailing)
         default: return nil
         }
     }
@@ -226,7 +238,7 @@ enum PlayerLook: String, Codable, CaseIterable, Identifiable {
 /// Everything about how the notch looks and moves.
 struct NotchLook: Codable, Equatable {
     var skin = Skin(.solid)
-    var accent = RGB(hex: 0x5aa9ff)
+    var accent = RGB.white
     var style = IslandStyle.glass
     /// The size slider: 1 is the island's own size, from `Island`.
     var scale = 1.0
@@ -261,12 +273,16 @@ struct NotchLook: Codable, Equatable {
 }
 
 extension NotchLook {
+    /// Without the blue Onset came with.
+    var gray: NotchLook { var l = self; if l.accent == RGB(hex: 0x5aa9ff) { l.accent = .white }; l.skin = l.skin.warmed; return l }
     /// Settings from before the styles keep a material that was chosen by hand.
     static func saved(_ d: UserDefaults) -> NotchLook {
         var l = Saved.read("look", NotchLook(), d)
         if let j = d.data(forKey: "look"), let o = try? JSONSerialization.jsonObject(with: j) as? [String: Any], o["style"] == nil, l.skin != Skin(.solid) { l.style = .custom }
         // The movement 3.0 came with, untouched, becomes the calmer one.
         if l.speed == 0.38, l.bounce == 0.22 { let n = NotchLook(); l.speed = n.speed; l.bounce = n.bounce }
+        // The blue every version before 3.0.6 came with becomes white.
+        l = l.gray
         // The wait before it opens by itself was longer than it needs to be.
         if l.hoverDelay == 0.22 { l.hoverDelay = NotchLook().hoverDelay }
         return l
@@ -281,13 +297,16 @@ struct BarLook: Codable, Equatable {
         var title: String { ["full": "Edge to edge", "rounded": "Rounded below", "floating": "Floating"][rawValue]! }
     }
     var on = false
-    var skin = Skin(.gradient, RGB(hex: 0x05070b), RGB(hex: 0x16407f))
+    var skin = Skin.dusk
     var shape = Shape.full
     var extra = 0.0, opacity = 1.0, border = false, shadow = false
     var dockOn = false
-    var dockSkin = Skin(.gradient, RGB(hex: 0x16407f), RGB(hex: 0x05070b))
+    var dockSkin = Skin.duskDown
     var dockPad = 6.0, dockCorner = 26.0, dockOpacity = 1.0
 }
+
+extension BarLook { var gray: BarLook { var b = self; b.skin = b.skin.warmed; b.dockSkin = b.dockSkin.warmed; return b }; static func saved(_ d: UserDefaults) -> BarLook { Saved.read("bar", BarLook(), d).gray } }
+extension LaunchPrefs { var gray: LaunchPrefs { var l = self; l.skin = l.skin.warmed; return l }; static func saved(_ d: UserDefaults) -> LaunchPrefs { Saved.read("launch", LaunchPrefs(), d).gray } }
 
 /// The blur and symbol animations need a full graphics driver. Intel Macs running as a virtual machine don't have one, and macOS stops the app there, so they get a plain fade.
 enum Effects {

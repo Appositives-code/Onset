@@ -97,7 +97,7 @@ struct CleanerPage: View {
     @State private var open: Set<String> = []
     @State private var confirm = false
     /// One shade for each kind of file, in the bar and beside its name.
-    private static let shades = [0x3f8ff2, 0x8f74f2, 0xf08a4b, 0x35b8a0, 0xe0567f, 0xe9b43c, 0x6b7a90].map { RGB(hex: $0).color }
+    private static let shades = [0xf5f5f5, 0xc4c4c4, 0x979797, 0x6f6f6f, 0xdddddd, 0x4d4d4d, 0xadadad].map { RGB(hex: $0).color }
     private func shade(_ i: Int) -> Color { Self.shades[i % Self.shades.count] }
     var body: some View {
         VStack(spacing: 0) {
@@ -121,7 +121,7 @@ struct CleanerPage: View {
                 HStack(spacing: 10) {
                     if let w = c.working { ProgressView().controlSize(.small); Text(w).foregroundStyle(.secondary).lineLimit(1) }
                     Spacer()
-                    if !c.categories.isEmpty { Button("Scan again") { c.scan() }; Button(c.chosen == 0 ? "Clean" : "Clean \(bytes(c.chosen))") { confirm = true }.buttonStyle(.borderedProminent).disabled(c.chosen == 0) }
+                    if !c.categories.isEmpty { Button("Scan again") { c.scan() }; Button(c.chosen == 0 ? "Clean" : "Clean \(bytes(c.chosen))") { confirm = true }.buttonStyle(MainButton()).disabled(c.chosen == 0) }
                 }.font(.system(size: 13)).disabled(c.working != nil).padding(.horizontal, 18).frame(height: 50).card(16).padding(.horizontal, 30).padding(.bottom, 14).frame(maxWidth: 860)
             }
         }
@@ -132,7 +132,7 @@ struct CleanerPage: View {
             Image(systemName: "sparkles").font(.system(size: 34, weight: .medium)).foregroundStyle(hue.ink).frame(width: 78, height: 78).background { GlassPill(corner: 23) }
             Text("Look first, then choose").font(.system(size: 19, weight: .bold))
             Text("Onset lists every cache, log, installer and leftover it finds. Nothing goes until you've seen it and said yes.").font(.system(size: 13)).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 380)
-            Button { c.scan() } label: { Text("Scan this Mac").font(.system(size: 13, weight: .semibold)).foregroundStyle(.white).padding(.horizontal, 20).frame(height: 34).background(hue.fill, in: Capsule()) }.buttonStyle(Press()).disabled(c.working != nil)
+            Button { c.scan() } label: { Text("Scan this Mac").font(.system(size: 13, weight: .semibold)).foregroundStyle(hue.on).padding(.horizontal, 20).frame(height: 34).background(hue.fill, in: Capsule()) }.buttonStyle(Press()).disabled(c.working != nil)
         }.padding(.vertical, 40).padding(.horizontal, 24).frame(maxWidth: .infinity).card(20)
     }
     /// Looks again once the number stops changing.
@@ -142,7 +142,7 @@ struct CleanerPage: View {
         let k = c.categories[i], isOpen = open.contains(k.id), all = !k.items.isEmpty && k.items.allSatisfy(\.on)
         Panel(pad: 14) {
             HStack(spacing: 12) {
-                Toggle("Select \(k.title)", isOn: Binding(get: { all }, set: { v in for j in c.categories[i].items.indices { c.categories[i].items[j].on = v } })).labelsHidden().toggleStyle(.checkbox).disabled(k.items.isEmpty)
+                Toggle("Select \(k.title)", isOn: Binding(get: { all }, set: { v in for j in c.categories[i].items.indices { c.categories[i].items[j].on = v } })).labelsHidden().toggleStyle(Tick()).disabled(k.items.isEmpty)
                 Image(systemName: k.symbol).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white).frame(width: 30, height: 30).background(shade(i), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                 VStack(alignment: .leading, spacing: 1) { Text(k.title).font(.system(size: 13, weight: .semibold)); Text(k.blurb).font(.system(size: 11.5)).foregroundStyle(.secondary) }
                 Spacer()
@@ -153,7 +153,7 @@ struct CleanerPage: View {
             if isOpen, k.id == "chats" { HStack { Text("Older than").font(.system(size: 12)); Stepper("\(t.tools.chatDays) days", value: $t.tools.chatDays, in: 1...365, step: 1).font(.system(size: 12)); Spacer(); Button("Sort them into folders") { sortChats() }.help("Makes a folder for each app inside Downloads") }.controlSize(.small).padding(.leading, 26).onChange(of: t.tools.chatDays) { _, _ in later() } }
             if isOpen { VStack(spacing: 6) { ForEach(Array(k.items.prefix(200).enumerated()), id: \.element.id) { j, x in
                 HStack(spacing: 8) {
-                    Toggle(x.name, isOn: Binding(get: { c.categories.indices.contains(i) && c.categories[i].items.indices.contains(j) && c.categories[i].items[j].on }, set: { c.categories[i].items[j].on = $0 })).labelsHidden().toggleStyle(.checkbox)
+                    Toggle(x.name, isOn: Binding(get: { c.categories.indices.contains(i) && c.categories[i].items.indices.contains(j) && c.categories[i].items[j].on }, set: { c.categories[i].items[j].on = $0 })).labelsHidden().toggleStyle(Tick())
                     Text(x.name).lineLimit(1).truncationMode(.middle).help(x.url.path); if let n = x.note { Text(n).font(.system(size: 11)).foregroundStyle(Theme.ember) }
                     Spacer(); Text(bytes(x.size)).foregroundStyle(.secondary).monospacedDigit()
                     Button { NSWorkspace.shared.activateFileViewerSelecting([x.url]) } label: { Image(systemName: "magnifyingglass") }.buttonStyle(.plain).foregroundStyle(.secondary).help("Show in Finder")

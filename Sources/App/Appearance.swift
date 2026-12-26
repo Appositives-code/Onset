@@ -32,7 +32,7 @@ struct AppearancePage: View {
     @ObservedObject var p = Prefs.shared
     @ObservedObject var dock = DockTools.shared
     @State var part = Part.notch
-    private static let accents = [0x5aa9ff, 0x7c8cff, 0xb08bff, 0xff7eb0, 0xff8a5c, 0xffc857, 0x4fd6a0, 0xe8ecf2].map(RGB.init(hex:))
+    private static let accents = [0xffffff, 0xd6d6d6, 0xadadad, 0x858585].map(RGB.init(hex:))
     var body: some View {
         Scroll {
             Head(t: "Appearance")
@@ -110,7 +110,7 @@ struct AppearancePage: View {
             slide("Size", $dock.size, DockTools.sizes, "\(Int(dock.size))"); Toggle("Grow icons under the pointer", isOn: $dock.magnify); if dock.magnify { slide("Largest size", $dock.magnifiedSize, DockTools.sizes, "\(Int(dock.magnifiedSize))") }
             HStack { Text("Position").font(.system(size: 13)); Spacer(); Picker("Position", selection: $dock.edge) { Text("Left").tag("left"); Text("Bottom").tag("bottom"); Text("Right").tag("right") }.pickerStyle(.segmented).labelsHidden().frame(width: 200, alignment: .trailing) }
             Toggle("Hide when not in use", isOn: $dock.autohide); Toggle("Show recent apps", isOn: $dock.recents)
-            HStack { Text("The Dock restarts for a moment. Your windows stay open.").font(.system(size: 11.5)).foregroundStyle(.secondary); Spacer(); if dock.busy { ProgressView().controlSize(.small) }; Button("Apply") { dock.applyDock() }.buttonStyle(.borderedProminent).disabled(dock.busy) }
+            HStack { Text("The Dock restarts for a moment. Your windows stay open.").font(.system(size: 11.5)).foregroundStyle(.secondary); Spacer(); if dock.busy { ProgressView().controlSize(.small) }; Button("Apply") { dock.applyDock() }.buttonStyle(MainButton()).disabled(dock.busy) }
         }.toggleStyle(Trailing())
         Panel {
             Toggle(isOn: $p.bar.dockOn) { label("Add a layer behind the Dock", KeyTap.trusted ? "Follows the Dock's size and place" : "Needs Accessibility access to find the Dock") }
@@ -133,7 +133,7 @@ struct TabArranger: View {
                 HStack(spacing: 10) {
                     Image(systemName: t.symbol).frame(width: 18).foregroundStyle(Theme.accentDeep); Text(t.title).font(.system(size: 13)); Spacer()
                     move("chevron.up", "Move \(t.title) up", i, i - 1).disabled(i == 0); move("chevron.down", "Move \(t.title) down", i, i + 1).disabled(i == all.count - 1)
-                    Toggle(t.title, isOn: Binding(get: { !p.look.hiddenTabs.contains(t.rawValue) }, set: { on in if on { p.look.hiddenTabs.removeAll { $0 == t.rawValue } } else { p.look.hiddenTabs.append(t.rawValue) } })).labelsHidden().toggleStyle(.switch).controlSize(.small)
+                    Toggle(t.title, isOn: Binding(get: { !p.look.hiddenTabs.contains(t.rawValue) }, set: { on in if on { p.look.hiddenTabs.removeAll { $0 == t.rawValue } } else { p.look.hiddenTabs.append(t.rawValue) } })).labelsHidden().toggleStyle(Flip())
                 }
             }
         }

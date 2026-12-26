@@ -27,17 +27,17 @@ struct GlassRound: View {
         Button(action: go) {
             Image(systemName: symbol).font(.system(size: 14, weight: .semibold)).foregroundStyle(on ? .black : .white).frame(width: 44, height: 44)
                 .background { if on { Circle().fill(.white) } else { GlassSheet(corner: 22) } }
-                .overlay(alignment: .topTrailing) { if let b = badge { Text(b).font(.system(size: 10, weight: .bold)).foregroundStyle(.white).frame(minWidth: 16, minHeight: 16).background(Theme.flare, in: Capsule()).offset(x: 3, y: -3) } }.contentShape(Circle())
+                .overlay(alignment: .topTrailing) { if let b = badge { Text(b).font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.paper).frame(minWidth: 16, minHeight: 16).background(Theme.flare, in: Capsule()).offset(x: 3, y: -3) } }.contentShape(Circle())
         }.buttonStyle(Press()).help(name).accessibilityLabel(name).accessibilityValue(badge.map { "\($0) to look at" } ?? "").accessibilityAddTraits(on ? .isSelected : [])
     }
 }
-/// A large square to switch something on: a round symbol, a bold name and a quiet line. White and blue once it is on.
+/// A large square to switch something on: a round symbol, a bold name and a quiet line. White and black once it is on.
 struct GlassTile: View {
     let symbol: String, title: String, note: String, on: Bool, go: () -> Void
     var body: some View {
         Button { withAnimation(.spring(response: 0.3, dampingFraction: 0.9)) { go() } } label: {
             VStack(spacing: 3) {
-                Image(systemName: symbol).font(.system(size: 17, weight: .semibold)).foregroundStyle(on ? Color(red: 0.08, green: 0.45, blue: 0.96) : .primary.opacity(0.85)).frame(width: 48, height: 48).background(on ? Color.white : .primary.opacity(0.17), in: Circle()).padding(.bottom, 6)
+                Image(systemName: symbol).font(.system(size: 17, weight: .semibold)).foregroundStyle(on ? Color.black : .primary.opacity(0.85)).frame(width: 48, height: 48).background(on ? Color.white : .primary.opacity(0.17), in: Circle()).padding(.bottom, 6)
                 Text(title).font(.system(size: 14, weight: .bold)).lineLimit(1).minimumScaleFactor(0.8)
                 if !note.isEmpty { Text(note).font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8) }
             }.padding(.horizontal, 8).frame(maxWidth: .infinity).frame(height: 136).card(34)
@@ -49,7 +49,7 @@ struct PageChip: View {
     let title: String, symbol: String?; var badge: String? = nil; let on: Bool, go: () -> Void
     var body: some View {
         Button(action: go) {
-            HStack(spacing: 7) { if let s = symbol { Image(systemName: s).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(on && s == "heart.fill" ? Color(red: 1, green: 0.27, blue: 0.33) : on ? .black : .primary.opacity(0.9)) }; Text(title); if let b = badge { Text(b).monospacedDigit().opacity(0.55) } }.font(.system(size: 12.5, weight: .semibold)).lineLimit(1).foregroundStyle(on ? Color.black : .primary.opacity(0.9))
+            HStack(spacing: 7) { if let s = symbol { Image(systemName: s).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(on ? .black : .primary.opacity(0.9)) }; Text(title); if let b = badge { Text(b).monospacedDigit().opacity(0.55) } }.font(.system(size: 12.5, weight: .semibold)).lineLimit(1).foregroundStyle(on ? Color.black : .primary.opacity(0.9))
                 .padding(.horizontal, 14).frame(height: 32).background { if on { Capsule().fill(.white) } else { Capsule().fill(Color.black.opacity(0.26)).overlay { Rim(corner: 16, strength: 0.6) } } }.contentShape(Capsule())
         }.buttonStyle(Press()).accessibilityAddTraits(on ? .isSelected : [])
     }

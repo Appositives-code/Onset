@@ -43,13 +43,13 @@ enum Fall: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .none: return []
         case .snow: return [Kind(image: Self.flake, many: 130, speed: 26...44, size: 0.2...0.36, alpha: 0.4...0.7, sway: 14), Kind(image: Self.flake, many: 70, speed: 48...70, size: 0.4...0.6, alpha: 0.65...0.9, sway: 20), Kind(image: Self.flake, many: 18, speed: 78...104, size: 0.8...1.15, alpha: 0.8...1, sway: 28)]
-        case .rain: return [Kind(image: Self.drop, many: 90, speed: 800...980, size: 0.5...0.7, alpha: 0.2...0.34, colors: [0xd6e6ff]), Kind(image: Self.drop, many: 55, speed: 1150...1400, size: 0.85...1.1, alpha: 0.32...0.5, colors: [0xd6e6ff])]
-        case .storm: return [Kind(image: Self.drop, many: 140, speed: 1000...1200, size: 0.6...0.8, alpha: 0.24...0.38, colors: [0xd6e6ff]), Kind(image: Self.drop, many: 90, speed: 1400...1700, size: 1...1.3, alpha: 0.36...0.55, colors: [0xd6e6ff])]
-        case .leaves: return [Kind(image: Self.leaf, many: 26, speed: 48...80, size: 0.55...0.95, alpha: 0.9...1, colors: [0xd9722e, 0xb8432f, 0xe0a63a, 0x9a5b2c], sway: 46, spin: 1, flip: true)]
-        case .petals: return [Kind(image: Self.petal, many: 44, speed: 38...66, size: 0.5...0.85, alpha: 0.85...1, colors: [0xffd3e0, 0xffb7cd, 0xffe9ef], sway: 38, spin: 0.8, flip: true)]
-        case .fireflies: return [Kind(image: Self.spark, many: 38, speed: 10...22, size: 0.3...0.6, alpha: 0.7...1, colors: [0xf6ff8a, 0xffe08a])]
+        case .rain: return [Kind(image: Self.drop, many: 90, speed: 800...980, size: 0.5...0.7, alpha: 0.2...0.34, colors: [0xe4e4e4]), Kind(image: Self.drop, many: 55, speed: 1150...1400, size: 0.85...1.1, alpha: 0.32...0.5, colors: [0xe4e4e4])]
+        case .storm: return [Kind(image: Self.drop, many: 140, speed: 1000...1200, size: 0.6...0.8, alpha: 0.24...0.38, colors: [0xe4e4e4]), Kind(image: Self.drop, many: 90, speed: 1400...1700, size: 1...1.3, alpha: 0.36...0.55, colors: [0xe4e4e4])]
+        case .leaves: return [Kind(image: Self.leaf, many: 26, speed: 48...80, size: 0.55...0.95, alpha: 0.9...1, colors: [0x838383, 0x5a5a5a, 0xababab, 0x656565], sway: 46, spin: 1, flip: true)]
+        case .petals: return [Kind(image: Self.petal, many: 44, speed: 38...66, size: 0.5...0.85, alpha: 0.85...1, colors: [0xdddddd, 0xc8c8c8, 0xeeeeee], sway: 38, spin: 0.8, flip: true)]
+        case .fireflies: return [Kind(image: Self.spark, many: 38, speed: 10...22, size: 0.3...0.6, alpha: 0.7...1, colors: [0xf5f5f5, 0xe0e0e0])]
         case .bubbles: return [Kind(image: Self.bubble, many: 24, speed: 36...54, size: 0.35...0.6, alpha: 0.6...0.8, sway: 16), Kind(image: Self.bubble, many: 10, speed: 56...74, size: 0.75...1.15, alpha: 0.7...0.9, sway: 24)]
-        case .confetti: return [Kind(image: Self.paper, many: 80, speed: 100...165, size: 0.7...1.1, alpha: 1...1, colors: [0xff5d73, 0xffc145, 0x4cc9a4, 0x5aa9ff, 0xb18cff], sway: 24, spin: 2.4, flip: true)]
+        case .confetti: return [Kind(image: Self.paper, many: 80, speed: 100...165, size: 0.7...1.1, alpha: 1...1, colors: [0x818181, 0xc5c5c5, 0xacacac, 0x9e9e9e, 0x9c9c9c], sway: 24, spin: 2.4, flip: true)]
         }
     }
     /// Pieces are white, and take their color once.
@@ -90,7 +90,7 @@ enum Fall: String, Codable, CaseIterable, Identifiable {
             }
         }
         if self == .storm, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
-            let f = CALayer(); f.frame = box.bounds; f.backgroundColor = CGColor(red: 0.86, green: 0.91, blue: 1, alpha: 1); f.opacity = 0; box.addSublayer(f)
+            let f = CALayer(); f.frame = box.bounds; f.backgroundColor = CGColor(red: 0.91, green: 0.91, blue: 0.91, alpha: 1); f.opacity = 0; box.addSublayer(f)
             // Two soft flashes now and then, never bright or fast enough to be unpleasant.
             let a = CAKeyframeAnimation(keyPath: "opacity"); a.values = [0, 0, 0.20, 0.03, 0.13, 0, 0, 0.16, 0, 0]; a.keyTimes = [0, 0.30, 0.306, 0.325, 0.334, 0.375, 0.78, 0.788, 0.83, 1]; a.duration = 19; a.repeatCount = .infinity; a.isRemovedOnCompletion = false; f.add(a, forKey: "flash")
         }

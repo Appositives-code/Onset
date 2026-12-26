@@ -320,7 +320,7 @@ struct Engine {
     private func framed(_ i: CGImage) throws -> CGImage {
         let w = i.width, h = i.height, pad = Int(Double(max(w, h)) * 0.09)
         guard let c = Self.canvas(w + pad * 2, h + pad * 2) else { throw ConvertError("The image is too large") }
-        let tint = NSImage(cgImage: i, size: .zero).vividColor().map(RGB.init) ?? RGB(hex: 0x5aa9ff), a = tint.mixed(with: .white, 0.2), b = tint.mixed(with: .black, 0.6)
+        let tint = NSImage(cgImage: i, size: .zero).vividColor().map(RGB.init) ?? RGB(hex: 0x9e9e9e), a = tint.mixed(with: .white, 0.2), b = tint.mixed(with: .black, 0.6)
         c.drawLinearGradient(CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB)!, colors: [b.ns.cgColor, a.ns.cgColor] as CFArray, locations: [0, 1])!, start: .zero, end: CGPoint(x: c.width, y: c.height), options: [])
         let r = CGRect(x: pad, y: pad, width: w, height: h), path = CGPath(roundedRect: r, cornerWidth: CGFloat(pad) * 0.28, cornerHeight: CGFloat(pad) * 0.28, transform: nil)
         c.saveGState(); c.setShadow(offset: CGSize(width: 0, height: -CGFloat(pad) * 0.15), blur: CGFloat(pad) * 0.5, color: CGColor(gray: 0, alpha: 0.5)); c.addPath(path); c.setFillColor(CGColor(gray: 0, alpha: 1)); c.fillPath(); c.restoreGState()
@@ -548,7 +548,7 @@ struct Engine {
         case "vcrop":
             let n = o.crop.lowercased().split(separator: "x").compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }; guard n.count == 2, n.allSatisfy({ $0 >= 16 && $0 <= 8192 }) else { throw ConvertError("Write the size as width x height") }
             return [try deliver(u, suffix: " cropped", ext: "mp4") { try ffmpeg(["-i", u.path, "-vf", "crop='min(iw,\(n[0] / 2 * 2))':'min(ih,\(n[1] / 2 * 2))'", "-c:v", "libx264", "-crf", "\(crf)", "-pix_fmt", "yuv420p", "-c:a", "aac", $0.path]) }]
-        case "visual": return [try deliver(u, suffix: " visual", ext: "mp4") { try ffmpeg(["-i", u.path, "-filter_complex", "[0:a]showwaves=s=1280x720:mode=cline:colors=0x5aa9ff,format=yuv420p[v]", "-map", "[v]", "-map", "0:a", "-c:v", "libx264", "-c:a", "aac", $0.path]) }]
+        case "visual": return [try deliver(u, suffix: " visual", ext: "mp4") { try ffmpeg(["-i", u.path, "-filter_complex", "[0:a]showwaves=s=1280x720:mode=cline:colors=0x9e9e9e,format=yuv420p[v]", "-map", "[v]", "-map", "0:a", "-c:v", "libx264", "-c:a", "aac", $0.path]) }]
         case "level": return [try reshape(u, " level") { b in
             let n = Int(b.frameLength), c = (0..<Int(b.format.channelCount)).map { b.floatChannelData![$0] }
             let peak = c.reduce(Float(0)) { m, p in (0..<n).reduce(m) { max($0, abs(p[$1])) } }; guard peak > 0.0001 else { return }

@@ -4,13 +4,13 @@ import SwiftUI
 
 /// Answers as an AI would, so nothing goes online in a check.
 private final class PretendServer: URLProtocol {
-    static var answers: [(Int, [String: Any])] = [], heard: [(URLRequest, [String: Any])] = []
+    static var answers: [(Int, [String: Any])] = [], heard: [(URLRequest, [String: Any])] = [], listed = false
     override class func canInit(with r: URLRequest) -> Bool { true }
     override class func canonicalRequest(for r: URLRequest) -> URLRequest { r }
     override func startLoading() {
         var d = Data(); if let s = request.httpBodyStream { s.open(); var b = [UInt8](repeating: 0, count: 65536); while true { let n = s.read(&b, maxLength: b.count); if n <= 0 { break }; d.append(b, count: n) }; s.close() }
         Self.heard.append((request, (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] ?? [:])); let (c, o) = Self.answers.isEmpty ? (500, [:]) : Self.answers.removeFirst()
-        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: c, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed); client?.urlProtocol(self, didLoad: try! JSONSerialization.data(withJSONObject: o)); client?.urlProtocolDidFinishLoading(self)
+        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: c, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed); client?.urlProtocol(self, didLoad: try! JSONSerialization.data(withJSONObject: Self.listed ? [o] as Any : o)); client?.urlProtocolDidFinishLoading(self)
     }
     override func stopLoading() {}
 }
@@ -111,7 +111,19 @@ extension SelfTest {
         check("ChatGPT offers only models that can do this", t.mind.models.map(\.id) == ["gpt-6", "o4", "gpt-5"], "\(t.mind.models.map(\.id))"); did = []; PretendServer.heard = []
         PretendServer.answers = [(200, ["choices": [["finish_reason": "tool_calls", "message": ["role": "assistant", "content": NSNull(), "tool_calls": [["id": "c1", "type": "function", "function": ["name": "open_app", "arguments": "{\"name\":\"Maps\"}"]]]]]]]), (200, ["choices": [["finish_reason": "stop", "message": ["role": "assistant", "content": "Maps is open."]]]])]; a.send("open maps"); until { !a.busy }
         let o = PretendServer.heard.last?.1["messages"] as? [[String: Any]] ?? []; check("ChatGPT and Ollama can act too", did == ["Maps"] && a.lines.last?.text == "Maps is open." && o.count == 4 && o[0]["role"] as? String == "system" && o[3]["tool_call_id"] as? String == "c1" && PretendServer.heard.last?.0.value(forHTTPHeaderField: "Authorization") == "Bearer sample", "\(a.lines.map(\.text))")
-        PretendServer.answers = [(200, ["data": []])]; let empty = connect(.ollama, nil); check("Ollama without a model says what to do", empty == "Ollama has no models yet. Get one in the Ollama app first." && t.mind.maker == .openai, empty ?? "")
+        // Gemini
+        PretendServer.answers = [(400, ["error": ["code": 400, "message": "Please pass a valid API key", "status": "INVALID_ARGUMENT"]])]; let denied = connect(.gemini, "wrong"); check("Gemini's way of refusing a key is understood", denied == "Gemini didn't accept that key." && t.mind.maker == .openai, denied ?? "accepted")
+        PretendServer.answers = [(200, ["data": ["gemini-3.8-flash", "gemini-3.8-flash-tts", "gemini-helium", "gemini-3-pro-image", "gemini-embedding-2", "gemini-4-live", "gemini-4-carbon", "veo-4"].map { ["id": "models/" + $0] }])]; let google = connect(.gemini, "sample"), gh = PretendServer.heard.last!.0
+        check("Gemini offers only models that can do this, and starts with one that has a free tier", google == nil && Set(t.mind.models.map(\.id)) == ["gemini-3.8-flash", "gemini-helium", "gemini-4-carbon"] && t.mind.model == "gemini-helium" && t.mind.name == "Gemini Helium" && gh.url?.absoluteString == "https://generativelanguage.googleapis.com/v1beta/openai/models" && gh.value(forHTTPHeaderField: "Authorization") == "Bearer sample", "\(t.mind.models.map(\.id)) \(google ?? "")")
+        a.clear(); did = []; PretendServer.heard = []; let signed: [[String: Any]] = [["id": "g1", "type": "function", "function": ["name": "open_app", "arguments": "{\"name\":\"Maps\"}"], "extra_content": ["google": ["thought_signature": "sig"]]]]
+        PretendServer.answers = [(200, ["choices": [["finish_reason": "tool_calls", "message": ["role": "assistant", "tool_calls": signed]]]]), (200, ["choices": [["finish_reason": "stop", "message": ["role": "assistant", "content": "Maps is open."]]]])]; a.send("open maps"); until { !a.busy }
+        let g = PretendServer.heard.last?.1 ?? [:], gm = g["messages"] as? [[String: Any]] ?? [], fs = (g["tools"] as? [[String: Any]] ?? []).compactMap { $0["function"] as? [String: Any] }
+        check("Gemini can act, and gets its signature back unchanged", did == ["Maps"] && a.lines.last?.text == "Maps is open." && gm.count == 4 && same(gm[2]["tool_calls"], signed) && gm[3]["tool_call_id"] as? String == "g1" && g["reasoning_effort"] as? String == "low", "\(a.lines.map(\.text))")
+        check("Gemini gets only what it takes", fs.count == 4 && fs.allSatisfy { ($0["parameters"] as? [String: Any])?["additionalProperties"] == nil } && fs.contains { $0["name"] as? String == "read_calendar" && $0["parameters"] == nil })
+        PretendServer.listed = true; PretendServer.answers = [(429, ["error": ["message": "You exceeded your current quota, please check your plan and billing"]])]; a.send("again"); until { !a.busy }; PretendServer.listed = false
+        check("Gemini's limit is told in plain words", a.lines.last?.text.contains("reached its limit") == true, a.lines.last?.text ?? ""); a.clear()
+
+        PretendServer.answers = [(200, ["data": []])]; let empty = connect(.ollama, nil); check("Ollama without a model says what to do", empty == "Ollama has no models yet. Get one in the Ollama app first." && t.mind.maker == .gemini, empty ?? "")
         check("problems are told in plain words", Wire.words(.claude, 400, "Your credit balance is too low").contains("no credit left") && Wire.words(.openai, 429, "") != Wire.words(.openai, 503, "") && Wire.words(.claude, 400, "x").contains("says"))
 
         // What it may do

@@ -66,16 +66,16 @@ struct WebAsk: Equatable {
 enum WebPage {
     /// The look they share.
     static let look = #"""
-    :root { color-scheme: dark; --rise: 0; --sun: #f58c45; --sky: #5aa9ff }
+    :root { color-scheme: dark; --rise: 0; --sun: #9d9d9d; --sky: #f1f1f1 }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent }
-    body { margin: 0; min-height: 100dvh; background: #060a13; color: #f2f5fa; font: 17px/1.4 -apple-system, system-ui, sans-serif }
-    .sky { position: relative; height: 36dvh; min-height: 200px; overflow: hidden; background: linear-gradient(#060a13, #132a52); border-bottom: 1px solid rgba(255, 255, 255, .3) }
+    body { margin: 0; min-height: 100dvh; background: #0a0a0a; color: #f5f5f5; font: 17px/1.4 -apple-system, system-ui, sans-serif }
+    .sky { position: relative; height: 36dvh; min-height: 200px; overflow: hidden; background: linear-gradient(#0a0a0a, #282828); border-bottom: 1px solid rgba(255, 255, 255, .3) }
     .sky::before { content: ""; position: absolute; inset: 0; background: radial-gradient(70% 90% at 50% 100%, rgba(245, 140, 69, .75), rgba(245, 140, 69, 0)); opacity: calc(.35 + var(--rise) * .65); transition: opacity .4s }
     .sun { position: absolute; left: 50%; bottom: -92px; width: 92px; height: 92px; margin-left: -46px; border-radius: 50%; background: var(--sun); box-shadow: 0 0 80px 10px rgba(245, 140, 69, .55); transform: translateY(calc(-30px - var(--rise) * 118px)); transition: transform .45s cubic-bezier(.2, .8, .3, 1) }
     main { max-width: 520px; margin: 0 auto; padding: 26px 22px calc(28px + env(safe-area-inset-bottom)) }
     h1 { margin: 0; font-size: 28px; line-height: 1.15; letter-spacing: -.02em }
-    p { margin: 6px 0 22px; color: #a9b4c6 }
-    .go, button { display: block; width: 100%; min-height: 54px; padding: 15px 18px; border: 0; border-radius: 18px; font: inherit; font-weight: 650; text-align: center; background: var(--sky); color: #04101f }
+    p { margin: 6px 0 22px; color: #b3b3b3 }
+    .go, button { display: block; width: 100%; min-height: 54px; padding: 15px 18px; border: 0; border-radius: 18px; font: inherit; font-weight: 650; text-align: center; background: var(--sky); color: #0f0f0f }
     .go:active, button:active { opacity: .75 }
     .busy .go, .busy button { opacity: .45; pointer-events: none }
     #pick { position: absolute; opacity: 0; width: 1px; height: 1px }
@@ -88,7 +88,7 @@ enum WebPage {
     li a, li button { display: flex; justify-content: space-between; gap: 14px; min-height: 0; padding: 14px 2px; border-radius: 0; border-bottom: 1px solid rgba(255, 255, 255, .1); background: none; color: inherit; font-weight: 400; text-align: left; text-decoration: none }
     li img { display: block; width: 100%; margin-top: 12px; border-radius: 18px }
     li span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-    li span:last-child { color: #a9b4c6; flex: none }
+    li span:last-child { color: #b3b3b3; flex: none }
     .got span:last-child { color: var(--sky); font-weight: 650 }
     @media (prefers-reduced-motion: reduce) { .sun, .sky::before { transition: none } }
     """#

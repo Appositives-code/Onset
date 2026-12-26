@@ -67,7 +67,7 @@ final class MainWindow: NSObject, NSWindowDelegate {
 
 extension Theme {
     /// The accent, darkened in light mode so text and controls keep their contrast.
-    static var accentDeep: Color { let c = Prefs.shared.look.accent; return Color(nsColor: NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? c.ns : c.mixed(with: .black, 0.42).ns }) }
+    static var accentDeep: Color { let c = Prefs.shared.look.accent; return Color(nsColor: NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? c.ns : c.plain ? RGB(hex: 0x1c1c1c).ns : c.mixed(with: .black, 0.42).ns }) }
 }
 
 struct PerformancePage: View {
@@ -90,7 +90,7 @@ struct PerformancePage: View {
             if !p.installed { Panel {
                 Text("One-time setup").font(.headline)
                 Text("macOS only lets an administrator change fans, Low Power Mode and graphics switching. Onset installs a small helper that can do those three things and nothing else.").font(.system(size: 12.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                Button("Install helper") { p.install() }.buttonStyle(.borderedProminent).disabled(p.busy)
+                Button("Install helper") { p.install() }.buttonStyle(MainButton()).disabled(p.busy)
             } }
             if let m = p.message { Label(m, systemImage: "exclamationmark.triangle").font(.system(size: 12.5)).foregroundStyle(Theme.ember) }
             Group {
@@ -143,7 +143,7 @@ enum News {
         ("lock", "A clear Lock Screen", "Your wallpaper stays in view. The cover, a glass player and large words sit right on it."),
         ("dot.radiowaves.left.and.right", "AirDrop at the edge", "The whole side of the screen opens for a file, and light plays when you send and when something arrives."),
         ("cloud.sun", "Weather at a glance", "The next hours in one row, or the whole day with wind, rain and the sun's path."),
-        ("sparkles", "An assistant", "Connect Claude, ChatGPT or a free AI on this Mac, press a key, and tell it what to do."),
+        ("sparkles", "An assistant", "Connect Claude, ChatGPT, Gemini or a free AI on this Mac, press a key, and tell it what to do."),
         ("photo.fill", "Live wallpapers", "Real mountains, oceans and stars moving on your desktop, or a video of your own."),
         ("snowflake", "Snow on your desktop", "Snow, rain, autumn leaves and more, over your wallpaper."),
         ("macwindow", "New settings", "A mountain at dusk, the time behind its peak, and everything a tab away on clear glass.")]
@@ -229,7 +229,7 @@ struct SettingsPage: View {
         Panel {
             HStack { label("Onset \(version)", net.status ?? (net.found != nil ? "The update is made for this Mac's \(Chip.here.title) chip" : Online.available ? "Updates replace the app and keep your settings" : "To update, open a newer Onset disk image and double-click Onset")); Spacer()
                 if net.busy { ProgressView().controlSize(.small) }
-                else if let f = net.found { if let p = f.page { Button("Details") { NSWorkspace.shared.open(p) }.controlSize(.small) }; Button("Update to \(f.version)") { net.install() }.buttonStyle(.borderedProminent).controlSize(.small) }
+                else if let f = net.found { if let p = f.page { Button("Details") { NSWorkspace.shared.open(p) }.controlSize(.small) }; Button("Update to \(f.version)") { net.install() }.buttonStyle(MainButton()).controlSize(.small) }
                 else if Online.available { Button("Check for updates") { net.check() }.controlSize(.small) } }
             if Online.available { Toggle(isOn: $p.autoCheck) { label("Check automatically", "Asks GitHub once a day. Nothing installs until you choose to.") } }
         }.toggleStyle(Trailing())

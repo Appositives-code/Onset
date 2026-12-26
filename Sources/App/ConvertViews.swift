@@ -112,7 +112,7 @@ struct ConvertPage: View {
         HStack(spacing: 22) {
             if d.files.isEmpty {
                 ZStack { ForEach(Array([("doc.richtext", -13.0, -34.0), ("film", 11, 34), ("photo", 0, 0)].enumerated()), id: \.offset) { i, c in
-                    RoundedRectangle(cornerRadius: 13, style: .continuous).fill(i == 2 ? AnyShapeStyle(hue.fill) : AnyShapeStyle(Color.primary.opacity(0.10))).overlay { Image(systemName: c.0).font(.system(size: 24, weight: .medium)).foregroundStyle(i == 2 ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary)) }
+                    RoundedRectangle(cornerRadius: 13, style: .continuous).fill(i == 2 ? AnyShapeStyle(hue.fill) : AnyShapeStyle(Color.primary.opacity(0.10))).overlay { Image(systemName: c.0).font(.system(size: 24, weight: .medium)).foregroundStyle(i == 2 ? AnyShapeStyle(hue.on) : AnyShapeStyle(.secondary)) }
                         .frame(width: 66, height: 80).rotationEffect(.degrees(c.1 * (over ? 1.6 : 1))).offset(x: c.2 * (over ? 1.35 : 1), y: i == 2 ? -4 : 3).shadow(color: .black.opacity(i == 2 ? 0.2 : 0), radius: 8, y: 4)
                 } }.frame(width: 170, height: 110).animation(Island.calm ? nil : .spring(response: 0.35, dampingFraction: 0.7), value: over).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) { Text(over ? "Let go to add them" : "Drop files here").font(.system(size: 19, weight: .bold)); Text("Pictures, documents, sound or video. Everything happens on this Mac.").font(.system(size: 12.5)).foregroundStyle(.secondary)
@@ -140,13 +140,13 @@ struct ConvertPage: View {
                 let on = target == f
                 Button { withAnimation(.easeOut(duration: 0.15)) { target = f } } label: {
                     HStack(spacing: 8) { Image(systemName: f.symbol).font(.system(size: 13, weight: .medium)).frame(width: 18); VStack(alignment: .leading, spacing: 0) { Text(f.title).font(.system(size: 13, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8); Text(f.family).font(.system(size: 10.5)).lineLimit(1).fixedSize().opacity(0.7) }; Spacer(minLength: 0) }
-                        .foregroundStyle(on ? AnyShapeStyle(.white) : AnyShapeStyle(.primary)).padding(.horizontal, 11).frame(height: 44).background(on ? AnyShapeStyle(hue.fill) : AnyShapeStyle(Color.primary.opacity(0.055)), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .foregroundStyle(on ? AnyShapeStyle(hue.on) : AnyShapeStyle(.primary)).padding(.horizontal, 11).frame(height: 44).background(on ? AnyShapeStyle(hue.fill) : AnyShapeStyle(Color.primary.opacity(0.055)), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }.buttonStyle(Press()).accessibilityAddTraits(on ? .isSelected : [])
             } }
             if let f = target { Divider().padding(.vertical, 2); choices(f)
                 HStack(spacing: 12) {
                     label("Saves \(p.convert.place == .beside ? "next to the original" : p.convert.place == .chosen ? "in \((p.convert.folder as NSString).lastPathComponent)" : "in \(p.convert.place.title)")", "Originals are never changed"); Spacer()
-                    Button { Jobs.shared.convert(d.files, to: f) } label: { Text(d.files.count == 1 ? "Convert to \(f.title)" : "Convert \(d.files.count) files to \(f.title)").font(.system(size: 13, weight: .semibold)).foregroundStyle(.white).padding(.horizontal, 20).frame(height: 34).background(hue.fill, in: Capsule()) }.buttonStyle(Press()).keyboardShortcut(.defaultAction)
+                    Button { Jobs.shared.convert(d.files, to: f) } label: { Text(d.files.count == 1 ? "Convert to \(f.title)" : "Convert \(d.files.count) files to \(f.title)").font(.system(size: 13, weight: .semibold)).foregroundStyle(hue.on).padding(.horizontal, 20).frame(height: 34).background(hue.fill, in: Capsule()) }.buttonStyle(Press()).keyboardShortcut(.defaultAction)
                 } }
         }.toggleStyle(Trailing()) }
         if !d.tools.isEmpty { Panel { Text("Edit").font(.headline); grid(d.tools.map { t in (t.id, t.title, t.symbol, { Studio.shared.open(t, d.files) }) }) } }
@@ -275,7 +275,7 @@ struct ToolForm: View {
             if timed, length > 0 { TimeStrip(url: files[0], length: length, from: $o.seconds, to: tool.fields.contains(.end) ? $o.end : nil) }
             else { ForEach(tool.fields, id: \.self) { f in row(f) } }
             Spacer(minLength: 0)
-            HStack { Text("The original stays as it is").font(.system(size: 11.5)).foregroundStyle(.secondary); Spacer(); Button("Cancel", action: close).keyboardShortcut(.cancelAction); Button(tool.title) { Jobs.shared.use(tool, files, o); close() }.keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent) }
+            HStack { Text("The original stays as it is").font(.system(size: 11.5)).foregroundStyle(.secondary); Spacer(); Button("Cancel", action: close).keyboardShortcut(.cancelAction); Button(tool.title) { Jobs.shared.use(tool, files, o); close() }.keyboardShortcut(.defaultAction).buttonStyle(MainButton()) }
         }.padding(22).padding(.top, 14).frame(minWidth: 460).ignoresSafeArea().environment(\.hue, .tools).background { Color(nsColor: .windowBackgroundColor) }.tint(Hue.tools.ink)
             .task { if timed, let t = try? await AVURLAsset(url: files[0]).load(.duration).seconds, t.isFinite, t > 0 { length = t; o.end = tool.fields.contains(.end) ? t : o.end; if !tool.fields.contains(.end) { o.seconds = t / 2 } } }
     }

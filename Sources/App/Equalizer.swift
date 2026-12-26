@@ -106,7 +106,7 @@ struct ToneEditor: View {
     }
     private func point(_ i: Int, _ w: CGFloat) -> some View {
         let on = held == i, z: CGFloat = on ? 17 : 13
-        return Circle().fill(on ? Theme.accent : .white).overlay(Circle().strokeBorder(on ? .white : Theme.accent, lineWidth: 2.5)).frame(width: z, height: z).frame(width: 30, height: 30).contentShape(Circle())
+        return Circle().fill(on ? Theme.accent : Color(white: 0.35)).overlay(Circle().strokeBorder(on ? Color(white: 0.35) : Theme.accent, lineWidth: 2.5)).frame(width: z, height: z).frame(width: 30, height: 30).contentShape(Circle())
             .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named("tone")).onChanged { d in held = i; set(i, Double((Self.high / 2 - d.location.y) / (Self.high / 2 - 8)) * Self.top) }.onEnded { _ in held = nil })
             .animation(.easeOut(duration: 0.12), value: on).position(x: Self.x(Self.spots[i], w), y: Self.y(tone[i]))
             .accessibilityElement().accessibilityLabel(Equalizer.bands[i].name).accessibilityValue("\(Int(tone[i].rounded())) decibels").accessibilityAdjustableAction { set(i, tone[i] + ($0 == .increment ? 1 : -1)) }

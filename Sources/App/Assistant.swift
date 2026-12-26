@@ -135,8 +135,8 @@ struct Orb: View {
     let busy: Bool; var size: CGFloat = 28
     @State private var turn = false
     var body: some View {
-        Circle().fill(AngularGradient(colors: [Color(red: 0.36, green: 0.68, blue: 1), Color(red: 0.62, green: 0.5, blue: 1), Color(red: 1, green: 0.55, blue: 0.76), Color(red: 1, green: 0.76, blue: 0.5), Color(red: 0.36, green: 0.68, blue: 1)], center: .center)).blur(radius: size * 0.09).overlay { Circle().fill(RadialGradient(colors: [.white.opacity(0.95), .white.opacity(0)], center: UnitPoint(x: 0.4, y: 0.34), startRadius: 0, endRadius: size * 0.42)) }.clipShape(Circle())
-            .rotationEffect(.degrees(turn ? 360 : 0)).frame(width: size, height: size).shadow(color: Color(red: 0.5, green: 0.6, blue: 1).opacity(busy ? 0.8 : 0.35), radius: busy ? 9 : 5)
+        Circle().fill(AngularGradient(colors: [Color(red: 0.51, green: 0.51, blue: 0.51), Color(red: 0.76, green: 0.76, blue: 0.76), Color(red: 0.93, green: 0.93, blue: 0.93), Color(red: 0.68, green: 0.68, blue: 0.68), Color(red: 0.51, green: 0.51, blue: 0.51)], center: .center)).blur(radius: size * 0.09).overlay { Circle().fill(RadialGradient(colors: [.white.opacity(0.95), .white.opacity(0)], center: UnitPoint(x: 0.4, y: 0.34), startRadius: 0, endRadius: size * 0.42)) }.clipShape(Circle())
+            .rotationEffect(.degrees(turn ? 360 : 0)).frame(width: size, height: size).shadow(color: Color(red: 0.61, green: 0.61, blue: 0.61).opacity(busy ? 0.8 : 0.35), radius: busy ? 9 : 5)
             .onChange(of: busy, initial: true) { _, b in if b, !Island.calm { withAnimation(.linear(duration: 1.6).repeatForever(autoreverses: false)) { turn = true } } else { withAnimation(.easeOut(duration: 0.3)) { turn = false } } }.accessibilityHidden(true)
     }
 }
@@ -166,7 +166,7 @@ struct AssistantView: View {
         Menu { ForEach(t.mind.models) { m in Button { t.mind.model = m.id } label: { if m.id == t.mind.model { Label(m.name, systemImage: "checkmark") } else { Text(m.name) } } }; Divider(); Button("Assistant settings…") { a.hide(); MainWindow.shared.show(.assistant) } }
             label: { Text(t.mind.name).font(.system(size: 12, weight: .semibold)).lineLimit(1) }.menuStyle(.button).buttonStyle(.plain).padding(.horizontal, 12).frame(height: 30).frame(maxWidth: 150).fixedSize(horizontal: true, vertical: false).background(.white.opacity(0.14), in: Capsule()).disabled(a.busy).accessibilityLabel("Model")
     }
-    private var connect: some View { HStack(spacing: 12) { VStack(alignment: .leading, spacing: 2) { Text("Connect an AI first").font(.system(size: 14, weight: .semibold)); Text("Claude, ChatGPT, or a free one on this Mac").font(.system(size: 12.5)).foregroundStyle(.white.opacity(0.72)) }; Spacer(); pill("Connect", true) { a.hide(); MainWindow.shared.show(.assistant) } }.padding(18) }
+    private var connect: some View { HStack(spacing: 12) { VStack(alignment: .leading, spacing: 2) { Text("Connect an AI first").font(.system(size: 14, weight: .semibold)); Text("Claude, ChatGPT, Gemini, or a free one on this Mac").font(.system(size: 12.5)).foregroundStyle(.white.opacity(0.72)) }; Spacer(); pill("Connect", true) { a.hide(); MainWindow.shared.show(.assistant) } }.padding(18) }
     private var ideas: some View { VStack(alignment: .leading, spacing: 2) { ForEach(Self.ideas, id: \.self) { s in Button { a.send(s) } label: { HStack(spacing: 10) { Image(systemName: "arrow.up.right").font(.system(size: 11, weight: .semibold)).opacity(0.55); Text(s).font(.system(size: 13.5)); Spacer() }.foregroundStyle(.white.opacity(0.85)).padding(.horizontal, 10).frame(height: 32).contentShape(Rectangle()) }.buttonStyle(Press()) } }.padding(10) }
     private var list: some View {
         ScrollViewReader { r in ScrollView(showsIndicators: false) { VStack(alignment: .leading, spacing: 10) { ForEach(a.lines) { row($0).id($0.id) } }.padding(18).frame(maxWidth: .infinity, alignment: .leading) }.frame(maxHeight: 290).fixedSize(horizontal: false, vertical: a.lines.count < 5 && a.lines.map(\.text.count).reduce(0, +) < 500).onChange(of: a.lines) { _, l in if let i = l.last?.id { withAnimation { r.scrollTo(i, anchor: .bottom) } } } }
@@ -176,7 +176,7 @@ struct AssistantView: View {
         case .you: HStack { Spacer(minLength: 60); Text(l.text).font(.system(size: 13.5, weight: .medium)).foregroundStyle(.black).padding(.horizontal, 14).padding(.vertical, 8).background(.white.opacity(0.94), in: RoundedRectangle(cornerRadius: 17, style: .continuous)) }
         case .does: Label(l.text, systemImage: "checkmark.circle").font(.system(size: 12.5, weight: .medium)).foregroundStyle(.white.opacity(0.7))
         case .says: Text(l.text).font(.system(size: 14.5)).lineSpacing(2).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-        case .wrong: Label(l.text, systemImage: "exclamationmark.triangle.fill").font(.system(size: 13, weight: .medium)).foregroundStyle(Color(red: 1, green: 0.76, blue: 0.5)).fixedSize(horizontal: false, vertical: true)
+        case .wrong: Label(l.text, systemImage: "exclamationmark.triangle.fill").font(.system(size: 13, weight: .medium)).foregroundStyle(Color(red: 0.79, green: 0.79, blue: 0.79)).fixedSize(horizontal: false, vertical: true)
         }
     }
     private func ask(_ q: String) -> some View { HStack(spacing: 10) { Text(q).font(.system(size: 14, weight: .semibold)).fixedSize(horizontal: false, vertical: true); Spacer(); pill("No", false) { a.decide(false) }; pill("Yes", true) { a.decide(true) } }.padding(.horizontal, 18).padding(.vertical, 13).background(.white.opacity(0.1)) }
@@ -217,11 +217,11 @@ struct AssistantPage: View {
     private func join(_ m: Maker) -> some View {
         Panel {
             Group2(m.keyed ? "Connect \(m.title)" : "Use a model on this Mac")
-            Text(m == .ollama ? "Ollama is a free app that runs AI models on your own Mac. Open it, get a model that can use tools, then connect." : "This needs a key from your \(m == .claude ? "Claude Console" : "OpenAI platform") account. You pay \(m == .claude ? "Anthropic" : "OpenAI") for what you use, separately from a \(m.title) subscription. The key stays in this Mac's keychain.").font(.system(size: 12.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(m == .ollama ? "Ollama is a free app that runs AI models on your own Mac. Open it, get a model that can use tools, then connect." : m == .gemini ? "This needs a key from Google AI Studio. Google has a free tier for some models, and may use what you send on it to improve its products. On a paid account it doesn't. The key stays in this Mac's keychain." : "This needs a key from your \(m == .claude ? "Claude Console" : "OpenAI platform") account. You pay \(m == .claude ? "Anthropic" : "OpenAI") for what you use, separately from a \(m.title) subscription. The key stays in this Mac's keychain.").font(.system(size: 12.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 10) {
                 if m.keyed { SecureField("Paste your key", text: $key).textFieldStyle(.roundedBorder).onSubmit { go(m) } }
                 if let u = m.page { Button(m.keyed ? "Get a key" : "Get Ollama") { NSWorkspace.shared.open(u) } }; if !m.keyed { Spacer() }
-                Button("Connect") { go(m) }.buttonStyle(.borderedProminent).disabled(busy || m.keyed && key.isEmpty); if busy { ProgressView().controlSize(.small) }
+                Button("Connect") { go(m) }.buttonStyle(MainButton()).disabled(busy || m.keyed && key.isEmpty); if busy { ProgressView().controlSize(.small) }
             }
             if let s = said { Label(s, systemImage: "exclamationmark.triangle").font(.system(size: 12.5)).foregroundStyle(Theme.ember).fixedSize(horizontal: false, vertical: true) }
         }

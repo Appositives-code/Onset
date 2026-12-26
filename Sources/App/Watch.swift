@@ -201,7 +201,7 @@ struct CompanionView: View {
     var body: some View {
         let shut = c.mood == .asleep || c.mood == .happy
         ZStack {
-            Circle().fill(LinearGradient(colors: [Theme.accent, RGB(hex: 0xffb36b).color], startPoint: .top, endPoint: .bottom)).frame(width: 25, height: 25).shadow(color: Theme.accent.opacity(0.6), radius: c.mood == .busy ? 7 : 3)
+            Circle().fill(LinearGradient(colors: [Theme.accent, RGB(hex: 0xbebebe).color], startPoint: .top, endPoint: .bottom)).frame(width: 25, height: 25).shadow(color: Theme.accent.opacity(0.6), radius: c.mood == .busy ? 7 : 3)
             HStack(spacing: 5) { ForEach(0..<2, id: \.self) { _ in Capsule().fill(.black).frame(width: 3.4, height: shut ? 1.2 : 5) } }.offset(x: c.mood == .asleep ? 0 : c.look.width, y: (c.mood == .asleep ? 1 : c.look.height) - 1.5)
             if c.mood == .asleep { Text("z").font(.system(size: 8, weight: .bold)).foregroundStyle(.white).offset(x: 15, y: -10) }
         }.scaleEffect(x: beat ? 1.05 : 1, y: beat ? 0.93 : 1, anchor: .bottom).offset(y: beat ? 1 : 0).frame(width: 44, height: 34).animation(.easeOut(duration: 0.2), value: c.look).animation(.easeInOut(duration: 0.25), value: c.mood)

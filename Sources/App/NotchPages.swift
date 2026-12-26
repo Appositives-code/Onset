@@ -10,7 +10,7 @@ struct FeatSwitch: View {
         HStack(spacing: 10) {
             label(f.title, f.blurb); Spacer()
             if t.has(f), let n = f.needs.first(where: { !Access.ok($0) }) { Button("Allow \(n.rawValue)") { Access.ask(n) }.controlSize(.small) }
-            Toggle(f.title, isOn: Binding(get: { t.has(f) }, set: { t.set(f, $0) })).labelsHidden().toggleStyle(.switch).controlSize(.small)
+            Toggle(f.title, isOn: Binding(get: { t.has(f) }, set: { t.set(f, $0) })).labelsHidden().toggleStyle(Flip())
         }
     }
 }
@@ -88,7 +88,7 @@ struct LockPage: View {
 /// A small drawing of the scene that follows every change.
 struct LockSketch: View {
     let lock: LockPrefs
-    private var art: LinearGradient { LinearGradient(colors: [Theme.ember, Color(red: 0.25, green: 0.2, blue: 0.5)], startPoint: .topLeading, endPoint: .bottomTrailing) }
+    private var art: LinearGradient { LinearGradient(colors: [Theme.ember, Color(red: 0.23, green: 0.23, blue: 0.23)], startPoint: .topLeading, endPoint: .bottomTrailing) }
     var body: some View {
         let big = lock.big && !lock.fill
         ZStack(alignment: .top) {
@@ -133,7 +133,7 @@ struct Spot: Identifiable {
         + many(.appearance, .desktop, [("Snow, rain and other effects", "weather desktop wallpaper storm autumn leaves blossom petals fireflies bubbles confetti animation")])
         + many(.appearance, .window, [("Onset's window", "glass background")])
         + many(.wallpaper, nil, [("Live wallpaper", "moving video desktop background gallery"), ("Use your own video as wallpaper", "movie mp4 mov")])
-        + many(.assistant, nil, [("Connect an AI", "claude chatgpt openai ollama jarvis key agent"), ("Model for the assistant", "ai choose")])
+        + many(.assistant, nil, [("Connect an AI", "claude chatgpt openai gemini google ollama jarvis key agent"), ("Model for the assistant", "ai choose")])
         + many(.music, nil, [("Which player to follow", "spotify apple music source"), ("Player style", "glass cover"), ("Waveform", "bars dots live visualizer"), ("Equalizer", "eq bass treble tone")])
         + many(.lock, nil, [("Lock Screen scene", "full screen cover album art"), ("Lock Screen clock", "font time face"), ("Lyrics on the Lock Screen", "sing along beside under"), ("Glass on the Lock Screen", "clear soft frosted player")])
         + many(.weather, nil, [("Town for the weather", "city location forecast")]) + many(.airdrop, nil, [("AirDrop at the edge", "share send swipe side drag"), ("Light when sending and receiving", "animation effect splash ripple receive arrive")])

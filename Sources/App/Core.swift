@@ -7,10 +7,13 @@ enum Theme {
     private static var kept: (RGB, Color)?
     static var accent: Color {
         let c = Prefs.shared.look.accent; if let k = kept, k.0 == c { return k.1 }
-        let n = pair(c.ns, c.deep.ns); kept = (c, n); return n
+        let n = pair(c.ns, c.plain ? RGB(hex: 0x1c1c1c).ns : c.deep.ns); kept = (c, n); return n
     }
-    static let ember = pair(NSColor(srgbRed: 0.96, green: 0.55, blue: 0.27, alpha: 1), NSColor(srgbRed: 0.76, green: 0.33, blue: 0.08, alpha: 1))
-    static let flare = pair(NSColor(srgbRed: 0.94, green: 0.33, blue: 0.31, alpha: 1), NSColor(srgbRed: 0.80, green: 0.17, blue: 0.16, alpha: 1))
+    /// What is written on something filled with the accent: black on white, white on a color.
+    static var onAccent: Color { let c = Prefs.shared.look.accent; return pair(c.luminance > 0.6 ? .black : .white, .white) }
+    /// Everything is black, white and gray, so a warning is told by its symbol, its words and how bright it is.
+    static let ember = pair(NSColor(white: 0.82, alpha: 1), NSColor(white: 0.25, alpha: 1))
+    static let flare = pair(.white, NSColor(white: 0.07, alpha: 1)), calm = pair(NSColor(white: 0.62, alpha: 1), NSColor(white: 0.45, alpha: 1))
     /// Text and icons, and what is written on a filled button.
     static let ink = pair(.white, NSColor(white: 0.07, alpha: 1)), paper = pair(.black, .white)
     static let dim = pair(NSColor(white: 1, alpha: 0.55), NSColor(white: 0, alpha: 0.58))
@@ -18,7 +21,7 @@ enum Theme {
     /// A cover's color, made deep enough to read on a light surface.
     static func tone(_ c: Color) -> Color { pair(NSColor(c), RGB(c).deep.ns) }
     static var spring: Animation { let l = Prefs.shared.look; return .spring(response: l.speed, dampingFraction: 1 - l.bounce) }
-    static func heat(_ c: Double) -> Color { c >= 90 ? flare : c >= 75 ? ember : accent }
+    static func heat(_ c: Double) -> Color { c >= 90 ? flare : c >= 75 ? ember : calm }
 }
 
 enum Readout: String, CaseIterable, Identifiable {
@@ -73,8 +76,8 @@ final class Prefs: ObservableObject {
     @Published var convert: ConvertPrefs { didSet { Saved.write(convert, "convert", d) } }
 
     private init() {
-        look = NotchLook.saved(d); bar = Saved.read("bar", BarLook(), d); windowSkin = Saved.read("windowSkin", Skin(.system), d)
-        launch = Saved.read("launch", LaunchPrefs(), d); convert = Saved.read("convert", ConvertPrefs(), d); lock = Saved.read("lock", LockPrefs(), d)
+        look = NotchLook.saved(d); bar = BarLook.saved(d); windowSkin = Saved.read("windowSkin", Skin(.system), d).warmed
+        launch = LaunchPrefs.saved(d); convert = Saved.read("convert", ConvertPrefs(), d); lock = Saved.read("lock", LockPrefs(), d)
         d.register(defaults: ["openOnHover": true, "replaceHUD": true, "showMedia": true, "showStats": true,
                               "showDevices": true, "deviceBattery": true, "showPower": true, "showFocus": true, "showCalendar": true,
                               "heatAlerts": true, "lockScreen": true, "allDisplays": false, "hideFullscreen": true,
