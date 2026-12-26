@@ -1,13 +1,11 @@
-Onset 3.0.5 brings live wallpapers, an assistant, a new Face Unlock and a new settings window. For the Mac app; the Windows app has not changed.
+Onset 3.0.6 adds Gemini to the assistant and makes every control black and white. For the Mac app; the Windows app has not changed.
 
 ## What's new
 
-- **An assistant.** Press Control, Option and A, say what you want, and it happens. Connect Claude or ChatGPT with your own key, or a free model on your Mac with Ollama
-- **Face Unlock is back**, built again on glance and a new face model. It knows you from the front and the sides, and nothing freezes. A good video of you could still fool it
-- **New settings**: a mountain at dusk with the time behind its peak, and everything a tab away on clear glass
-- **Live wallpapers** on the desktop and the Lock Screen: real footage, or a whole folder of your own videos. Point at one to preview it, with nothing saved
-- **Snow, rain and six more** over your wallpaper
-- **Both wheels** are clear glass, and the **AirDrop light** plays only when something is sent or arrives
+- **Gemini in the assistant.** Connect Google's Gemini with your own key, next to Claude, ChatGPT and a free model on your Mac. Google has a free tier for some models, and may use what you send on it to improve its products
+- **Black and white controls.** Buttons, switches, sliders and symbols are black, white and gray, and what you choose turns white. The mountain behind the window keeps its colors, and so does everything of yours: covers, app icons, photos and wallpapers. A color you mixed yourself stays
+
+New to 3.0.5 too? It brought live wallpapers, the assistant, a new Face Unlock and a new settings window.
 
 This version has not been run on an Apple silicon Mac yet.
 
