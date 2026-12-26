@@ -184,4 +184,4 @@ Installed copies find it, verify its checksum and its signature, and replace the
 
 The live wallpapers in the gallery are by the US National Park Service (public domain) and by ESO, ESA/Webb and ESA/Hubble (CC BY 4.0, changed so that they loop, without sound). Each one names its maker in the app, and `Sources/Art/Live.json` lists them all.
 
-Face Unlock is built on [glance](https://github.com/jonnyoo/glance) by Jonathan Zhou (MIT, in `Sources/Glance`) and the [SFace](https://github.com/opencv/opencv_zoo/tree/main/models/face_recognition_sface) model from the OpenCV Zoo (Apache 2.0, in `Sources/Model`).
+
