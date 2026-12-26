@@ -3,13 +3,13 @@
 <plist version="1.0"><dict>
 <key>CFBundleIdentifier</key><string>app.cove.Cove</string><key>CFBundleName</key><string>Onset</string><key>CFBundleDisplayName</key><string>Onset</string>
 <key>CFBundleExecutable</key><string>Onset</string><key>CFBundleIconFile</key><string>Onset</string><key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>3.0.4</string><key>CFBundleVersion</key><string>12</string><key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>CFBundleShortVersionString</key><string>3.0.5</string><key>CFBundleVersion</key><string>13</string><key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>OnsetRepository</key><string></string>
 <key>LSArchitecturePriority</key><array><string>arm64</string><string>x86_64</string></array><key>LSRequiresNativeExecution</key><true/>
 <key>LSUIElement</key><true/><key>NSHighResolutionCapable</key><true/><key>NSPrincipalClass</key><string>NSApplication</string>
 <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
 <key>NSBluetoothAlwaysUsageDescription</key><string>Onset shows when headphones and other devices connect, with their battery level.</string>
-<key>NSCalendarsFullAccessUsageDescription</key><string>Onset shows your next events in the island.</string>
+<key>NSCalendarsFullAccessUsageDescription</key><string>Onset shows your next events in the island, and adds the ones you ask the assistant for.</string>
 <key>NSLocationWhenInUseUsageDescription</key><string>Onset gets the weather for where you are. A rough position is enough.</string>
 <key>NSLocationUsageDescription</key><string>Onset gets the weather for where you are. A rough position is enough.</string>
 <key>NSDownloadsFolderUsageDescription</key><string>Onset looks for old installers you may want to remove, and can save converted files here, and shows what arrives by AirDrop.</string>
@@ -17,8 +17,10 @@
 <key>NSDocumentsFolderUsageDescription</key><string>Onset reads and saves the files you choose to convert.</string>
 <key>NSRemovableVolumesUsageDescription</key><string>Onset reads and saves the files you choose to convert.</string>
 <key>NSAudioCaptureUsageDescription</key><string>Onset listens to what your Mac is playing to move the waveform, set a volume for each app and record the screen with sound.</string>
-<key>NSCameraUsageDescription</key><string>Onset shows you the camera so you can check how you look. No picture is kept, and nothing leaves this Mac.</string>
-<key>NSMicrophoneUsageDescription</key><string>Onset records the microphone when you turn that on for a screen recording.</string>
+<key>NSCameraUsageDescription</key><string>Onset shows you the camera so you can check how you look, and looks for your face if you add it, to unlock your Mac. No picture is kept, and nothing leaves this Mac.</string>
+<key>NSMicrophoneUsageDescription</key><string>Onset records the microphone when you turn that on for a screen recording, and listens while you speak to the assistant.</string>
+<key>NSSpeechRecognitionUsageDescription</key><string>Onset turns what you say to the assistant into words, only while its microphone button is on.</string>
 <key>NSAppleEventsUsageDescription</key><string>Onset asks Finder which folder is open so it can add a new file, and to empty the Trash.</string>
 <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
+<key>NSFaceIDUsageDescription</key><string>Onset uses Touch ID to approve things when it does not recognize your face.</string>
 </dict></plist>

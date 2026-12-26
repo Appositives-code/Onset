@@ -1,5 +1,41 @@
 # Changelog
 
+## 3.0.5
+
+**Face Unlock is back, built again**
+- It is based on glance by Jonathan Zhou and a new face model, SFace. It knows you from the front and from the sides, tilted and in poor light.
+- Nothing waits on the camera any more. The camera, the looking and the window each run by themselves, so Onset stays smooth while it looks.
+- Adding your face works like on a phone: look straight, then move your head in a circle until the ring is full.
+- It turns away screens and glare around a face, and waits until you blink or turn your head a little. You can switch the waiting off. A good video of you could still fool it.
+- A camera that stops sending pictures, for example after sleep, is opened again by itself.
+- Locked apps, filling in macOS's password windows and asking for your face before a step are back too. Add your face again to use them.
+
+**An assistant**
+- Press Control, Option and A, type or say what you want, and it happens: write an email, open or quit an app, add an event, find a file, set a timer, control the music, or run any Onset tool.
+- Connect Claude or ChatGPT with your own key, or a free model on this Mac with Ollama, then choose the model. Setup asks once, and you can do it later.
+- It writes emails but never sends them, and asks before it quits an app or changes your calendar. The key stays in the keychain.
+
+**Settings**
+- A new window: a mountain at dusk with the time behind its peak, tabs of clear glass along the top, and large tiles for everything you switch on or off.
+
+**Live wallpapers**
+- A new Wallpapers tab with 24 moving wallpapers of real footage. Choose one and it downloads, loops without a jump and plays behind your icons. Only the one in use is kept.
+- Rest the pointer on a wallpaper and it plays right there. It streams, so looking around saves nothing on your Mac.
+- Your own MP4 and MOV videos work too. A file that only pretends to be a video is refused.
+- Choose a folder and every video in it shows in the gallery. The videos stay where they are. Only the one in use gets a light copy, made to fit your screen, and it goes away when you choose another.
+- It moves on the Lock Screen too. Your password field stays as macOS draws it. You can switch this off.
+- Films that already loop stay as they are, and quick ones play at up to 60 pictures a second.
+- It has no sound, and it rests in Low Power Mode, behind full screens, while the display sleeps and, if you like, on battery. Turning it off puts your own picture back.
+
+**On the desktop**
+- Snow, rain, storm, autumn leaves, blossom, fireflies, bubbles and confetti are back, built again so that they fill the whole screen. They are under Appearance, Desktop.
+
+**The wheels**
+- The app wheel and the converter's wheel share the same clear glass.
+
+**AirDrop**
+- The light plays only when you send something and when something arrives, no longer while you drag a file.
+
 ## 3.0.4
 
 **Face Unlock is gone**
