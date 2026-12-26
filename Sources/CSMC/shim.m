@@ -179,29 +179,6 @@ bool onset_display_apart(CGDirectDisplayID d, bool off) {
     return CGCompleteDisplayConfiguration(c, kCGConfigureForSession) == kCGErrorSuccess;
 }
 
-static SEL far(void) { return NSSelectorFromString(@"computeDistance:withDistanceFunction:error:"); }
-bool onset_can_know_faces(void) {
-    Class r = NSClassFromString(@"VNCreateFaceprintRequest"), p = NSClassFromString(@"VNFaceprint");
-    return [r instancesRespondToSelector:NSSelectorFromString(@"setInputFaceObservations:")] && [VNFaceObservation instancesRespondToSelector:NSSelectorFromString(@"faceprint")] && [p instancesRespondToSelector:far()] && [p conformsToProtocol:@protocol(NSSecureCoding)];
-}
-NSData *onset_face_print(CGImageRef c, CVPixelBufferRef b, VNFaceObservation *face) {
-    if (!onset_can_know_faces() || (!c && !b)) return nil;
-    @try {
-        VNRequest *r = [NSClassFromString(@"VNCreateFaceprintRequest") new]; ((void (*)(id, SEL, id))objc_msgSend)(r, NSSelectorFromString(@"setInputFaceObservations:"), @[face]);
-        VNImageRequestHandler *h = c ? [[VNImageRequestHandler alloc] initWithCGImage:c options:@{}] : [[VNImageRequestHandler alloc] initWithCVPixelBuffer:b options:@{}];
-        if (![h performRequests:@[r] error:nil]) return nil;
-        id p = ((id (*)(id, SEL))objc_msgSend)(r.results.firstObject, NSSelectorFromString(@"faceprint")); return p ? [NSKeyedArchiver archivedDataWithRootObject:p requiringSecureCoding:YES error:nil] : nil;
-    } @catch (NSException *e) { return nil; }
-}
-static id printed(NSData *d) {
-    static NSCache *kept; static dispatch_once_t once; dispatch_once(&once, ^{ kept = [NSCache new]; kept.countLimit = 64; });
-    id p = [kept objectForKey:d]; if (!p) { p = [NSKeyedUnarchiver unarchivedObjectOfClass:NSClassFromString(@"VNFaceprint") fromData:d error:nil]; if (p) [kept setObject:p forKey:d]; } return p;
-}
-float onset_face_far(NSData *a, NSData *b) {
-    if (!onset_can_know_faces()) return -1;
-    @try { id x = printed(a), y = printed(b); if (!x || !y) return -1; id n = ((id (*)(id, SEL, id, unsigned long, NSError **))objc_msgSend)(x, far(), y, 0, NULL); return [n isKindOfClass:NSNumber.class] ? [n floatValue] : -1; } @catch (NSException *e) { return -1; }
-}
-
 // AirDrop. Finding people and sending go through the same parts of macOS that its own window uses.
 typedef const void *Air;
 typedef struct { CFIndex version; void *info; const void *(*retain)(const void *); void (*release)(const void *); CFStringRef (*words)(const void *); } AirInfo;

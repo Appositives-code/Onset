@@ -3,7 +3,6 @@
 #import <Foundation/Foundation.h>
 #import <CoreGraphics/CoreGraphics.h>
 #import <ApplicationServices/ApplicationServices.h>
-#import <Vision/Vision.h>
 #import "smc.h"
 #pragma clang diagnostic ignored "-Wnullability-completeness"
 /// AirDrop's own list of who is nearby. Undocumented, so every part is looked up first and `onset_air_ready` says whether all of them are there.
@@ -41,11 +40,6 @@ bool  onset_bluetooth_get(void);
 void  onset_bluetooth_set(bool on);
 void  onset_lock_screen(void);
 bool  onset_can_lock(void);
-/// Turns a face into numbers that say who it is, with a part of Vision that Apple hasn't published. Nothing when this macOS has no such part.
-bool  onset_can_know_faces(void);
-NSData *_Nullable onset_face_print(CGImageRef _Nullable picture, CVPixelBufferRef _Nullable frame, VNFaceObservation *_Nonnull face);
-/// How far apart two faces are. The same person stays near 0. Below 0 means they can't be compared.
-float onset_face_far(NSData *_Nonnull a, NSData *_Nonnull b);
 /// Disconnects one display, or brings it back. macOS keeps it off even after the app has gone, so something has to bring it back.
 bool  onset_display_apart(CGDirectDisplayID d, bool off);
 /// Counters shared with the audio thread.
