@@ -3,7 +3,7 @@
 <plist version="1.0"><dict>
 <key>CFBundleIdentifier</key><string>app.cove.Cove</string><key>CFBundleName</key><string>Onset</string><key>CFBundleDisplayName</key><string>Onset</string>
 <key>CFBundleExecutable</key><string>Onset</string><key>CFBundleIconFile</key><string>Onset</string><key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>3.0.5</string><key>CFBundleVersion</key><string>13</string><key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>CFBundleShortVersionString</key><string>3.0.6</string><key>CFBundleVersion</key><string>14</string><key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>OnsetRepository</key><string></string>
 <key>LSArchitecturePriority</key><array><string>arm64</string><string>x86_64</string></array><key>LSRequiresNativeExecution</key><true/>
 <key>LSUIElement</key><true/><key>NSHighResolutionCapable</key><true/><key>NSPrincipalClass</key><string>NSApplication</string>

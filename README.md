@@ -22,7 +22,7 @@ Onset turns the top of your Mac's screen into a place for music, messages, files
 
 **Assistant**
 - Press a key, type or say what you want, and Onset does it: write an email, open or quit an app, add an event, find a file, set a timer, control the music, or run any Onset tool
-- Connect Claude or ChatGPT with your own key, or a free model on your Mac with Ollama, and choose the model
+- Connect Claude, ChatGPT or Gemini with your own key, or a free model on your Mac with Ollama, and choose the model
 - It never sends an email itself, and asks before it quits an app or changes your calendar
 
 **Converter**
@@ -184,4 +184,4 @@ Installed copies find it, verify its checksum and its signature, and replace the
 
 The live wallpapers in the gallery are by the US National Park Service (public domain) and by ESO, ESA/Webb and ESA/Hubble (CC BY 4.0, changed so that they loop, without sound). Each one names its maker in the app, and `Sources/Art/Live.json` lists them all.
 
-
+Face Unlock is built on [glance](https://github.com/jonnyoo/glance) by Jonathan Zhou (MIT, in `Sources/Glance`) and the [SFace](https://github.com/opencv/opencv_zoo/tree/main/models/face_recognition_sface) model from the OpenCV Zoo (Apache 2.0, in `Sources/Model`).

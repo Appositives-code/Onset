@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.0.6
+
+**Gemini in the assistant**
+- Connect Google's Gemini with your own key, next to Claude, ChatGPT and a free model on this Mac. Onset lists its models and starts with one that Google also offers in its free tier.
+- On the free tier Google may use what you send to improve its products. Onset says so before you connect.
+
+**Black and white controls**
+- Buttons, switches, sliders, dials and symbols are black, white and gray, in the window, the notch, the launcher and the assistant. What you choose turns white. The mountain behind the window keeps its colors.
+- Color is left for what is yours: covers, app icons, photos, wallpapers and the drawing tools.
+- The blue and the colored styles Onset came with turn gray. A color you mixed yourself stays.
+
 ## 3.0.5
 
 **Face Unlock is back, built again**
