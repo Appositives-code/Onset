@@ -28,14 +28,13 @@ struct FileFan: View {
         ZStack { ForEach(Array(l.enumerated().reversed()), id: \.element) { i, u in FileThumb(url: u, size: size).rotationEffect(.degrees(l.count == 1 ? 0 : Double(i) * 9 - Double(l.count - 1) * 4.5)).offset(x: l.count == 1 ? 0 : (CGFloat(i) - CGFloat(l.count - 1) / 2) * size * 0.26) } }.frame(width: size * 1.6, height: size * 1.12)
     }
 }
-extension Wheel.Mode { var hue: Hue { switch self { case .convert: return .tools; case .tools: return .island; case .actions: return .mac } } }
 extension Format { var family: String { symbol == "photo" || symbol == "square.stack" ? "Picture" : symbol == "film" ? "Video" : symbol == "waveform" ? "Sound" : symbol == "captions.bubble" ? "Subtitles" : "Document" } }
 
 // MARK: The ring
 
-/// Round pieces of glass in a ring around a larger one. The chosen piece takes on color and leans in until it runs into the middle like a drop.
+/// Choices in a ring around a larger middle, on the same pane of glass as the app wheel. A bead of light goes to the chosen one.
 struct Orbit<P: View, M: View>: View {
-    let count: Int, hover: Int?, hue: Hue
+    let count: Int, hover: Int?
     @ViewBuilder let piece: (Int, Bool) -> P
     @ViewBuilder let middle: M
     @State private var shown = false
@@ -44,32 +43,23 @@ struct Orbit<P: View, M: View>: View {
     var body: some View {
         let n = max(1, count), step = 2 * Double.pi / Double(n), d = Self.piece(n)
         ZStack {
-            Circle().fill(RadialGradient(colors: [.black.opacity(0.42), .black.opacity(0.24), .clear], center: .center, startRadius: 30, endRadius: 170))
-            GlassGroup { ZStack {
-                ForEach(0..<count, id: \.self) { i in
-                    let on = hover == i, a = Double(i) * step - .pi / 2, far: CGFloat = shown || still ? (on ? 101 : 114) : 20
-                    piece(i, on).foregroundStyle(.white).frame(width: on ? d * 1.16 : d, height: on ? d * 1.16 : d).background { if on { Circle().fill(hue.fill).opacity(0.86).padding(3) } }.modifier(Bead(on: on, hue: hue)).offset(x: cos(a) * far, y: sin(a) * far).zIndex(on ? 1 : 0)
-                }
-                middle.foregroundStyle(.white).frame(width: 108, height: 108).modifier(Bead(on: false, hue: hue))
-            } }
+            WheelGlass(size: 314, hub: 62).background { Circle().fill(.black.opacity(0.4)).blur(radius: 9).offset(y: 3).mask { Rectangle().overlay { Circle().padding(1).blendMode(.destinationOut) }.compositingGroup().padding(-13) } }
+            ForEach(0..<count, id: \.self) { i in
+                let on = hover == i, a = Double(i) * step - .pi / 2
+                piece(i, on).foregroundStyle(.white).frame(width: d, height: d).background { WheelBead(on: on) }.scaleEffect(on && !still ? 1.1 : 1).opacity(hover == nil || on ? 1 : 0.78).offset(x: cos(a) * 114, y: sin(a) * 114).zIndex(on ? 1 : 0)
+            }
+            middle.foregroundStyle(.white).frame(width: 112, height: 112)
         }
-        .frame(width: Wheel.size, height: Wheel.size).opacity(shown || still ? 1 : 0)
-        .animation(still ? nil : .spring(response: 0.28, dampingFraction: 0.72), value: hover)
-        .onAppear { withAnimation(still ? nil : .spring(response: 0.38, dampingFraction: 0.74)) { shown = true } }.environment(\.colorScheme, .dark).steadyIfNeeded()
-    }
-}
-/// One round piece of glass, and its nearest material before macOS 26.
-private struct Bead: ViewModifier {
-    let on: Bool, hue: Hue
-    func body(content: Content) -> some View {
-        if #available(macOS 26.0, *), !Effects.plain, !Island.solid { content.glassEffect(.regular.tint(on ? hue.glow.opacity(0.85) : .black.opacity(0.34)), in: Circle()) }
-        else { content.background { Circle().fill(on ? AnyShapeStyle(hue.fill) : AnyShapeStyle(Color(white: 0.1).opacity(0.94))) }.overlay { Circle().strokeBorder(.white.opacity(on ? 0.5 : 0.14), lineWidth: 1) } }
+        .shadow(color: .black.opacity(0.35), radius: 1.5, y: 0.5)
+        .frame(width: Wheel.size, height: Wheel.size).scaleEffect(shown || still ? 1 : 0.8).opacity(shown || still ? 1 : 0)
+        .animation(still ? nil : .spring(response: 0.22, dampingFraction: 0.8), value: hover)
+        .onAppear { withAnimation(still ? nil : .spring(response: 0.26, dampingFraction: 0.78)) { shown = true } }.environment(\.colorScheme, .dark).steadyIfNeeded()
     }
 }
 struct WheelView: View {
     @ObservedObject var w = Wheel.shared
     var body: some View {
-        Orbit(count: w.choices.count, hover: w.hover, hue: w.mode.hue) { i, on in
+        Orbit(count: w.choices.count, hover: w.hover) { i, on in
             if w.choices.indices.contains(i) { let c = w.choices[i]
                 if w.mode == .convert, c.id != "more" { VStack(spacing: 1) { Image(systemName: c.symbol).font(.system(size: 13, weight: .medium)); Text(c.title).font(.system(size: 12, weight: .bold)).lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.75) }.padding(5).accessibilityElement(children: .combine) }
                 else { Image(systemName: c.symbol).font(.system(size: 21, weight: .medium)).accessibilityLabel(c.title) }
@@ -87,7 +77,7 @@ struct WheelView: View {
 struct RadialView: View {
     @ObservedObject var m = RadialMenu.shared
     var body: some View {
-        Orbit(count: m.items.count, hover: m.hover, hue: .tools) { i, on in
+        Orbit(count: m.items.count, hover: m.hover) { i, on in
             if m.items.indices.contains(i) { let c = m.items[i]
                 Group { if c.target.hasPrefix("/") { Image(nsImage: NSWorkspace.shared.icon(forFile: c.target)).resizable().frame(width: 38, height: 38) } else { Image(systemName: c.symbol).font(.system(size: 21, weight: .medium)) } }.accessibilityElement().accessibilityLabel(c.name)
             }

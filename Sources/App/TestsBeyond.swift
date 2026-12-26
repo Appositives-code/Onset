@@ -5,10 +5,10 @@ import SwiftUI
 import Vision
 import WebKit
 
-/// The four tools that needed a way around: one display off, links that end, AirPlay for one app and moving covers.
-/// Nothing here touches a real display, your keychain items, this Mac's sound or anything outside it.
+/// The five tools that needed a way around: one display off, links that end, AirPlay for one app, moving covers and your face.
+/// Nothing here touches a real display, the camera, your keychain items, this Mac's sound or anything outside it.
 extension SelfTest {
-    static func beyond(_ base: URL) { let b = base.appendingPathComponent("beyond"); try! FileManager.default.createDirectory(at: b, withIntermediateDirectories: true); screens(); links(b); storage(b); cast(b); covers(); keeper() }
+    static func beyond(_ base: URL) { let b = base.appendingPathComponent("beyond"); try! FileManager.default.createDirectory(at: b, withIntermediateDirectories: true); screens(); links(b); storage(b); cast(b); covers(); door() }
     private static func until(_ s: Double = 6, _ ok: () -> Bool) { let end = Date() + s; while !ok(), Date() < end { Snapshots.pump(0.05) } }
 
     private static func screens() {
@@ -135,17 +135,87 @@ extension SelfTest {
         } else { print("SKIP splitting a cover: this Mac's Vision found nothing in front") }
     }
 
-    private static func keeper() {
+    private static func door() {
+        let me = CGRect(x: 0.4, y: 0.4, width: 0.3, height: 0.3), real = LivenessDecision.confirmed(by: .blink), fake = LivenessDecision.denied(by: .deviceDetected)
+        func run(_ r: inout DoorRule, _ n: Int, from: Double = 0, _ m: FaceKey.Match?, _ p: LivenessDecision = .pending, box: CGRect? = nil) -> [DoorRule.Say] { (0..<n).map { r.see(.init(time: from + Double($0) * 0.1, box: box ?? me, match: m, proof: p)) } }
+        var a = DoorRule(most: 3); check("your face opens it after two matches and a sign of life", run(&a, 3, .yes) == [.looking, .blink, .blink] && run(&a, 1, from: 0.3, .yes, real) == [.open])
+        var b = DoorRule(most: 3); check("one match is never enough", run(&b, 1, .yes, real) == [.looking])
+        var c = DoorRule(most: 3); check("a photo of you doesn't open it", !run(&c, 300, .yes).contains(.open) && run(&c, 9, from: 30, .yes, fake).allSatisfy { $0 == .photo } && run(&c, 1, from: 30.9, .yes, real) == [.looking])
+        var d = DoorRule(most: 3); let s = run(&d, 80, .no, real); check("a stranger never opens it, and the Mac locks after a few tries", !s.contains(.open) && s.firstIndex(of: .stranger) == 20 && s.contains(.lock), "\(s.firstIndex(of: .stranger) ?? -1) \(s.firstIndex(of: .lock) ?? -1)")
+        var e = DoorRule(most: 3); let maybe = run(&e, 200, .unsure, real); check("a face it can't be sure of neither opens it nor counts as a stranger", maybe.allSatisfy { $0 == .looking })
+        var f = DoorRule(most: 3); _ = run(&f, 5, .yes); _ = run(&f, 1, from: 0.5, .unsure); check("one miss starts the count over", f.good == 0 && run(&f, 1, from: 0.6, .yes, real) == [.looking])
+        var g = DoorRule(most: 3); _ = run(&g, 5, .yes); let far = CGRect(x: 0, y: 0, width: 0.2, height: 0.2); check("another face starts from nothing", run(&g, 1, from: 0.5, .yes, real, box: far) == [.looking]); _ = g.see(.init(time: 0.6)); check("and so does one that was away", g.good == 0)
+        var h = DoorRule(most: 3); check("a face it can't compare doesn't open it", run(&h, 60, nil, real).allSatisfy { $0 == .looking })
+        check("it says what would help", { var r = DoorRule(most: 3); return r.see(.init(time: 0, box: me, hint: .closer)) == .closer && r.see(.init(time: 0.1, box: me, hint: .light)) == .light && r.see(.init(time: 0.2)) == .nobody }())
+        // A photo or a face. The head turns and its nose stands out; a photo's nose stays flat.
+        func frame(_ i: Int, turn: Double = 0, flat: Bool = false, open: Double = 0.3, device: CGFloat? = nil) -> LivenessFrame {
+            func at(_ x: Double, _ y: Double, _ z: Double) -> CGPoint { let k = 1 + (x * sin(turn)) / 900; return CGPoint(x: 320 + (x * cos(turn) + (flat ? 0 : z) * sin(turn)) * k, y: 240 + y * k) }
+            var l: [LandmarkPoint] = []; func put(_ r: LandmarkRegion, _ p: [CGPoint]) { for (n, q) in p.enumerated() { l.append(LandmarkPoint(point: q, region: r, indexInRegion: n)) } }
+            for (r, x) in [(LandmarkRegion.leftEye, -42.0), (.rightEye, 42)] { put(r, [at(x - 18, -40, 0), at(x, -46, 0), at(x + 18, -40, 0), at(x, -34, 0)]) }
+            put(.leftEyebrow, [at(-62, -62, 0), at(-42, -68, 0), at(-22, -62, 0)]); put(.rightEyebrow, [at(22, -62, 0), at(42, -68, 0), at(62, -62, 0)]); put(.outerLips, [at(-32, 50, 0), at(0, 44, 0), at(32, 50, 0), at(0, 58, 0)]); put(.nose, [at(-12, 12, 20), at(0, 8, 42), at(12, 12, 20)]); put(.noseCrest, [at(0, -30, 12), at(0, -12, 28), at(0, 8, 42)])
+            let eyes = 84 * cos(turn); return LivenessFrame(timestamp: Date(timeIntervalSinceReferenceDate: Double(i) * 0.1), landmarks: l, interocularDistance: eyes, yaw: Float(turn), leftEyeAspectRatio: open, rightEyeAspectRatio: open, noseOffsetRatio: flat ? 0.001 * CGFloat(i % 3) : 32 * sin(turn) / eyes, hasReliableLandmarks: true, deviceOverlapFraction: device)
+        }
+        func watch(_ careful: Bool, _ l: [LivenessFrame]) -> LivenessDecision { let w = LivenessAnalyzer(); w.modeProvider = { careful ? .heavy : .light }; l.forEach { w.observe($0) }; return w.lastSnapshot.decision }
+        let still = (0..<60).map { frame($0) }, swing: (Bool) -> [LivenessFrame] = { f in (0..<40).map { frame($0, turn: 0.4 * sin(Double($0) * 0.25), flat: f) } }, wink = (0..<30).map { frame($0, open: (14...15).contains($0) ? 0.1 : 0.3) }
+        check("a still picture never passes when careful", watch(true, still) == .pending); check("a tilted photo doesn't either", !watch(true, swing(true)).isConfirmed, "\(watch(true, swing(true)))")
+        check("a turned head passes", watch(true, swing(false)).isConfirmed, "\(watch(true, swing(false)))"); check("a blink passes", watch(true, wink) == .confirmed(by: .blink)); check("closed eyes aren't a blink", watch(true, (0..<30).map { frame($0, open: $0 > 14 ? 0.1 : 0.3) }) == .pending)
+        check("a phone held up is turned away, blink or not", watch(true, wink + (30..<40).map { frame($0, device: 0.9) }).isDenied && watch(false, (0..<10).map { frame($0, device: 0.9) }).isDenied); check("without the careful check it needs three pictures", watch(false, Array(still.prefix(2))) == .pending && watch(false, Array(still.prefix(3))).isConfirmed)
+        // Learning a face: it always comes to an end, and a second person can't slip in.
+        func look(_ t: Double, _ y: Double, _ p: Double = 0, who: UInt8 = 1) -> FaceSight.Look { .init(time: t, box: me, print: Data([who]), yaw: Float(y), pitch: Float(p)) }
+        let alike: (Data, Data) -> Float = { $0 == $1 ? 0.9 : 0.1 }; var plan = FaceStudy.Plan(), at = 0.0
+        func go(_ n: Int, _ y: Double = 0, _ p: Double = 0, who: UInt8 = 1) { for _ in 0..<n { at += 0.2; plan.see(look(at, y, p, who: who), alike: alike) } }
+        go(3, 0.1, 0.1); let front = plan.step == 1; var n = 0; while !plan.over, n < 200 { n += 1; go(1, 0.1 + 0.36 * sin(Double(n) * 0.25), 0.1 + 0.25 * cos(Double(n) * 0.25)) }; let round = plan.sides.allSatisfy { $0 } && plan.all.count == 19
+        check("a head that goes around once fills every side", front && round && n < 60, "\(n) looks, \(plan.all.count) kept")
+        plan = .init(); n = 0; while !plan.over, n < 400 { n += 1; go(1) }; let stiff = plan.all.count; check("someone who can't turn their head is done too", plan.over && stiff >= FaceStudy.Plan.enough && n < 120, "\(n) looks, \(stiff) kept")
+        plan = .init(); go(1, -0.4); let turned = plan.all.isEmpty; go(3); go(2, -0.4); check("a turn to the right fills the right side", turned && plan.sides == [false, false, true, false, false, false, false, false], "\(plan.sides)")
+        plan = .init(); go(4); go(4, 0.1, who: 2); let kept = plan.all.count == 3; go(20, 0, who: 2); check("someone who steps in for a moment isn't mixed in", kept && Set(plan.all).count == 1)
+        plan = .init(known: FaceKey(prints: [Data([1]), Data([1])], limit: 0.5)); go(12, 0, who: 2); let no = plan.all.isEmpty; go(40); check("another look has to be the same person", no && plan.over && plan.all.count == 8)
+        // Two looks a known distance apart, as one number each.
+        let line: (Data, Data) -> Float = { 1 - abs(Float($0[0]) - Float($1[0])) / 100 }, base = FaceKey(prints: (100..<114).map { Data([$0]) }, limit: 0.5)
+        let same = base.learning(Data([110]), line), newer = base.learning(Data([150]), line), other = base.learning(Data([190]), line); var far2 = newer!; for x in stride(from: UInt8(156), to: 250, by: 6) { far2 = far2.learning(Data([x]), line) ?? far2 }
+        check("it learns a new look of yours, and can't be led to someone else", same == nil && newer?.late?.count == 1 && other == nil && (far2.late ?? []).allSatisfy { $0[0] <= 163 }, "\(far2.late?.map { $0[0] } ?? [])")
+        let u = FaceKey.pack([1, 0, 0]), v = FaceKey.pack([0, 1, 0]), w3 = FaceKey.pack([3, 0, 0]), key3 = FaceKey(prints: [u, u, u, u, u, v], limit: 0.5)
+        check("faces are compared by their direction", FaceKey.alike(u, w3) == 1 && FaceKey.alike(u, v) == 0 && FaceKey.alike(u, Data()) == -1 && FaceKey.alike(FaceKey.pack([.nan, 0, 0]), u) == -1); check("one odd look among yours can't let someone in", key3.near(v) < 0.3 && key3.near(u) > 0.9 && key3.match(0.5) == .yes && key3.match(0.4) == .unsure && key3.match(0.2) == .no)
+        check("the limit follows your face and stays strict", FaceKey.limit([0.9, 0.95]) == FaceKey.highest && abs(FaceKey.limit([0.8]) - 0.64) < 0.001 && FaceKey.limit([0.4]) == FaceKey.lowest && FaceKey.lowest >= 0.6 && FaceKey.other < FaceKey.lowest)
+        // When it looks on the Lock Screen.
+        var w = LockWatch(locked: 100); let soon = w.step(101, idle: 0.1), later = w.step(104, idle: 0.1), on1 = w.step(105, idle: 0.1), long = w.step(104 + LockWatch.long + 0.2, idle: 20), rest = w.step(120, idle: 30), back = w.step(130, idle: 0.2)
+        check("the Lock Screen waits a moment after you lock, looks when you touch the Mac, and gives up by itself", soon == .rest && later == .look && on1 == .rest && long == .stop && rest == .rest && back == .look)
+        w = LockWatch(locked: 100); w.slept(); let dark = w.step(103.5, idle: 60); w.woke(104); let lid = w.step(104.1, idle: 60); w.done(105); let after = w.step(105.1, idle: 3)
+        check("opening the lid is enough to be looked for, once", dark == .rest && lid == .look && after == .rest)
+        check("only macOS's own windows are ever given the password", FaceFill.apples("/System/Library/Frameworks/Security.framework/Versions/A/MachServices/SecurityAgent.bundle/Contents/MacOS/SecurityAgent") && !FaceFill.apples("/Applications/SecurityAgent.app/Contents/MacOS/SecurityAgent") && !FaceFill.apples("/System/Library/../../tmp/x") && !FaceFill.askers.contains("app.cove.Cove"))
         // Only a copy signed with Onset's certificate is let in. A test copy without it has to be turned away.
         let probe = Data("probe".utf8), wrote = Secrets.write(probe, "selftest"), back2 = Secrets.read("selftest"); if wrote { Secrets.write(nil, "selftest") }
         check("the key keeper lets in Onset and nobody else", wrote ? back2 == probe && Secrets.read("selftest") == nil : back2 == nil, wrote ? "let in" : "turned away")
-        // A copy of its own, with settings of its own. Never the one people use, because this really deletes.
-        if wrote, Bundle.main.bundleIdentifier != "app.cove.Cove" {
-            let d = UserDefaults(suiteName: "app.cove.facegone")!; d.set(true, forKey: "face.login"); Secrets.write(probe, "face2"); Secrets.write(probe, "login"); Secrets.write(probe, "selftest")
-            let had = Secrets.read("face2") == probe && Secrets.read("login") == probe, gone = Secrets.dropFace(d), again = Secrets.dropFace(d)
-            check("a face and password kept by an older version are deleted, and nothing else", had && gone && again && Secrets.read("face2") == nil && Secrets.read("login") == nil && Secrets.read("selftest") == probe && d.object(forKey: "face.login") == nil)
-            Secrets.write(nil, "selftest"); d.removePersistentDomain(forName: "app.cove.facegone")
-        } else { print("SKIP deleting an old face: this copy isn't signed with Onset's certificate") }
+        check("nothing is typed while the Mac is open", !Typist.locked && !Typist.type("never", while: { Typist.locked }))
+        check("a wrong password is noticed", LoginWord.check("") == .wrong)
+        check("the face model and both licenses are in the app", DoorEye.ready && ["glance", "SFace"].allSatisfy { Bundle.main.url(forResource: $0, withExtension: "txt", subdirectory: "Licenses") != nil })
+        // Real people from the photos that come with macOS, so no one's own pictures are used. The same man and woman are in both, on different occasions.
+        let album = "/System/Library/Templates/Data/Library/Application Support/Apple/Photos/Print Products/Previews/PhotoEssay-Large_Preview.pppreview/Contents/Resources/PhotoEssay-Large_"
+        let pics = ["64F7F0B6-AD5E-4132-98E2-94868780CDA7", "E13C7BFB-77AE-4AB7-B4D1-2693B2774D42"].compactMap { NSImage(contentsOfFile: album + $0 + ".png")?.cgImage(forProposedRect: nil, context: nil, hints: nil) }
+        if pics.count == 2, DoorEye.ready {
+            // Each as a camera would see it: near enough to fill the picture, tilted, darker, brighter, softer, off to a side.
+            let ink = CIContext(); func shot(_ c: CGImage, _ b: CGRect, _ turn: Double = 0, _ light: Double = 0, _ soft: Double = 0, _ size: Double = 1, _ x: Double = 0) -> CameraFrame? {
+                let i = CIImage(cgImage: c), k = 460 * size / b.width, out = CGRect(x: 0, y: 0, width: 1280, height: 720), to = CGAffineTransform(translationX: -b.midX, y: -(CGFloat(c.height) - b.midY)).concatenating(.init(scaleX: k, y: k)).concatenating(.init(rotationAngle: turn * .pi / 180)).concatenating(.init(translationX: 640 + x, y: 360))
+                // They stand cheek to cheek, so everyone but the one meant fades into a strong blur.
+                let near = i.clampedToExtent().transformed(by: to), only = CIFilter(name: "CIRadialGradient", parameters: ["inputCenter": CIVector(x: 640 + x, y: 360), "inputRadius0": 290 * size, "inputRadius1": 350 * size, "inputColor0": CIColor.white, "inputColor1": CIColor.black])!.outputImage!.cropped(to: out)
+                let one = near.cropped(to: out).applyingFilter("CIBlendWithMask", parameters: [kCIInputBackgroundImageKey: near.applyingGaussianBlur(sigma: 60).cropped(to: out), kCIInputMaskImageKey: only])
+                return CameraFrames.make(one.clampedToExtent().applyingFilter("CIExposureAdjust", parameters: ["inputEV": light]).applyingGaussianBlur(sigma: soft).cropped(to: out), id: 1, ink)
+            }
+            let ways: [(Double, Double, Double, Double, Double)] = [(0, 0, 0, 1, 0), (8, 0, 0, 1, 40), (-10, 0, 1, 1, -50), (0, 0.6, 0, 0.9, 0), (0, -1.5, 1, 1, 0), (6, -0.8, 2, 0.8, 60), (-6, 0.4, 0, 0.8, -60), (0, 0, 3, 1, 0)]
+            func people(_ c: CGImage) -> [CGRect] { ((try? FaceDetector.detectFaces(in: c)) ?? []).filter { $0.boundingBox.width > 50 && ($0.quality ?? 0) > 0.25 }.map(\.boundingBox) }
+            func prints(_ c: CGImage, _ b: CGRect) -> [Data] { ways.compactMap { w in shot(c, b, w.0, w.1, w.2, w.3, w.4).flatMap { FaceSight(nil, careful: false).see($0, 0).print } } }
+            let keys = people(pics[0]).compactMap { b in FaceKey.make(prints(pics[0], b)) }, later = people(pics[1]).map { (box: $0, near: prints(pics[1], $0).map { p in keys.map { $0.near(p) } }) }.filter { !$0.near.isEmpty }
+            // Which of the people known each one is, and how much the next one falls short.
+            let who = later.map { l in keys.indices.max { a, b in l.near[0][a] < l.near[0][b] } ?? -1 }, own = zip(later, who).flatMap { l, w in l.near.map { $0[w] } }.min() ?? 0, others = zip(later, who).flatMap { l, w in l.near.flatMap { n in n.indices.filter { $0 != w }.map { n[$0] } } }.max() ?? 1
+            check("real people are known in another photo, and told apart", keys.count >= 3 && later.count >= 2 && Set(who).count == later.count && zip(later, who).allSatisfy { l, w in l.near.filter { $0[w] >= keys[w].limit }.count >= ways.count - 2 } && others < FaceKey.lowest - 0.15, String(format: "%d known, %d seen, same person from %.2f, limits %.2f to %.2f, another person up to %.2f", keys.count, later.count, own, keys.map(\.limit).min() ?? 0, keys.map(\.limit).max() ?? 0, others))
+            if let w = who.first, w >= 0, let l = later.first {
+                let k = keys[w], wrong = keys[(w + 1) % keys.count]; check("a face can be kept and read back", (try? JSONDecoder().decode(FaceKey.self, from: JSONEncoder().encode(k))) == k && FaceKey.make(Array(k.prints.prefix(3))) == nil)
+                // From the first picture to the answer, the way the camera feeds it.
+                func feed(_ k: FaceKey, _ careful: Bool) -> (Set<String>, Double) { let s = FaceSight(k, careful: careful); var r = DoorRule(most: 99), l2 = Set<String>(), t = [Double](); for i in 0..<16 { guard let f = shot(pics[1], l.box, Double(i % 3)) else { continue }; let a = CACurrentMediaTime(); l2.insert("\(r.see(s.see(f, Double(i) * 0.15)))"); t.append(CACurrentMediaTime() - a) }; return (l2, t.sorted()[t.count / 2] * 1000) }
+                let quick = feed(k, false), held = feed(k, true), not = feed(wrong, false)
+                check("the whole way from picture to answer works", quick.0.contains("open") && !held.0.contains("open") && !not.0.contains("open") && not.0.contains("stranger"), "\(quick.0.sorted()) \(held.0.sorted()) \(not.0.sorted()), \(Int(quick.1)) ms a picture")
+            }
+        } else { print("SKIP telling faces apart: this macOS has no sample photos") }
         if ProcessInfo.processInfo.environment["ONSET_KEYCHAIN_TEST"] != nil { let n = "check"; check("secrets are kept, changed and deleted", Secrets.write(Data("one".utf8), n) && Secrets.write(Data("two".utf8), n) && Secrets.read(n) == Data("two".utf8) && Secrets.write(nil, n) && Secrets.read(n) == nil) }
     }
 }
@@ -178,10 +248,12 @@ enum ScreenCheck {
 }
 
 extension Snapshots {
-    /// Links, AirPlay, moving covers and switching a display off.
+    /// Adding a face, links, AirPlay, moving covers and switching a display off.
     static func beyond(_ dir: URL) {
         func pic<V: View>(_ v: V, _ w: CGFloat, _ h: CGFloat, _ n: String, dark: Bool = true, wait: Double = 0.5) { shot(v, wait: wait, CGSize(width: w, height: h), dir.appendingPathComponent(n + ".png"), dark: dark) }
         let page = Color(nsColor: .windowBackgroundColor), wall = LinearGradient(colors: [.indigo, .orange], startPoint: .topLeading, endPoint: .bottomTrailing)
+        for (i, x) in [(FaceStudy.Part.straight, 0.2, false), (.around, 0.5, false), (.done, 1, false), (.failed("Onset can't use a camera. Allow it in System Settings, or connect one."), 0, false), (.trying(.blink), 0, true), (.trying(.open), 0, true)].enumerated() { let s = FaceStudy(); s.pose(x.0, x.1); pic(FaceAdd(s: s, what: x.2 ? .trying : .new) {}.background(page), 416, 420, "z2-face-\(i)", dark: i % 2 == 0) }
+        for (n, l, saved) in [("ready", 0, true), ("password", 1, false)] { FaceDoor.shared.pose(FaceKey(prints: [], limit: 0.5)); FaceLock.shared.pose(nil, saved: saved); let nav = Nav(); nav.page = .face; pic(Shell(nav: nav), 1000, 900, "z8-face-\(n)", dark: l == 0) }; FaceDoor.shared.pose(nil); FaceLock.shared.pose(nil)
         ScreenSwitch.shared.pose([.init(id: 9, name: "Studio Display", apart: true, light: nil)], 11); pic(KeepOffCard().padding(20).background(wall), 396, 164, "z3-keep-off", wait: 0.8); pic(VStack(alignment: .leading) { ScreensOff() }.padding(20).background(page), 620, 170, "z3-off-row"); ScreenSwitch.shared.pose([], 0)
         let f = { (n: String) in LinkDesk.Share.Item(path: "/tmp/" + n, name: n, size: 48_200_000) }, now = Date()
         LinkDesk.shared.pose([.init(id: "a", key: Data(), items: [f("Holiday film.mov")], made: now.addingTimeInterval(-900), until: now.addingTimeInterval(2700), uses: 0, far: false, link: "http://mac.local", object: nil), .init(id: "b", key: Data(), items: [f("a.png"), f("b.png"), f("c.png")], made: now.addingTimeInterval(-7200), until: now.addingTimeInterval(79200), uses: 1, far: true, link: "https://storage", object: nil)])

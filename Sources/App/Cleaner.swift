@@ -156,7 +156,7 @@ final class Cleaner: ObservableObject {
         working = "Starting"; if !keepResult { result = nil; problems = []; moved = false }
         q.async { let c = CleanEngine().scan(progress: self.say); DispatchQueue.main.async { self.categories = c; self.working = nil } }
     }
-    func clean() { guard working == nil else { return }; cleanNow() }
+    func clean() { guard working == nil else { return }; FacePass.shared.ask(.clean, "Clean up files") { self.cleanNow() } }
     private func cleanNow() {
         guard working == nil else { return }
         let c = categories; working = "Cleaning"

@@ -28,7 +28,7 @@ struct SkinEditor: View {
 }
 /// The real island on a small desktop. It follows every change, and clicking opens and closes it.
 struct AppearancePage: View {
-    enum Part: String, CaseIterable, Identifiable { case notch = "Notch", bar = "Menu bar", dock = "Dock", window = "Window"; var id: String { rawValue } }
+    enum Part: String, CaseIterable, Identifiable { case notch = "Notch", bar = "Menu bar", dock = "Dock", desktop = "Desktop", window = "Window"; var id: String { rawValue } }
     @ObservedObject var p = Prefs.shared
     @ObservedObject var dock = DockTools.shared
     @State var part = Part.notch
@@ -36,8 +36,8 @@ struct AppearancePage: View {
     var body: some View {
         Scroll {
             Head(t: "Appearance")
-            Choices($part, [(.notch, "Notch", "capsule"), (.bar, "Menu bar", "menubar.rectangle"), (.dock, "Dock", "dock.rectangle"), (.window, "Window", "macwindow")])
-            switch part { case .notch: notch; case .bar: bar; case .dock: dockPart; case .window: window }
+            Choices($part, [(.notch, "Notch", "capsule"), (.bar, "Menu bar", "menubar.rectangle"), (.dock, "Dock", "dock.rectangle"), (.desktop, "Desktop", "snowflake"), (.window, "Window", "macwindow")])
+            switch part { case .notch: notch; case .bar: bar; case .dock: dockPart; case .desktop: FallPanel(); case .window: window }
         }.onAppear { dock.load() }
     }
     @ViewBuilder private var notch: some View {

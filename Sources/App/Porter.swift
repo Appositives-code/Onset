@@ -81,13 +81,4 @@ enum Secrets {
             onset_drop_old_secret(name("storage")); onset_drop_old_secret(name("face")); UserDefaults.standard.set(true, forKey: "secrets.moved")
         }
     }
-    /// Face Unlock was in Onset until 3.0.3. The face and the Mac's password it may have kept go away for good, and it tries again at the next start if the keychain says no.
-    static func forgetFace(_ d: UserDefaults = .standard) {
-        guard !KeyTap.quiet, !d.bool(forKey: "face.gone") else { return }
-        DispatchQueue.global(qos: .utility).async { if dropFace(d) { d.set(true, forKey: "face.gone") } }
-    }
-    static func dropFace(_ d: UserDefaults) -> Bool {
-        let a = write(nil, "face2"), b = write(nil, "login"); for k in ["t.face", "face.login"] { d.removeObject(forKey: k) }
-        try? FileManager.default.removeItem(at: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Onset/face.log")); return a && b
-    }
 }

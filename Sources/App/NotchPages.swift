@@ -92,7 +92,7 @@ struct LockSketch: View {
     var body: some View {
         let big = lock.big && !lock.fill
         ZStack(alignment: .top) {
-            if lock.fill { art } else { Sky(hour: 9) }
+            if lock.fill { art } else { PeakPhoto().overlay(.black.opacity(0.16)) }
             VStack(spacing: 7) {
                 VStack(spacing: -2) { Text("Tuesday 9 September").font(.system(size: 8.5, weight: .semibold)); Text("9:41").font(lock.face.font(38)) }
                 Spacer(minLength: 0)
@@ -130,10 +130,14 @@ struct Spot: Identifiable {
         many(.appearance, .notch, [("Material", "glass gradient black moonlight finish skin"), ("Accent color", "tint colour"), ("Notch size", "width height shape round scale notch"), ("Line of light", "dawn glow edge"), ("Hang from the edge", "island external display pill"), ("Outline and shadow", "border edge glow"), ("Volume and brightness style", "hud indicator bar"), ("Headphones style", "airpods animation"), ("Two at once", "split drop second activity"), ("Speed and bounce", "motion animation spring"), ("Swipe to turn pages", "gesture trackpad"), ("Trackpad taps", "haptic feedback"), ("Tabs", "pages order hide")])
         + many(.appearance, .bar, [("Color the menu bar", "background layer"), ("Hide the menu bar", "autohide"), ("Space between menu bar icons", "spacing")])
         + many(.appearance, .dock, [("Dock size and position", "left right bottom magnify"), ("Hide the Dock", "autohide"), ("Layer behind the Dock", "background glass")])
+        + many(.appearance, .desktop, [("Snow, rain and other effects", "weather desktop wallpaper storm autumn leaves blossom petals fireflies bubbles confetti animation")])
         + many(.appearance, .window, [("Onset's window", "glass background")])
+        + many(.wallpaper, nil, [("Live wallpaper", "moving video desktop background gallery"), ("Use your own video as wallpaper", "movie mp4 mov")])
+        + many(.assistant, nil, [("Connect an AI", "claude chatgpt openai ollama jarvis key agent"), ("Model for the assistant", "ai choose")])
         + many(.music, nil, [("Which player to follow", "spotify apple music source"), ("Player style", "glass cover"), ("Waveform", "bars dots live visualizer"), ("Equalizer", "eq bass treble tone")])
         + many(.lock, nil, [("Lock Screen scene", "full screen cover album art"), ("Lock Screen clock", "font time face"), ("Lyrics on the Lock Screen", "sing along beside under"), ("Glass on the Lock Screen", "clear soft frosted player")])
         + many(.weather, nil, [("Town for the weather", "city location forecast")]) + many(.airdrop, nil, [("AirDrop at the edge", "share send swipe side drag"), ("Light when sending and receiving", "animation effect splash ripple receive arrive")])
+        + many(.face, nil, [("Add your face", "face id scan recognize camera password unlock"), ("Locked apps", "face id protect app"), ("Unlock this Mac with your face", "face id lock screen touch id login"), ("Fill in password windows", "face id touch id admin prompt")])
         + many(.performance, nil, [("Fans", "cooling speed noise"), ("Quiet, Balanced and Full power", "mode turbo"), ("Graphics", "gpu switching")])
         + many(.launcher, nil, [("Launcher shortcut", "wheel grid hot corner")]) + many(.convert, nil, [("Conversion wheel", "shift drag formats")])
         + own(.island, [("Messages and notifications", "mail whatsapp previews text"), ("Charging and low battery", "power"), ("Remind me to unplug at 80%", "battery health"), ("Bluetooth devices", "headphones battery airpods"), ("Upcoming events", "calendar meeting"), ("Overheating alert", "temperature hot"), ("Focus changes", "do not disturb"), ("Replace the volume and brightness indicators", "hud keyboard light"), ("Keyboard language", "input source layout"), ("When nothing is happening", "idle left right readout")])

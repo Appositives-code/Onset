@@ -163,6 +163,8 @@ struct NotchView: View {
     private var message: Note? { if case .message(let n) = act.current, !act.locked { return n }; return nil }
     /// Headphones shown as a large card.
     private var greeting: (String, EarKind, EarPower, Bool)? { if case .ears(let n, let k, let p, let on) = act.current, look.ears == .card, !act.locked { return (n, k, p, on) }; return nil }
+    /// The Lock Screen looks for your face, large enough to see from where you sit.
+    private var scan: FaceDoor.Say? { if case .lock(true) = act.current { return FaceLock.shared.say }; return nil }
     /// How far the island reaches past a real camera, on each side.
     private var wing: CGFloat {
         guard real else { return 0 }
@@ -183,6 +185,7 @@ struct NotchView: View {
         if model.open { return CGSize(width: most, height: model.openHeight) }
         let under: CGFloat = real ? n.height : 0
         if greeting != nil { return CGSize(width: min(most, max(340, n.width + 100)), height: under + 88) }
+        if scan != nil { return CGSize(width: max(150, n.width) + lip + (real ? 24 : 0), height: n.height + 104) }
         if message != nil { return CGSize(width: min(most, max(340, n.width + 100)), height: under + 62) }
         let hide = !real && prefs.hideWhenIdle && act.current == nil && live.isEmpty && !showsStats
         if hide { return CGSize(width: n.width, height: 0) }
@@ -207,7 +210,7 @@ struct NotchView: View {
     private var whole: CGSize { let s = size; return CGSize(width: s.width, height: max(0, s.height + (s.height > 0 ? model.pull : 0))) }
     /// A notch at the edge, or fully round where it floats. Open, the corner that everything inside nests in.
     private var shape: IslandShape {
-        if hangs { return IslandShape(round: grown ? 32 : model.round + max(0, model.pull) * 0.5, flare: grown ? Self.flare : model.lip, hangs: true) }
+        if hangs { return IslandShape(round: grown || scan != nil ? 32 : model.round + max(0, model.pull) * 0.5, flare: grown ? Self.flare : model.lip, hangs: true) }
         return IslandShape(round: grown ? Island.corner : min(Island.corner, size.height / 2 + max(0, model.pull) * 0.4))
     }
     private var edge: Color? {
@@ -279,6 +282,7 @@ struct NotchView: View {
                 .opacity(on ? 1 : 0).scaleEffect(on ? 1 : 0.94, anchor: .top).allowsHitTesting(on).accessibilityHidden(!on)
         }
         if guide != nil || model.open {}
+        else if let f = scan { FaceScan(say: f).padding(.top, real ? model.notch.height + 6 : 22).frame(width: whole.width, height: whole.height, alignment: .top).transition(.opacity.combined(with: .scale(scale: 0.7, anchor: .top))) }
         else if let n = message { MessageCard(n: n, preview: prefs.messagePreviews).padding(.top, under + (real ? 4 : 10)).padding(.horizontal, 16).frame(width: whole.width, height: whole.height, alignment: .top).transition(.opacity) }
         else if let g = greeting { EarCard(name: g.0, kind: g.1, power: g.2, on: g.3).padding(.top, under + (real ? 4 : 11)).padding(.horizontal, 20).frame(width: whole.width, height: whole.height, alignment: .top).transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .top))) }
         else { Group {
@@ -380,6 +384,8 @@ struct Brief {
     var symbol = "", words = "", value = "", after = ""
     var tint = Color.white, tone = Color.white.opacity(0.62)
     var bar: Double?, ring: Int?, ear: EarKind?, faded = false
+    /// The Lock Screen looks for your face.
+    var face: FaceDoor.Say?
     var lead: CGFloat { (ear != nil ? 30 : symbol.isEmpty ? 0 : 18) + (words.isEmpty ? 0 : 5 + min(180, Island.width(words))) }
     var trail: CGFloat { (bar != nil ? 78 : 0) + (ring != nil ? 20 : 0) + (value.isEmpty ? 0 : max(bar != nil ? 24 : 0, Island.width(value)) + (bar != nil || ring != nil ? 7 : 0)) + (after.isEmpty ? 0 : 23) }
     /// How far to reach on each side of a camera, and the full width of a floating island.
@@ -406,7 +412,7 @@ extension Transient {
             if look.ears == .icon { return Brief(symbol: k.symbol, words: n, value: on ? "" : "Disconnected", after: on && p.lowest == nil ? "checkmark.circle.fill" : "", ring: on ? p.lowest : nil) }
             return Brief(value: on ? "" : "Off", after: on && p.lowest == nil ? "checkmark.circle.fill" : "", ring: on ? p.lowest : nil, ear: k, faded: !on)
         case .focus(let n, let s, let on): return Brief(symbol: s, words: n, value: on ? "On" : "Off", tint: Theme.accent)
-        case .lock(let l): return Brief(symbol: l ? "lock.fill" : "lock.open.fill")
+        case .lock(let l): var b = Brief(symbol: l ? "lock.fill" : "lock.open.fill"); if l { b.face = FaceLock.shared.say }; return b
         case .event(let title, let m): return Brief(symbol: "calendar", words: title, value: "in \(m) min", tint: Theme.accent)
         case .heat(let c): return Brief(symbol: "thermometer.high", words: "Hot CPU", value: Prefs.shared.temp(c), tint: Theme.flare, tone: Theme.flare)
         case .timerDone(let m): return Brief(symbol: "timer", words: "Time's up", value: m > 0 ? "\(m) min" : "Done", tint: Theme.ember)
@@ -430,6 +436,7 @@ struct BriefRow: View {
     private var lead: some View {
         HStack(spacing: 5) {
             if let k = b.ear { EarSpin(kind: k).frame(width: 30, height: 24).opacity(b.faded ? 0.45 : 1).accessibilityLabel("\(k.title) \(b.faded ? "disconnected" : "connected")") }
+            else if let f = b.face { FaceMark(say: f, size: 18).frame(width: 18) }
             else if !b.symbol.isEmpty { Image(systemName: b.symbol).morphs().foregroundStyle(b.tint).frame(width: 18) }
             if !b.words.isEmpty { Text(b.words).truncationMode(.tail) }
         }

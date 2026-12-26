@@ -1,29 +1,67 @@
 import AppKit
 import SwiftUI
 
-/// The window's frame: the places on the left and the page beside them, on one sheet that is black at the top and melts into glass, as the notch does.
+/// The window's frame: tabs in a capsule of clear glass along the top, the pages of a tab as chips under it, and your wallpaper behind it all.
 struct Shell: View {
     @ObservedObject var nav: Nav
     @ObservedObject var prefs = Prefs.shared
     @ObservedObject private var book = PermitBook.shared
     @ObservedObject private var net = Online.shared
     @State var query = ""
+    @State private var finding = false
     @FocusState private var searching: Bool
     @Namespace private var space
-    static let side: CGFloat = 188
+    /// Read here so the window is drawn again when Reduce Transparency changes.
+    @Environment(\.accessibilityReduceTransparency) private var plain
+    private var place: Page.Place? { Page.places.first { $0.pages.contains(nav.page) } }
     var body: some View {
-        let hue = nav.page.hue
-        HStack(spacing: 0) {
-            sidebar.frame(width: Self.side)
-            page.environment(\.page, nav.page).environment(\.hue, hue).environment(\.turn) { p in go(p) }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        ZStack(alignment: .top) {
+            if nav.page == .home { HomePage(nav: nav).environment(\.page, .home).environment(\.hue, Page.home.hue) } else {
+                VStack(spacing: 0) {
+                    Color.clear.frame(height: 72)
+                    if let l = place, l.pages.count > 1 { HStack(spacing: 8) { ForEach(l.pages) { p in PageChip(title: p.word, symbol: p.symbol, badge: badge(p), on: p == nav.page) { go(p) } } }.padding(.bottom, 10) }
+                    page.environment(\.page, nav.page).environment(\.hue, nav.page.hue).environment(\.turn) { p in go(p) }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .mask { VStack(spacing: 0) { LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 12); Color.black } }
+                }
+            }
+            top.padding(.horizontal, 20).padding(.top, 16)
         }
-        .background { ZStack { SkinFill(skin: prefs.windowSkin); if prefs.windowSkin.finish == .system { FrostSheet() } } }
+        .overlay(alignment: .top) { if finding, !query.trimmingCharacters(in: .whitespaces).isEmpty { found.padding(.top, 62).transition(.opacity) } }
+        .background { if prefs.windowSkin.finish == .system { if plain || Island.solid { HomePage.floor } else { VistaView() } } else { SkinFill(skin: prefs.windowSkin) } }
+        .environment(\.colorScheme, .dark)
         .ignoresSafeArea().tint(Theme.accentDeep).accentColor(Theme.accentDeep)
-        .background { Button("Search") { searching = true }.keyboardShortcut("f").opacity(0).accessibilityHidden(true) }
+        .background { Button("Search") { look(true) }.keyboardShortcut("f").opacity(0).accessibilityHidden(true) }
+    }
+    /// Close at the left, the tabs with the gear beside them in the middle, search at the right.
+    private var top: some View {
+        ZStack {
+            HStack(spacing: 10) { Color.clear.frame(width: 44, height: 1); if finding { field } else { tabs }
+                GlassRound(symbol: Page.gear.symbol, name: Page.gear.name, on: Page.gear.pages.contains(nav.page), badge: nil) { if !Page.gear.pages.contains(nav.page) { go(.settings) } } }
+            HStack { GlassRound(symbol: "xmark", name: "Close the window") { MainWindow.shared.close() }; Spacer(); GlassRound(symbol: finding ? "arrow.uturn.backward" : "magnifyingglass", name: finding ? "Close the search" : "Search") { look(!finding) } }
+        }.frame(height: 44).environment(\.colorScheme, .dark)
+    }
+    private var tabs: some View {
+        HStack(spacing: 0) { ForEach(Page.tabs) { l in
+            let on = l.pages.contains(nav.page)
+            Button { if !on { go(l.pages[0]) } } label: {
+                Text(l.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(on ? .black : .white).lineLimit(1).fixedSize().padding(.horizontal, 15).frame(height: 36)
+                    .background { if on { Capsule().fill(.white).matchedGeometryEffect(id: "tab", in: space) } }.contentShape(Capsule())
+            }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+        } }.padding(4).background { GlassSheet(corner: 22) }.environment(\.colorScheme, .dark)
+    }
+    private var field: some View {
+        HStack(spacing: 9) { Image(systemName: "magnifyingglass").opacity(0.7); TextField("", text: $query, prompt: Text("Search every setting").foregroundStyle(.white.opacity(0.6))).textFieldStyle(.plain).focused($searching).onSubmit { if let s = Spot.find(query).first { open(s) } }.onExitCommand { look(false) }.accessibilityLabel("Search") }
+            .font(.system(size: 14, weight: .medium)).foregroundStyle(.white).padding(.horizontal, 17).frame(width: 440, height: 44).background { GlassSheet(corner: 22) }.environment(\.colorScheme, .dark).onAppear { searching = true }
+    }
+    private func look(_ on: Bool) { withAnimation(Island.calm ? nil : .easeOut(duration: 0.16)) { finding = on; if !on { query = ""; searching = false } }; if on { searching = true } }
+    private func go(_ p: Page) { withAnimation(Island.calm ? nil : .spring(response: 0.32, dampingFraction: 0.9)) { nav.find = ""; nav.page = p } }
+    private var found: some View {
+        ScrollView(showsIndicators: false) { VStack(alignment: .leading, spacing: 1) { results }.padding(8) }.frame(width: 440).frame(maxHeight: 380).fixedSize(horizontal: false, vertical: true)
+            .background { ZStack { RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Color(white: 0.11).opacity(0.97)); Rim(corner: 24) } }.shadow(color: .black.opacity(0.4), radius: 22, y: 10).environment(\.colorScheme, .dark)
     }
     @ViewBuilder private var page: some View {
         switch nav.page {
-        case .home: HomePage(nav: nav)
+        case .home: EmptyView()
         case .activity: ActivityPage()
         case .temperature: TemperaturePage()
         case .performance: PerformancePage()
@@ -34,6 +72,9 @@ struct Shell: View {
         case .lock: LockPage()
         case .weather: WeatherPage()
         case .airdrop: AirPage()
+        case .face: FacePage()
+        case .assistant: AssistantPage()
+        case .wallpaper: WallpaperPage()
         case .utilities: UtilitiesPage()
         case .convert: ConvertPage()
         case .launcher: LauncherPage()
@@ -41,29 +82,6 @@ struct Shell: View {
         case .permissions: PermissionsPage()
         case .settings: SettingsPage()
         }
-    }
-    private var sidebar: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 7) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField("Search", text: $query).textFieldStyle(.plain).focused($searching).onSubmit { if let s = Spot.find(query).first { open(s) } }.onExitCommand { query = ""; searching = false }
-                if !query.isEmpty { Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel("Clear the search") }
-            }.font(.system(size: 13)).padding(.horizontal, 11).frame(height: 30).background(Color.primary.opacity(0.07), in: Capsule())
-            ScrollView(showsIndicators: false) { VStack(alignment: .leading, spacing: 1) { if query.trimmingCharacters(in: .whitespaces).isEmpty { pages } else { results } }.padding(.bottom, 8) }
-        }.padding(.leading, 14).padding(.trailing, 6).padding(.top, 46).padding(.bottom, 6).frame(maxHeight: .infinity, alignment: .top)
-    }
-    private var pages: some View { ForEach(Array(Page.areas.enumerated()), id: \.offset) { i, a in VStack(alignment: .leading, spacing: 1) { ForEach(a) { row($0) } }.padding(.top, i == 0 ? 0 : 15) } }
-    private func go(_ p: Page) { withAnimation(Island.calm ? nil : .easeOut(duration: 0.16)) { nav.find = ""; nav.page = p } }
-    private func row(_ l: Page.Place) -> some View {
-        let on = l.pages.contains(nav.page)
-        return Button { if !on { go(l.pages[0]) } } label: {
-            HStack(spacing: 9) {
-                Image(systemName: l.symbol).font(.system(size: 13.5, weight: .medium)).frame(width: 21); Text(l.name); Spacer(minLength: 0)
-                if let n = l.pages.compactMap(badge).first { Text(n).font(.system(size: 11, weight: .semibold)).monospacedDigit().foregroundStyle(Theme.accentDeep) }
-            }
-            .font(.system(size: 13, weight: on ? .semibold : .regular)).foregroundStyle(.primary.opacity(on ? 1 : 0.72)).padding(.horizontal, 9).frame(height: 29)
-            .background { if on { RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(0.13)).matchedGeometryEffect(id: "pill", in: space) } }.contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
     }
     /// What needs a look: permissions that switched-on features are waiting for, and an update.
     private func badge(_ p: Page) -> String? {
@@ -83,16 +101,7 @@ struct Shell: View {
             }.buttonStyle(.plain)
         }
     }
-    private func open(_ s: Spot) { withAnimation(.easeOut(duration: 0.2)) { nav.go(s); query = "" }; searching = false }
-}
-/// The sheet the pages lie on. In the dark it is black where the window meets the menu bar and lets more of the desktop through further down. Without see-through windows it is a plain page.
-struct FrostSheet: View {
-    @Environment(\.colorScheme) private var scheme
-    private static let night = LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black.opacity(0.94), location: 0.16), .init(color: .black.opacity(0.74), location: 0.45), .init(color: .black.opacity(0.52), location: 1)], startPoint: .top, endPoint: .bottom)
-    var body: some View {
-        if Island.solid { scheme == .dark ? Color(red: 0.07, green: 0.07, blue: 0.075) : Color(nsColor: .windowBackgroundColor) }
-        else { ZStack { Behind(kind: scheme == .dark ? .hudWindow : .sidebar); if scheme == .dark { Self.night } else { Color.white.opacity(0.34) } }.allowsHitTesting(false).accessibilityHidden(true) }
-    }
+    private func open(_ s: Spot) { withAnimation(.easeOut(duration: 0.2)) { nav.go(s); query = ""; finding = false }; searching = false }
 }
 /// What is chosen, as a piece of clear glass.
 struct GlassPill: View {

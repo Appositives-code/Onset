@@ -68,7 +68,7 @@ enum Island {
         s.isEmpty ? 0 : ceil((s as NSString).size(withAttributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: size, weight: w)]).width) + 1
     }
     /// The Mac's own switch for people who want solid surfaces.
-    static var solid: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency }
+    static var solid: Bool { KeyTap.quiet && ProcessInfo.processInfo.environment["ONSET_SOLID"] != nil || NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency }
     static var calm: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 }
 

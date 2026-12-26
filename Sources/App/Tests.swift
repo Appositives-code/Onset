@@ -47,9 +47,9 @@ enum SelfTest {
     /// All of it, or one part, so the parts can run side by side: `core`, `convert`, `living`, `beyond` or `edge`.
     static func run(_ part: String? = nil) {
         KeyTap.quiet = true // a check must never make macOS ask for something
-        if let part, ["convert", "living", "edge", "beyond"].contains(part) {
+        if let part, ["convert", "living", "edge", "beyond", "mind", "sky", "film"].contains(part) {
             let b = FileManager.default.temporaryDirectory.appendingPathComponent("onset-test-\(UUID().uuidString)"); try! FileManager.default.createDirectory(at: b, withIntermediateDirectories: true); defer { try? FileManager.default.removeItem(at: b) }
-            if part == "convert" { converting(b) } else if part == "edge" { edge(b) } else if part == "beyond" { beyond(b) } else { living(b) }
+            if part == "convert" { converting(b) } else if part == "edge" { edge(b) } else if part == "beyond" { beyond(b) } else if part == "mind" { mind() } else if part == "film" { films() } else if part == "sky" { let w = Skyfall.sheet(NSScreen.main!.frame, FallPrefs(kind: .snow, amount: 0.5, wind: 0.15)); w.orderFrontRegardless(); Snapshots.pump(16); w.orderOut(nil) } else { living(b) }
             print(failed == 0 ? "ALL PASSED" : "\(failed) FAILED"); return
         }
         let fm = FileManager.default, r = SMC.shared.read()
@@ -472,6 +472,17 @@ enum Snapshots {
         if want("more") { island(dir, song) }
         if want("work") { workshop(dir) }
         if want("beyond") { beyond(dir) }
+        if want("mind") {
+            let a = Assistant.shared, t = Tools.shared, was = (t.mind, t.fall); defer { t.mind = was.0; t.fall = was.1; a.clear() }
+            func panel(_ n: String) { shot(AssistantView().background { Desktop() }, wait: 0.6, CGSize(width: Assistant.size.width, height: Assistant.size.height), dir.appendingPathComponent("m-\(n).png"), dark: true) }
+            func page(_ n: String) { shot(AssistantPage().background(Color(white: 0.12)), CGSize(width: 800, height: 760), dir.appendingPathComponent("m-page-\(n).png"), dark: true) }
+            t.mind = MindPrefs(); panel("0-none"); page("none")
+            t.mind = MindPrefs(maker: .claude, model: "a", models: [MindModel(id: "a", name: "Claude Opus 5.6"), MindModel(id: "b", name: "Claude Haiku 5.5")]); panel("1-new"); page("connected")
+            a.pose([.init(who: .you, text: "Email Sam that I'm running ten minutes late"), .init(who: .does, text: "Writing “Running a little late”")], busy: true); panel("2-busy")
+            a.pose([.init(who: .you, text: "Email Sam that I'm running ten minutes late"), .init(who: .does, text: "Writing “Running a little late”"), .init(who: .says, text: "The email is open and ready. Read it and press Send."), .init(who: .you, text: "And quit Music")], busy: true, question: "Quit Music?"); panel("3-ask")
+            a.pose([.init(who: .you, text: "Open my notes"), .init(who: .wrong, text: "Claude can't be reached. Check your internet connection.")]); panel("4-wrong")
+            t.fall.kind = .snow; shot(FallPanel().padding(20).background(Color(white: 0.12)), wait: 1.2, CGSize(width: 760, height: 900), dir.appendingPathComponent("m-fall.png"), dark: true)
+        }
         guard want("pages") || want("dark") else { return }; let nav = Nav(); Launcher.shared.apps = AppEntry.scan(["/System/Applications"])
         for p in Page.allCases { nav.page = p; if p == .uninstaller { Uninstaller.shared.load(); pump(0.8) }
             for d in [false, true] where want(d ? "dark" : "pages") { shot(Shell(nav: nav), CGSize(width: 1000, height: 710), dir.appendingPathComponent("w-\(p.rawValue)\(d ? "-dark" : "").png"), dark: d) } }
@@ -773,6 +784,8 @@ enum LiveCheck {
         Outputs.shared.refresh(); pump(0.6); print("INFO outputs \(Outputs.shared.list.map(\.name)), launcher shortcut taken \(Launcher.shared.shortcutFailed), real glass \(Glass.native != nil)")
         NotchManager.shared.locked(); pump(0.6)
         ck("lock layer accepts the notch", onscreen(c.panel))
+        do { let small = c.model.shape; FaceLock.shared.pose(.looking); Activities.shared.present(.lock(true), for: 9); pump(1); let big = c.model.shape; pic("live-face-looking"); FaceLock.shared.pose(.blink); Activities.shared.present(.lock(true), for: 9); pump(0.8); pic("live-face-blink"); FaceLock.shared.pose(.opening); Activities.shared.present(.lock(true), for: 9); pump(1.2); pic("live-face-known")
+            ck("the face scan is large on the Lock Screen", big.height > small.height + 80, "\(small) to \(big)"); FaceLock.shared.pose(nil); Activities.shared.dismiss(); pump(0.6) }
         c.setOpen(true); ck("cannot be opened while locked", !c.model.open)
         Activities.shared.present(.device(name: "Private", symbol: "x", battery: nil, connected: true)); pump(0.2)
         ck("device names hidden while locked", Activities.shared.current?.kind != "device")
@@ -896,11 +909,11 @@ extension SelfTest {
         // The tour
         let store = UserDefaults(suiteName: "app.cove.devcheck.tour")!; store.removePersistentDomain(forName: "app.cove.devcheck.tour"); defer { store.removePersistentDomain(forName: "app.cove.devcheck.tour") }
         let tour = Tour(store); tour.needed = { [.accessibility, .calendar] }; tour.begin(); var seen: [String] = []; while let s = tour.step, seen.count < 20 { seen.append(s.key); tour.next() }
-        check("the tour asks only for what was chosen, then ends", seen == ["hello", "look", "features", "permit.accessibility", "permit.calendar", "swipe", "click", "pages", "ready"] && tour.step == nil, seen.joined(separator: " "))
+        check("the tour asks only for what was chosen, then ends", seen == ["hello", "look", "features", "mind", "permit.accessibility", "permit.calendar", "swipe", "click", "pages", "ready"] && tour.step == nil, seen.joined(separator: " "))
         check("finishing it is remembered", store.bool(forKey: "welcomed") && store.string(forKey: "tour.at") == nil)
-        tour.begin(); tour.next(); tour.next(); tour.next(); tour.next(); let again = Tour(store); again.needed = tour.needed
+        tour.begin(); tour.next(); tour.next(); tour.next(); tour.next(); tour.next(); let again = Tour(store); again.needed = tour.needed
         check("opening the app again returns to the same step", again.resume() && again.step?.key == "permit.calendar", again.step?.key ?? "none")
-        again.back(); check("back goes to the permission before", again.step == .permit(.accessibility)); again.back(); check("and then to the features", again.step == .features); again.end()
+        again.back(); check("back goes to the permission before", again.step == .permit(.accessibility)); again.back(); check("and then to the question about an AI", again.step == .mind); again.back(); check("and then to the features", again.step == .features); again.end()
         tour.begin(); tour.back(); check("the tour can't go back past its start", tour.step == .hello)
 
         workshop(base)
@@ -963,7 +976,7 @@ extension SelfTest {
         check("zipping leaves the files alone", fm.fileExists(atPath: a.path) && fm.fileExists(atPath: b.path))
     }
 
-    /// What the links share, and the side for AirDrop.
+    /// What the links share, the side for AirDrop and Face Unlock.
     /// Scripts, new files, chat downloads, radial groups, zooming on clicks, sound without a picture and words on pictures.
     static func workshop(_ base: URL) {
         let fm = FileManager.default, d = base.appendingPathComponent("workshop"); try! fm.createDirectory(at: d, withIntermediateDirectories: true)
@@ -1056,14 +1069,24 @@ extension SelfTest {
             print("INFO AirDrop list", onset_air_ready())
         }
         do {
-            let v = LightView(frame: NSRect(x: 0, y: 0, width: 1440, height: 900)); v.fit(left: false); let dark = v.lit; v.near(0.5, 300); let far = v.lit; v.open(420); v.follow(500); let at = v.height; v.take(500, strong: true); Snapshots.pump(0.1); v.shut(); Snapshots.pump(0.4)
-            check("the light opens for a file, follows it and goes out again", !dark && far && at == 500 && !v.lit)
-            let s = AirLight.shared; s.near(0, 0); s.ready(NSRect(x: -4000, y: -4000, width: 800, height: 600), left: true); let had = s.on; s.near(0.4, 200); s.shut(); Snapshots.pump(1.5); check("and its window goes with it", had && !s.on)
+            let v = LightView(frame: NSRect(x: 0, y: 0, width: 1440, height: 900)); v.fit(left: false); let dark = v.lit; v.open(420); let at = v.height, lit = v.lit; v.take(500); let moved = v.height; Snapshots.pump(0.1); v.shut(); Snapshots.pump(0.4)
+            check("the light opens where the file goes, and goes out again", !dark && lit && at == 420 && moved == 500 && !v.lit)
+            let s = AirLight.shared, far = NSRect(x: -4000, y: -4000, width: 800, height: 600), desk = AirDesk.shared; let before = s.on; desk.pose([], out: true); desk.hover(.hold, 1); desk.drop([URL(fileURLWithPath: "/tmp")], on: .hold); let quiet = !s.on; desk.pose([], out: false)
+            check("dragging a file and letting go on the side plays no light", !before && quiet)
+            s.play(far, left: true, at: 200, beside: false); let had = s.on; Snapshots.pump(3.2); check("sending plays it once, and its window goes with it", had && !s.on)
             let d = base.appendingPathComponent("arrivals"); try! FileManager.default.createDirectory(at: d, withIntermediateDirectories: true); try! Data("old".utf8).write(to: d.appendingPathComponent("old.txt")); var got: [String] = []; let c = AirCatch(); c.start(d) { got += $0.map(\.lastPathComponent) }; Snapshots.pump(0.4)
             func mark(_ n: String, _ agent: String) { var u = base.appendingPathComponent(n); try! Data("x".utf8).write(to: u); var v = URLResourceValues(); v.quarantineProperties = [kLSQuarantineAgentNameKey as String: agent]; try? u.setResourceValues(v); try! FileManager.default.moveItem(at: u, to: d.appendingPathComponent(n)) }
             mark("photo.heic", "sharingd"); mark("web.zip", "Safari"); try! Data("mine".utf8).write(to: d.appendingPathComponent("mine.txt")); Snapshots.pump(1.4); c.stop()
             check("only what AirDrop brought counts as arrived", got == ["photo.heic"], "\(got)")
         }
+
+        // Face Unlock
+        var p = FacePrefs(); check("Onset asks for a face only once it knows one", FaceUse.allCases.allSatisfy { FacePass.wants($0, p, known: true) && !FacePass.wants($0, p, known: false) })
+        p.off = [FaceUse.clean.rawValue]; check("each use can be switched off by itself", !FacePass.wants(.clean, p, known: true) && FacePass.wants(.installs, p, known: true)); p.on = false; check("and all of them at once", !FacePass.wants(.installs, p, known: true))
+        check("one look counts for as long as you say", FacePass.fresh(100, 130, keep: 1) && !FacePass.fresh(100, 161, keep: 1) && !FacePass.fresh(100, 100.1, keep: 0) && !FacePass.fresh(100, 90, keep: 5))
+        p = FacePrefs(on: true, off: [], apps: ["com.example.notes", "com.apple.finder", "app.cove.Cove"], keep: 1); check("a locked app opens only for you, and the way out never locks", FaceApps.locked("com.example.notes", p, open: false) && !FaceApps.locked("com.example.notes", p, open: true) && !FaceApps.locked("com.apple.finder", p, open: false) && !FaceApps.locked("app.cove.Cove", p, open: false) && !FaceApps.locked("com.example.other", p, open: false))
+        do { var went = false; FacePass.shared.ask(.clean, "") { went = true }; check("without a face nothing is held up", went); var opened = false; FacePass.shared.check("", { opened = true }); check("a check that can't be made never lets anyone through", !opened) }
+
     }
 }
 
@@ -1167,11 +1190,12 @@ extension Snapshots {
             for (i, t) in [0.0, 0.6, 0.72, 0.86, 1.05, 1.4].enumerated() where served != nil {
                 d.pose(l, out: false); let box = NSView(frame: NSRect(origin: .zero, size: full)), back = NSHostingView(rootView: Desktop()), v = LightView(frame: box.bounds), side = NSHostingView(rootView: AirSide()); back.sizingOptions = []; side.sizingOptions = []; back.frame = box.bounds; side.frame = NSRect(x: full.width - AirLayout.room, y: 0, width: AirLayout.room, height: full.height)
                 let w = NSWindow(contentRect: box.bounds, styleMask: .borderless, backing: .buffered, defer: false); w.setFrameOrigin(NSPoint(x: -5000, y: -5000)); w.isReleasedWhenClosed = false; box.wantsLayer = true; [back, v, side].forEach(box.addSubview); w.contentView = box; w.orderFrontRegardless(); v.fit(left: false); pump(0.4)
-                v.near(0.75, 420); pump(0.3)
-                if t > 0 { let z = Date(); v.open(420); withAnimation(AirLayout.spring) { d.pose(l, over: .person("c"), out: true) }; var gone = false; while Date().timeIntervalSince(z) < t { if !gone, Date().timeIntervalSince(z) > 0.62 { gone = true; v.take(448, strong: true) }; RunLoop.main.run(until: Date().addingTimeInterval(0.004)) } }
+                if t > 0 { let z = Date(); v.open(420); withAnimation(AirLayout.spring) { d.pose(l, over: .person("c"), out: true) }; var gone = false; while Date().timeIntervalSince(z) < t { if !gone, Date().timeIntervalSince(z) > 0.62 { gone = true; v.take(448) }; RunLoop.main.run(until: Date().addingTimeInterval(0.004)) } }
                 if let p = served?(w, 0) { try? NSBitmapImageRep(cgImage: p).representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent("f-light-\(i).png")) }; w.contentView = nil; w.close()
             }
             d.pose([], out: false)
+            let g = FacePass.shared; func face(_ n: String) { shot(FaceAsk().frame(width: 420, height: 360).background { Desktop() }, wait: 0.7, CGSize(width: 420, height: 360), dir.appendingPathComponent("f-face-\(n).png"), dark: true) }
+            g.pose(.looking, "", up: false); face("0-rest"); g.pose(.looking, "Install Sample App"); face("1-look"); g.pose(.blink, "Install Sample App"); face("2-blink"); g.pose(.stranger, "Turn on camera", stuck: true); face("3-stranger"); g.pose(.opening, "Update Onset to 3.0.2"); face("4-known"); g.pose(.looking, "", up: false)
         }
         Media.shared.apply([:]); do { let m = NotchModel(notch: CGSize(width: 193, height: 26), real: false, hangs: true); m.open = true; shot(NotchView(model: m, close: {}).background { Desktop() }, CGSize(width: 420, height: 210), dir.appendingPathComponent("f-player-0-empty.png"), dark: true); _ = m }
         shot(HStack { Helper(size: 18); Spacer() }.padding(.horizontal, 12).frame(width: 273, height: 27).background(.black), CGSize(width: 300, height: 50), dir.appendingPathComponent("f-helper.png"), dark: true); song(true)

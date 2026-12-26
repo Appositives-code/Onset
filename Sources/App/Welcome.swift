@@ -5,10 +5,10 @@ import SwiftUI
 final class Tour: ObservableObject {
     static let shared = Tour()
     enum Step: Equatable {
-        case hello, look, features, permit(Permit), swipe, click, pages, ready
+        case hello, look, features, mind, permit(Permit), swipe, click, pages, ready
         var key: String { if case .permit(let p) = self { return "permit." + p.rawValue }; return "\(self)" }
         /// How tall its contents are.
-        var height: CGFloat { switch self { case .hello: return 170; case .look: return 196; case .features: return 279; case .permit: return 228; case .swipe, .pages: return 190; case .click: return 0; case .ready: return 132 } }
+        var height: CGFloat { switch self { case .hello: return 170; case .look: return 196; case .features: return 279; case .mind: return 212; case .permit: return 228; case .swipe, .pages: return 190; case .click: return 0; case .ready: return 132 } }
         /// The width of a step shown on the small, closed island.
         var small: CGFloat? { self == .click ? 158 : nil }
     }
@@ -26,7 +26,7 @@ final class Tour: ObservableObject {
     @discardableResult func resume() -> Bool {
         guard let k = d.string(forKey: "tour.at") else { return false }
         if k.hasPrefix("permit."), let p = Permit(rawValue: String(k.dropFirst(7))) { go(p.state == .on ? after(p) : .permit(p)); return true }
-        let all: [Step] = [.hello, .look, .features, .swipe, .click, .pages, .ready]; go(all.first { $0.key == k } ?? .hello); return true
+        let all: [Step] = [.hello, .look, .features, .mind, .swipe, .click, .pages, .ready]; go(all.first { $0.key == k } ?? .hello); return true
     }
     private func ask(from i: Int) -> Step? { let all = Permit.allCases, want = needed(); return all[i...].first { want.contains($0) && !passed.contains($0.rawValue) }.map { .permit($0) } }
     private func after(_ p: Permit) -> Step { ask(from: Permit.allCases.firstIndex(of: p)! + 1) ?? .swipe }
@@ -35,7 +35,8 @@ final class Tour: ObservableObject {
         switch step {
         case .hello: go(.look)
         case .look: go(.features)
-        case .features: passed = []; go(ask(from: 0) ?? .swipe)
+        case .features: go(.mind)
+        case .mind: passed = []; go(ask(from: 0) ?? .swipe)
         case .permit(let p): passed.insert(p.rawValue); go(after(p))
         case .swipe: go(.click)
         case .click: go(.pages)
@@ -49,10 +50,11 @@ final class Tour: ObservableObject {
         switch step {
         case .look: go(.hello)
         case .features: go(.look)
+        case .mind: go(.features)
         case .permit(let p):
             let all = Permit.allCases, i = all.firstIndex(of: p)!, want = needed()
-            if let q = all[..<i].last(where: { want.contains($0) }) { passed.remove(q.rawValue); go(.permit(q)) } else { go(.features) }
-        case .swipe: go(.features)
+            if let q = all[..<i].last(where: { want.contains($0) }) { passed.remove(q.rawValue); go(.permit(q)) } else { go(.mind) }
+        case .swipe: go(.mind)
         case .pages: go(.swipe)
         case .ready: go(.pages)
         default: break
@@ -99,7 +101,7 @@ struct Offer: Identifiable {
         pref("Music", "music.note", \.showMedia), pref("Volume keys", "speaker.wave.2", \.replaceHUD), pref("Notifications", "bell", \.showMessages),
         pref("Calendar", "calendar", \.showCalendar), tools("Weather", "cloud.sun", [.weather]), pref("Headphones", "airpodspro", \.showDevices),
         tools("Windows", "macwindow", bundle("Windows")), tools("Capture", "camera.viewfinder", bundle("Capture")), tools("App volumes", "slider.vertical.3", [.mixer]),
-        tools("Writing", "text.cursor", bundle("Writing")), tools("Assistants", "brain", [.agents])]
+        tools("Writing", "text.cursor", bundle("Writing")), tools("AI usage", "brain", [.agents])]
 }
 
 struct TourView: View {
@@ -128,6 +130,13 @@ struct TourView: View {
                 title("What should Onset do?", "You can change all of this later.")
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 7), count: 4), spacing: 7) { ForEach(Offer.all) { offer($0) } }
                 Spacer(minLength: 0); steps()
+            case .mind:
+                let m = tools.mind
+                title(m.ready ? "\(m.maker.title) is connected" : "Connect an AI?", m.ready ? "Press \(tools.shortcuts["assistant.open"]?.text ?? "the shortcut") anywhere and say what you want." : "Then press a key, say what you want, and Onset does it: write an email, open an app, add an event.")
+                HStack(spacing: 7) { ForEach(Maker.real) { x in let on = m.ready && m.maker == x
+                    Button { Haptic.tap(); MainWindow.shared.show(.assistant) } label: { VStack(spacing: 5) { Image(systemName: x.symbol).font(.system(size: 16)).frame(height: 20); Text(x.title).font(.system(size: 12, weight: .semibold)); Text(on ? "Connected" : x.note).font(.system(size: 10)).opacity(0.7) }.foregroundStyle(on ? Theme.paper : Theme.ink).lineLimit(1).minimumScaleFactor(0.8).padding(.horizontal, 4).frame(maxWidth: .infinity).frame(height: 74).tile(on, corner: 16) }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : []) } }
+                Spacer(minLength: 0)
+                HStack(spacing: 10) { round("chevron.left", "Back") { Tour.shared.back() }; if m.ready { Button("Next") { Tour.shared.next() }.buttonStyle(GlassButton(main: true)).keyboardShortcut(.defaultAction) } else { Button("Not now") { Tour.shared.next() }.buttonStyle(GlassButton()) } }
             case .permit(let p): permit(p)
             case .swipe:
                 title("Put it away", "Swipe up with two fingers, right here."); FingerDemo(way: .up); Spacer(minLength: 0)

@@ -73,7 +73,7 @@ private struct Pick<V: Hashable & Identifiable>: View {
 private struct Slide: View {
     let t: String, r: ClosedRange<Double>, say: (Double) -> String; @Binding var v: Double
     init(_ t: String, _ v: Binding<Double>, _ r: ClosedRange<Double>, _ say: @escaping (Double) -> String) { self.t = t; _v = v; self.r = r; self.say = say }
-    var body: some View { HStack { Text(t).font(.system(size: 12.5)); Spacer(); Slider(value: $v, in: r).frame(width: 150).controlSize(.small).accessibilityLabel(t); Text(say(v)).font(.system(size: 11.5)).monospacedDigit().foregroundStyle(.secondary).frame(width: 62, alignment: .trailing) } }
+    var body: some View { HStack { Text(t).font(.system(size: 12.5)); Spacer(); WhiteBar(name: t, v: $v, r: r).frame(width: 150); Text(say(v)).font(.system(size: 11.5)).monospacedDigit().foregroundStyle(.secondary).frame(width: 62, alignment: .trailing) } }
 }
 struct Count: View {
     let t: String, r: ClosedRange<Int>, say: (Int) -> String; @Binding var v: Int
@@ -273,6 +273,7 @@ private struct ToolOptionsView: View {
         case .appUpdates: Count("Check every", $t.tools.updateDays, 1...30) { $0 == 1 ? "day" : "\($0) days" }; Apps("Skip", $t.tools.updateSkip); go("Open in Utilities") { MainWindow.shared.show(.utilities) }
         case .autoClean: Count("Every", $t.tools.cleanEvery, 1...60) { $0 == 1 ? "day" : "\($0) days" }; Text("Only app caches and logs, and only while the Mac is idle.").font(.system(size: 11.5)).foregroundStyle(.secondary)
         case .trashWatch: Text("Needs Full Disk Access to see the Trash.").font(.system(size: 11.5)).foregroundStyle(.secondary); go("Allow access") { openPrivacy("Privacy_AllFiles") }
+        case .assistant: go("Choose who answers") { MainWindow.shared.show(.assistant) }
         default: EmptyView()
         }
     }

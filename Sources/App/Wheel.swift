@@ -225,5 +225,5 @@ final class ConvertDesk: ObservableObject {
     }
 }
 func slide(_ t: String, _ b: Binding<Double>, _ r: ClosedRange<Double>, _ shown: String) -> some View {
-    HStack { Text(t).font(.system(size: 13)); Spacer(minLength: 20); Slider(value: b, in: r).frame(width: 190).accessibilityLabel(t); Text(shown).font(.system(size: 12)).monospacedDigit().foregroundStyle(.secondary).frame(width: 52, alignment: .trailing) }
+    HStack { Text(t).font(.system(size: 13)); Spacer(minLength: 20); WhiteBar(name: t, v: b, r: r).frame(width: 190); Text(shown).font(.system(size: 12)).monospacedDigit().foregroundStyle(.secondary).frame(width: 52, alignment: .trailing) }
 }

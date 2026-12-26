@@ -22,13 +22,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         m.addItem(.separator()); m.addItem(withTitle: "Quit Onset", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         s.menu = m; item = s
         let main = NSMenu(), a = NSMenuItem(); main.addItem(a); a.submenu = NSMenu()
-        a.submenu!.addItem(withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"); a.submenu!.addItem(withTitle: "Quit Onset", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        a.submenu!.addItem(withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"); a.submenu!.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m"); a.submenu!.addItem(withTitle: "Quit Onset", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         let e = NSMenuItem(), em = NSMenu(title: "Edit"); main.addItem(e); e.submenu = em
         em.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z"); em.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "Z"); em.addItem(.separator())
         em.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x"); em.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c"); em.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v"); em.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         NSApp.mainMenu = main
         Footprint.start(); Stats.shared.start(); Battery.shared.start(); Volume.shared.start(); Media.shared.start(); Power.shared.start(); CalendarStore.shared.start()
         Inbox.shared.start(); Online.shared.start(); Clipboard.shared.refresh(); Switches.shared.refresh(); if UserDefaults.standard.bool(forKey: "welcomed") { Startup.permitted() }; Cords.shared.start(); KeyTap.shared.refresh(); NotchManager.shared.start(); Backdrops.shared.start(); Parting.wallpaper(); Launcher.newShortcut(); Launcher.shared.start(); Tools.shared.begin(); InputWatch.shared.refresh(); MenuRoom.shared.refresh()
+        LiveWall.shared.start(); Skyfall.shared.start()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { if !Tour.shared.resume(), !UserDefaults.standard.bool(forKey: "welcomed") { Tour.shared.begin() } }
         if UserDefaults.standard.string(forKey: "tour.at") != nil { return }
         if Updater.justUpdated { MainWindow.shared.nav.tab = .about; MainWindow.shared.show(.settings) }
@@ -60,7 +61,7 @@ let args = CommandLine.arguments
 // Before anything else: the guard that puts displays back if Onset goes away.
 if args.count > 1, args[1] == "--sentry" { Sentry.wait(Array(args.dropFirst(2))) }
 if args.count > 1, args[1] == "--display" { guard args.count == 4, let d = UInt32(args[3]) else { exit(2) }; Sentry.change(args[2] == "on", d) }
-if args.count > 1, ["--self-test", "--snapshots", "--live-check", "--idle-check", "--motion-check", "--memory-check", "--tools-check", "--fan-check"].contains(args[1]) { // keep every line, and say where a crash happened
+if args.count > 1, ["--self-test", "--snapshots", "--live-check", "--idle-check", "--motion-check", "--memory-check", "--wall-check", "--tools-check", "--fan-check"].contains(args[1]) { // keep every line, and say where a crash happened
     setvbuf(stdout, nil, _IOLBF, 0)
     for s in [SIGABRT, SIGSEGV, SIGBUS, SIGILL, SIGTRAP] { signal(s) { n in print("crashed with signal \(n)"); Thread.callStackSymbols.prefix(48).forEach { print($0) }; signal(n, SIG_DFL); raise(n) } }
 }
@@ -71,6 +72,7 @@ if args.count > 1, args[1] == "--live-check" { LiveCheck.run() }
 if args.count > 1, args[1] == "--idle-check" { LiveCheck.idle() }
 if args.count > 1, args[1] == "--motion-check" { LiveCheck.motion() }
 if args.count > 1, args[1] == "--memory-check" { LiveCheck.memory() }
+if args.count > 2, args[1] == "--wall-check" { LiveCheck.wall(URL(fileURLWithPath: args[2]), Array(args.dropFirst(3))) }
 if args.count > 1, args[1] == "--two-windows" { QuitCheck.windows() }
 // The same lines as "sudo powermetrics --samplers smc", to compare the two.
 if args.count > 1, args[1] == "--temps" { let r = SMC.shared.read(); print(String(format: "Fan: %g rpm\nCPU die temperature: %.2f C\nGPU die temperature: %.2f C", r.fans.first?.rpm ?? 0, r.cpu ?? 0, r.gpu ?? 0)); exit(0) }

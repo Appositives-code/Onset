@@ -226,6 +226,7 @@ final class SpeedTest: ObservableObject {
 extension Act {
     private static func k(_ c: Int, _ m: Int) -> Shortcut { Shortcut(code: UInt32(c), mods: UInt32(m)) }
     static let more: [Act] = [
+        Act(id: "assistant.open", title: "Open the assistant", feat: .assistant, usual: k(0, ctlBit | optBit)) { Assistant.shared.toggle() },
         Act(id: "bar.open", title: "Open the command bar", feat: .commandBar, usual: k(11, ctlBit | optBit)) { CommandBar.shared.toggle() },
         Act(id: "ring.open", title: "Open the radial menu", feat: .radial, usual: k(15, ctlBit | optBit)) { RadialMenu.shared.toggle() },
         Act(id: "notes.open", title: "Show the scratchpad", feat: .scratchpad, usual: k(45, ctlBit | optBit)) { Scratchpad.shared.toggle() },

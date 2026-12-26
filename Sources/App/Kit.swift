@@ -30,47 +30,36 @@ struct Glyph: View {
     let symbol: String; var size: CGFloat = 26, on = true
     var body: some View { Image(systemName: symbol).font(.system(size: size * 0.6, weight: .medium)).foregroundStyle(on ? AnyShapeStyle(hue.ink) : AnyShapeStyle(.secondary)).frame(width: size, height: size).accessibilityHidden(true) }
 }
-/// The top of a page. Pages that belong together stand next to each other as large words, and a click goes from one to the next.
+/// The top of a page: its name in bold, and what it is about running on from it.
 struct Head<E: View>: View {
-    @Environment(\.page) private var page
-    @Environment(\.turn) private var turn
     let t: String, d: String; let end: E
     init(t: String, d: String = "", @ViewBuilder end: () -> E) { self.t = t; self.d = d; self.end = end() }
-    private var near: [Page] { page.flatMap { p in Page.places.first { $0.pages.contains(p) } }?.pages ?? [] }
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 14) {
-            VStack(alignment: .leading, spacing: 4) {
-                if near.count > 1 { HStack(spacing: 20) { ForEach(near) { p in Word(p: p, on: p == page) { turn(p) } } } } else { Text(t).font(.system(size: 25, weight: .bold)).accessibilityAddTraits(.isHeader) }
-                if !d.isEmpty { Text(d).font(.system(size: 12.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
-            }
+        HStack(alignment: .center, spacing: 14) {
+            (Text(d.isEmpty ? t : t + ". ").foregroundStyle(.primary) + Text(d).foregroundStyle(.primary.opacity(0.68))).font(.system(size: 25, weight: .bold)).lineSpacing(2).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
             Spacer(minLength: 12); end
-        }.padding(.bottom, 6)
-    }
-    private struct Word: View {
-        let p: Page, on: Bool, go: () -> Void
-        @State private var over = false
-        var body: some View { Button(action: go) { Text(p.word).font(.system(size: 25, weight: .bold)).foregroundStyle(.primary.opacity(on ? 1 : over ? 0.6 : 0.32)).contentShape(Rectangle()) }.buttonStyle(.plain).onHover { over = $0 }.animation(.easeOut(duration: 0.12), value: over).accessibilityAddTraits(on ? [.isSelected, .isHeader] : []) }
+        }.padding(.bottom, 4)
     }
 }
 extension Head where E == EmptyView { init(t: String, d: String = "") { self.init(t: t, d: d) { EmptyView() } } }
 
 struct Scroll<C: View>: View {
     @ViewBuilder let c: () -> C
-    var body: some View { ScrollView { VStack(alignment: .leading, spacing: 14, content: c).padding(.leading, 26).padding(.trailing, 30).padding(.top, 34).padding(.bottom, 30).frame(maxWidth: 860, alignment: .leading).frame(maxWidth: .infinity) } }
+    var body: some View { ScrollView { VStack(alignment: .leading, spacing: 14, content: c).padding(.leading, 26).padding(.trailing, 30).padding(.top, 14).padding(.bottom, 30).frame(maxWidth: 860, alignment: .leading).frame(maxWidth: .infinity) } }
 }
-/// What belongs together, on one quiet tone. No line around it: a line is for what is chosen.
+/// What belongs together, on one dark pane with a bright rim. It is drawn, not real glass, so a long page scrolls smoothly.
 struct CardBack: ViewModifier {
-    var corner: CGFloat = 13, on = false
+    var corner: CGFloat = 24, on = false
     @Environment(\.colorScheme) private var scheme
     @Environment(\.hue) private var hue
     func body(content: Content) -> some View {
         let s = RoundedRectangle(cornerRadius: corner, style: .continuous)
-        content.background { s.fill(scheme == .dark ? Color.white.opacity(0.07) : Color.white.opacity(0.66)) }.overlay { if on { s.strokeBorder(hue.ink, lineWidth: 2).allowsHitTesting(false) } }
+        content.background { if scheme == .dark { s.fill(.black.opacity(0.24)); s.fill(LinearGradient(colors: [.white.opacity(0.13), .white.opacity(0.05)], startPoint: .top, endPoint: .bottom)); Rim(corner: corner, strength: 0.75) } else { s.fill(.white.opacity(0.75)) } }.overlay { if on { s.strokeBorder(hue.ink, lineWidth: 2).allowsHitTesting(false) } }
     }
 }
-extension View { func card(_ corner: CGFloat = 13, on: Bool = false) -> some View { modifier(CardBack(corner: corner, on: on)) } }
+extension View { func card(_ corner: CGFloat = 24, on: Bool = false) -> some View { modifier(CardBack(corner: corner, on: on)) } }
 struct Panel<C: View>: View {
-    var pad: CGFloat = 16
+    var pad: CGFloat = 20
     @ViewBuilder let c: () -> C
     var body: some View { VStack(alignment: .leading, spacing: 11, content: c).padding(pad).frame(maxWidth: .infinity, alignment: .leading).card() }
 }
@@ -137,10 +126,10 @@ struct Choices<V: Hashable>: View {
         HStack(spacing: 2) { ForEach(all, id: \.0) { x, n, s in
             let on = v == x
             Button { withAnimation(.spring(response: 0.32, dampingFraction: 0.9)) { v = x } } label: {
-                HStack(spacing: 6) { if let s { Image(systemName: s) }; Text(n).lineLimit(1) }.font(.system(size: 12.5, weight: on ? .semibold : .medium)).foregroundStyle(.primary.opacity(on ? 1 : 0.7))
-                    .padding(.horizontal, 13).frame(maxWidth: .infinity).frame(height: 28).background { if on { GlassPill(corner: 14).matchedGeometryEffect(id: "pill", in: space) } }.contentShape(Capsule())
+                HStack(spacing: 6) { if let s { Image(systemName: s) }; Text(n).lineLimit(1) }.font(.system(size: 12.5, weight: on ? .semibold : .medium)).foregroundStyle(on ? Color.black : .primary.opacity(0.85))
+                    .padding(.horizontal, 13).frame(maxWidth: .infinity).frame(height: 32).background { if on { Capsule().fill(.white).shadow(color: .black.opacity(0.15), radius: 2, y: 1).matchedGeometryEffect(id: "pill", in: space) } }.contentShape(Capsule())
             }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
-        } }.padding(3).background(Color.primary.opacity(0.07), in: Capsule())
+        } }.padding(4).background { Capsule().fill(Color.primary.opacity(0.09)); Rim(corner: 20, strength: 0.7) }
     }
 }
 

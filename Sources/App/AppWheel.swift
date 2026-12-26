@@ -55,13 +55,13 @@ struct AppWheelView: View {
     var body: some View {
         let apps = l.ringApps, g = AppRing(apps.count), on = l.cursor.flatMap { apps.indices.contains($0) ? $0 : nil }
         ZStack {
-            // Glass rounds its own corners a little differently from a circle, so it is made larger and cut to shape. Darkening it keeps the name readable on a bright screen.
-            SkinFill(skin: prefs.launch.skin).overlay(Color.black.opacity([.clear, .frosted].contains(prefs.launch.skin.finish) ? 0.28 : 0)).frame(width: g.edge * 2 + 60, height: g.edge * 2 + 60).frame(width: g.edge * 2, height: g.edge * 2).clipShape(Circle())
-                .overlay(Circle().strokeBorder(.white.opacity(0.14), lineWidth: 1)).shadow(color: .black.opacity(0.35), radius: 14, y: 5)
+            // Any other material you chose for the launcher stays. Glass rounds its own corners a little differently from a circle, so those are made larger and cut to shape.
+            Group { if prefs.launch.skin.finish.glass { WheelGlass(size: g.edge * 2, hub: g.hole - 8) } else { SkinFill(skin: prefs.launch.skin).frame(width: g.edge * 2 + 60, height: g.edge * 2 + 60).frame(width: g.edge * 2, height: g.edge * 2).clipShape(Circle()).overlay(Circle().strokeBorder(.white.opacity(0.14), lineWidth: 1)) } }
+                .background { Circle().fill(.black.opacity(0.4)).blur(radius: 14).offset(y: 5).mask { Rectangle().overlay { Circle().padding(1).blendMode(.destinationOut) }.compositingGroup().padding(-40) } }
             ForEach(Array(apps.enumerated()), id: \.element.id) { i, a in
                 let p = g.point(i), me = on == i
                 Image(nsImage: l.icon(a)).resizable().interpolation(.high).frame(width: 50, height: 50)
-                    .background(Circle().fill(.white.opacity(me ? 0.2 : 0)).frame(width: 72, height: 72))
+                    .background { WheelBead(on: me).frame(width: 72, height: 72) }
                     .scaleEffect(me && !still ? 1.16 : 1).opacity(on == nil || me ? 1 : 0.72).offset(x: p.x, y: -p.y)
                     .accessibilityElement().accessibilityLabel(l.title(a.id)).accessibilityAddTraits(.isButton).accessibilityAction { l.open(a) }
             }

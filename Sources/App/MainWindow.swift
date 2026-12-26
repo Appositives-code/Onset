@@ -3,23 +3,28 @@ import ServiceManagement
 import SwiftUI
 
 enum Page: String, CaseIterable, Identifiable {
-    case home, activity, temperature, performance, cleaner, uninstaller, appearance, music, lock, weather, airdrop, features, utilities, convert, launcher, permissions, settings
+    case home, activity, temperature, performance, cleaner, uninstaller, appearance, music, lock, weather, airdrop, wallpaper, face, assistant, features, utilities, convert, launcher, permissions, settings
     var id: String { rawValue }
-    var title: String { self == .lock ? "Lock Screen" : self == .airdrop ? "AirDrop" : rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
-    var symbol: String { ["home": "sun.horizon", "permissions": "hand.raised", "music": "music.note", "lock": "lock", "weather": "cloud.sun", "airdrop": "dot.radiowaves.left.and.right", "features": "switch.2", "utilities": "wrench.and.screwdriver", "convert": "arrow.triangle.2.circlepath", "launcher": "square.grid.3x3", "appearance": "paintbrush", "activity": "waveform.path.ecg", "temperature": "thermometer.medium", "performance": "gauge.with.dots.needle.50percent", "cleaner": "trash", "uninstaller": "xmark.bin", "settings": "slider.horizontal.3"][rawValue]! }
-    /// A line in the sidebar, and the pages behind it.
+    var title: String { self == .lock ? "Lock Screen" : self == .airdrop ? "AirDrop" : self == .face ? "Face Unlock" : rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
+    var symbol: String { ["home": "sun.horizon", "permissions": "hand.raised", "music": "music.note", "lock": "lock", "weather": "cloud.sun", "airdrop": "dot.radiowaves.left.and.right", "face": "faceid", "assistant": "sparkles", "wallpaper": "photo.fill", "features": "switch.2", "utilities": "wrench.and.screwdriver", "convert": "arrow.triangle.2.circlepath", "launcher": "square.grid.3x3", "appearance": "paintbrush", "activity": "waveform.path.ecg", "temperature": "thermometer.medium", "performance": "gauge.with.dots.needle.50percent", "cleaner": "trash", "uninstaller": "xmark.bin", "settings": "slider.horizontal.3"][rawValue]! }
+    /// A tab along the top, and the pages behind it.
     struct Place: Identifiable { let name: String, symbol: String, pages: [Page]; var id: String { name } }
-    static let areas: [[Place]] = [
-        [Place(name: "Home", symbol: "sun.horizon", pages: [.home])],
-        [Place(name: "Notch", symbol: "rectangle.topthird.inset.filled", pages: [.appearance, .music, .weather]), Place(name: "Lock Screen", symbol: "lock", pages: [.lock]), Place(name: "AirDrop", symbol: "dot.radiowaves.left.and.right", pages: [.airdrop])],
-        [Place(name: "This Mac", symbol: "laptopcomputer", pages: [.activity, .temperature, .performance]), Place(name: "Clean up", symbol: "trash", pages: [.cleaner, .uninstaller]), Place(name: "Convert", symbol: "arrow.triangle.2.circlepath", pages: [.convert]), Place(name: "Tools", symbol: "wrench.and.screwdriver", pages: [.features, .utilities, .launcher])],
-        [Place(name: "Settings", symbol: "gearshape", pages: [.settings, .permissions])]]
-    static let places = areas.flatMap { $0 }
+    static let tabs = [
+        Place(name: "Home", symbol: "sun.horizon", pages: [.home]),
+        Place(name: "Notch", symbol: "rectangle.topthird.inset.filled", pages: [.appearance, .music, .weather, .airdrop]),
+        Place(name: "Wallpapers", symbol: "photo", pages: [.wallpaper]),
+        Place(name: "Lock Screen", symbol: "lock", pages: [.lock, .face]),
+        Place(name: "This Mac", symbol: "laptopcomputer", pages: [.activity, .temperature, .performance, .cleaner, .uninstaller]),
+        Place(name: "Tools", symbol: "wrench.and.screwdriver", pages: [.features, .convert, .utilities, .launcher]),
+        Place(name: "Assistant", symbol: "sparkles", pages: [.assistant])]
+    /// Behind the round button beside the tabs.
+    static let gear = Place(name: "Settings", symbol: "gearshape.fill", pages: [.settings, .permissions])
+    static let places = tabs + [gear]
     /// Its name next to the pages it belongs with.
     var word: String { switch self { case .appearance: return "Look"; case .settings: return "General"; case .features: return "All tools"; default: return title } }
-    var hue: Hue { switch self { case .home: return .home; case .activity, .temperature, .performance, .cleaner, .uninstaller: return .mac; case .appearance, .music, .lock, .weather, .airdrop: return .island; case .features, .utilities, .convert, .launcher: return .tools; case .permissions, .settings: return .onset } }
+    var hue: Hue { switch self { case .home: return .home; case .activity, .temperature, .performance, .cleaner, .uninstaller: return .mac; case .appearance, .music, .lock, .weather, .airdrop, .wallpaper: return .island; case .assistant, .features, .utilities, .convert, .launcher: return .tools; case .face, .permissions, .settings: return .onset } }
     /// The ones worth a line in the menu bar menu.
-    static let menu = allCases.filter { ![.music, .lock, .weather, .airdrop, .permissions].contains($0) }
+    static let menu = allCases.filter { ![.music, .lock, .weather, .airdrop, .face, .permissions].contains($0) }
 }
 final class Nav: ObservableObject {
     @Published var page: Page = .home
@@ -36,27 +41,28 @@ final class MainWindow: NSObject, NSWindowDelegate {
     let nav = Nav(); private var win: NSWindow?, counted = false, closedAt = Date.distantPast
     func show(_ p: Page? = nil) {
         if let p { nav.find = ""; nav.page = p }
+        Vista.shared.load()
         if win == nil {
-            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 710), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1060, height: 740), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
             w.title = "Onset"; w.titlebarAppearsTransparent = true; w.titleVisibility = .hidden; w.isReleasedWhenClosed = false
-            w.contentMinSize = NSSize(width: 860, height: 540); w.delegate = self; w.contentView = NSHostingView(rootView: Shell(nav: nav)); w.center(); win = w; restyle()
+            w.contentMinSize = NSSize(width: 900, height: 560); [.closeButton, .miniaturizeButton, .zoomButton].forEach { w.standardWindowButton($0)?.isHidden = true }; w.isMovableByWindowBackground = false; w.delegate = self; w.contentView = NSHostingView(rootView: Shell(nav: nav)); w.center(); win = w; restyle()
         }
         if let w = win, !(w.contentView is NSHostingView<Shell>) { w.contentView = NSHostingView(rootView: Shell(nav: nav)) }
         if !counted { counted = true; Stats.shared.watchers += 1 } // a window in the Dock isn't visible but was counted already
         NSApp.setActivationPolicy(.regular); win?.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true)
     }
-    /// Every skin but Standard is kept dark enough for light text.
+    /// The window is always dark enough for white words.
     func restyle() {
-        guard let w = win else { return }; let f = Prefs.shared.windowSkin.finish, glass = f.glass || f == .system && !Island.solid
+        guard let w = win else { return }; let f = Prefs.shared.windowSkin.finish, glass = f.glass
         w.isOpaque = !glass; w.backgroundColor = glass ? .clear : .windowBackgroundColor
-        w.appearance = f == .system ? nil : NSAppearance(named: .darkAqua)
+        w.appearance = NSAppearance(named: .darkAqua)
     }
     func windowWillClose(_ n: Notification) { if counted { counted = false; Stats.shared.watchers -= 1 }; NSApp.setActivationPolicy(.accessory); closedAt = Date()
         DispatchQueue.main.asyncAfter(deadline: .now() + 60) { [weak self] in guard let self, Date().timeIntervalSince(self.closedAt) > 55 else { return }; self.letGo(); Footprint.trim() }
     }
     func close() { win?.close() }
     /// The window stays, so it opens where it was. Its pages are built again when needed.
-    func letGo() { guard let w = win, !w.isVisible, !w.isMiniaturized else { return }; w.contentView = NSView() }
+    func letGo() { guard let w = win, !w.isVisible, !w.isMiniaturized else { return }; w.contentView = NSView(); Vista.shared.drop() }
 }
 
 extension Theme {
@@ -132,11 +138,15 @@ enum SettingsFile {
 /// What changed, told in the app itself.
 enum News {
     static let items: [(String, String, String)] = [
+        ("faceid", "Your face opens your Mac", "Look at the Lock Screen and it opens. Onset can fill in macOS's password windows too, once you click."),
         ("speedometer", "A lighter notch", "It opens as you point at it, moves smoothly, and Onset does far less work in the background."),
         ("lock", "A clear Lock Screen", "Your wallpaper stays in view. The cover, a glass player and large words sit right on it."),
-        ("dot.radiowaves.left.and.right", "AirDrop at the edge", "The whole side of the screen opens for a file, and light ripples across it when you send and when something arrives."),
+        ("dot.radiowaves.left.and.right", "AirDrop at the edge", "The whole side of the screen opens for a file, and light plays when you send and when something arrives."),
         ("cloud.sun", "Weather at a glance", "The next hours in one row, or the whole day with wind, rain and the sun's path."),
-        ("macwindow", "New settings", "Half as many places to look, and black that melts into glass, like the notch.")]
+        ("sparkles", "An assistant", "Connect Claude, ChatGPT or a free AI on this Mac, press a key, and tell it what to do."),
+        ("photo.fill", "Live wallpapers", "Real mountains, oceans and stars moving on your desktop, or a video of your own."),
+        ("snowflake", "Snow on your desktop", "Snow, rain, autumn leaves and more, over your wallpaper."),
+        ("macwindow", "New settings", "A mountain at dusk, the time behind its peak, and everything a tab away on clear glass.")]
 }
 struct SettingsPage: View {
     enum Part: String, CaseIterable { case island = "Notch", behavior = "Behavior", timer = "Timer", backup = "Backup", about = "About" }
@@ -203,11 +213,11 @@ struct SettingsPage: View {
     }
     @ViewBuilder private var backup: some View {
         Panel {
-            HStack { label("Settings file", "Every setting, shortcut, note and snippet, to keep or to move to another Mac"); Spacer(); Button("Import…") { note = SettingsFile.open() ?? note }; Button("Export…") { note = SettingsFile.export() ?? note } }.controlSize(.small)
+            HStack { label("Settings file", "Every setting, shortcut, note and snippet, to keep or to move to another Mac"); Spacer(); Button("Import…") { FacePass.shared.ask(.settings, "Import settings") { note = SettingsFile.open() ?? note } }; Button("Export…") { note = SettingsFile.export() ?? note } }.controlSize(.small)
             Divider()
             HStack { label("Start over", "Turns every tool off and puts all settings back. Your notes and snippets stay."); Spacer(); if before != nil { Button("Undo") { if let b = before { _ = tools.load(b); before = nil; note = "Your settings are back." } } }; Button("Reset…") { sure = true } }.controlSize(.small)
             if let n = note { Text(n).font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
-        }.alert("Put every setting back?", isPresented: $sure) { Button("Reset", role: .destructive) { before = tools.file(); let u = SettingsFile.keep(); tools.reset(); note = u == nil ? "Settings are back to how Onset starts out." : "Settings are back to how Onset starts out. A copy of yours is in Backups." }; Button("Cancel", role: .cancel) {} } message: { Text("A copy of your settings is saved first, so you can bring them back.") }
+        }.alert("Put every setting back?", isPresented: $sure) { Button("Reset", role: .destructive) { FacePass.shared.ask(.settings, "Reset every setting") { before = tools.file(); let u = SettingsFile.keep(); tools.reset(); note = u == nil ? "Settings are back to how Onset starts out." : "Settings are back to how Onset starts out. A copy of yours is in Backups." } }; Button("Cancel", role: .cancel) {} } message: { Text("A copy of your settings is saved first, so you can bring them back.") }
         Panel { HStack { label("Introduction", "The hello, the first steps and the short tour, in the notch"); Spacer(); Button("Show again") { Tour.shared.begin() }.controlSize(.small) }; Divider(); HStack { label("Backups", "Copies put aside before a reset or an import. The last ten stay."); Spacer(); Button("Show in Finder") { try? FileManager.default.createDirectory(at: SettingsFile.folder, withIntermediateDirectories: true); NSWorkspace.shared.open(SettingsFile.folder) }.controlSize(.small) } }
     }
     @ViewBuilder private var about: some View {
@@ -227,7 +237,7 @@ struct SettingsPage: View {
             Group2("What's new")
             ForEach(Array(News.items.enumerated()), id: \.offset) { i, x in if i > 0 { Divider().padding(.leading, 42) }; HStack(alignment: .top, spacing: 12) { Glyph(symbol: x.0, size: 30); label(x.1, x.2) } }
         }
-        Panel { Group2("Private by default"); Text("Onset has no accounts, tracking or ads. It goes online only for things you switch on or start: the forecast, words for songs, app updates, Homebrew, the speed test, and its own check for a new version.").font(.system(size: 12.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+        Panel { Group2("Private by default"); Text("Onset has no accounts, tracking or ads. It goes online only for things you switch on or start: the forecast, words for songs, the assistant, app updates, Homebrew, the speed test, and its own check for a new version.").font(.system(size: 12.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
     }
     private func side(_ t: String, _ b: Binding<Readout>) -> some View { HStack { Text(t).font(.system(size: 13)); Spacer(); Picker(t, selection: b) { ForEach(Readout.allCases) { Text($0.title).tag($0) } }.labelsHidden().frame(width: 170, alignment: .trailing) } }
     static var fullDisk: Bool { FileManager.default.isReadableFile(atPath: "/Library/Application Support/com.apple.TCC/TCC.db") }

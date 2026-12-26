@@ -145,7 +145,7 @@ final class Online: ObservableObject {
             else { self.found = nil; self.status = "Onset is up to date." }
         } }.resume()
     }
-    func install() { guard let rel = found, !busy else { return }; fetch(rel) }
+    func install() { guard let rel = found, !busy else { return }; FacePass.shared.ask(.updates, "Update Onset to \(rel.version)") { self.fetch(rel) } }
     private func fetch(_ rel: Release) {
         guard !busy else { return }
         busy = true; status = "Downloading Onset \(rel.version)"
