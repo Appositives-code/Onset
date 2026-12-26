@@ -1,10 +1,13 @@
-Onset 3.0.4 takes Face Unlock out. For the Mac app; the Windows app has not changed.
+Onset 3.0.5 brings live wallpapers, an assistant, a new Face Unlock and a new settings window. For the Mac app; the Windows app has not changed.
 
 ## What's new
 
-- **Face Unlock is gone.** It was slow, froze while adding a face, and an ordinary camera can't tell a person from a good photo. Touch ID and your password open your Mac as always
-- **What it saved is deleted.** The first time this version starts, it removes the face and the Mac password Onset may have kept in your keychain
-- **Locked apps**, filling in macOS's password windows and asking for your face before a step went with it
+- **An assistant.** Press Control, Option and A, say what you want, and it happens. Connect Claude or ChatGPT with your own key, or a free model on your Mac with Ollama
+- **Face Unlock is back**, built again on glance and a new face model. It knows you from the front and the sides, and nothing freezes. A good video of you could still fool it
+- **New settings**: a mountain at dusk with the time behind its peak, and everything a tab away on clear glass
+- **Live wallpapers** on the desktop and the Lock Screen: real footage, or a whole folder of your own videos. Point at one to preview it, with nothing saved
+- **Snow, rain and six more** over your wallpaper
+- **Both wheels** are clear glass, and the **AirDrop light** plays only when something is sent or arrives
 
 This version has not been run on an Apple silicon Mac yet.
 
