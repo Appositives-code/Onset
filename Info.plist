@@ -3,7 +3,7 @@
 <plist version="1.0"><dict>
 <key>CFBundleIdentifier</key><string>app.cove.Cove</string><key>CFBundleName</key><string>Onset</string><key>CFBundleDisplayName</key><string>Onset</string>
 <key>CFBundleExecutable</key><string>Onset</string><key>CFBundleIconFile</key><string>Onset</string><key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>3.0.3</string><key>CFBundleVersion</key><string>11</string><key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>CFBundleShortVersionString</key><string>3.0.4</string><key>CFBundleVersion</key><string>12</string><key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>OnsetRepository</key><string></string>
 <key>LSArchitecturePriority</key><array><string>arm64</string><string>x86_64</string></array><key>LSRequiresNativeExecution</key><true/>
 <key>LSUIElement</key><true/><key>NSHighResolutionCapable</key><true/><key>NSPrincipalClass</key><string>NSApplication</string>
@@ -17,9 +17,8 @@
 <key>NSDocumentsFolderUsageDescription</key><string>Onset reads and saves the files you choose to convert.</string>
 <key>NSRemovableVolumesUsageDescription</key><string>Onset reads and saves the files you choose to convert.</string>
 <key>NSAudioCaptureUsageDescription</key><string>Onset listens to what your Mac is playing to move the waveform, set a volume for each app and record the screen with sound.</string>
-<key>NSCameraUsageDescription</key><string>Onset shows you the camera so you can check how you look, and looks for your face if you add it, to unlock your Mac. No picture is kept, and nothing leaves this Mac.</string>
+<key>NSCameraUsageDescription</key><string>Onset shows you the camera so you can check how you look. No picture is kept, and nothing leaves this Mac.</string>
 <key>NSMicrophoneUsageDescription</key><string>Onset records the microphone when you turn that on for a screen recording.</string>
 <key>NSAppleEventsUsageDescription</key><string>Onset asks Finder which folder is open so it can add a new file, and to empty the Trash.</string>
 <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
-<key>NSFaceIDUsageDescription</key><string>Onset uses Touch ID to approve things when it does not recognize your face.</string>
 </dict></plist>

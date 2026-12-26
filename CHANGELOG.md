@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.0.4
+
+**Face Unlock is gone**
+- It was slow, froze while adding a face, and an ordinary camera can't tell a person from a good photo. Touch ID and your password open your Mac as always.
+- The first time this version starts, it deletes the face and the Mac password Onset may have kept in the keychain.
+- Locked apps, filling in macOS's password windows, and asking for your face before a step went with it. "Install disk images" is still in Settings, under Features.
+
 ## 3.0.3
 
 **The notch**
