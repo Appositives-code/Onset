@@ -179,7 +179,7 @@ final class Uninstaller: ObservableObject {
         let all = apps
         q.async { let l = UninstallEngine().leftovers(a, all: all); DispatchQueue.main.async { self.items = l; self.working = nil } }
     }
-    func remove() { guard let a = selected, working == nil else { return }; FacePass.shared.ask(.uninstall, "Uninstall \(a.name)") { self.removeNow() } }
+    func remove() { guard selected != nil, working == nil else { return }; removeNow() }
     private func removeNow() {
         guard let a = selected, working == nil else { return }
         let l = items; working = "Removing \(a.name)"

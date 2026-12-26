@@ -773,8 +773,6 @@ enum LiveCheck {
         Outputs.shared.refresh(); pump(0.6); print("INFO outputs \(Outputs.shared.list.map(\.name)), launcher shortcut taken \(Launcher.shared.shortcutFailed), real glass \(Glass.native != nil)")
         NotchManager.shared.locked(); pump(0.6)
         ck("lock layer accepts the notch", onscreen(c.panel))
-        do { let small = c.model.shape; FaceLock.shared.pose(.looking); Activities.shared.present(.lock(true), for: 9); pump(1); let big = c.model.shape; pic("live-face-looking"); FaceLock.shared.pose(.blink); Activities.shared.present(.lock(true), for: 9); pump(0.8); pic("live-face-blink"); FaceLock.shared.pose(.opening); Activities.shared.present(.lock(true), for: 9); pump(1.2); pic("live-face-known")
-            ck("the face scan is large on the Lock Screen", big.height > small.height + 80, "\(small) to \(big)"); FaceLock.shared.pose(nil); Activities.shared.dismiss(); pump(0.6) }
         c.setOpen(true); ck("cannot be opened while locked", !c.model.open)
         Activities.shared.present(.device(name: "Private", symbol: "x", battery: nil, connected: true)); pump(0.2)
         ck("device names hidden while locked", Activities.shared.current?.kind != "device")
@@ -965,7 +963,7 @@ extension SelfTest {
         check("zipping leaves the files alone", fm.fileExists(atPath: a.path) && fm.fileExists(atPath: b.path))
     }
 
-    /// What the links share, the side for AirDrop and Face Unlock.
+    /// What the links share, and the side for AirDrop.
     /// Scripts, new files, chat downloads, radial groups, zooming on clicks, sound without a picture and words on pictures.
     static func workshop(_ base: URL) {
         let fm = FileManager.default, d = base.appendingPathComponent("workshop"); try! fm.createDirectory(at: d, withIntermediateDirectories: true)
@@ -1066,14 +1064,6 @@ extension SelfTest {
             mark("photo.heic", "sharingd"); mark("web.zip", "Safari"); try! Data("mine".utf8).write(to: d.appendingPathComponent("mine.txt")); Snapshots.pump(1.4); c.stop()
             check("only what AirDrop brought counts as arrived", got == ["photo.heic"], "\(got)")
         }
-
-        // Face Unlock
-        var p = FacePrefs(); check("Onset asks for a face only once it knows one", FaceUse.allCases.allSatisfy { FacePass.wants($0, p, known: true) && !FacePass.wants($0, p, known: false) })
-        p.off = [FaceUse.clean.rawValue]; check("each use can be switched off by itself", !FacePass.wants(.clean, p, known: true) && FacePass.wants(.installs, p, known: true)); p.on = false; check("and all of them at once", !FacePass.wants(.installs, p, known: true))
-        check("one look counts for as long as you say", FacePass.fresh(100, 130, keep: 1) && !FacePass.fresh(100, 161, keep: 1) && !FacePass.fresh(100, 100.1, keep: 0) && !FacePass.fresh(100, 90, keep: 5))
-        p = FacePrefs(on: true, off: [], apps: ["com.example.notes", "com.apple.finder", "app.cove.Cove"], keep: 1); check("a locked app opens only for you, and the way out never locks", FaceApps.locked("com.example.notes", p, open: false) && !FaceApps.locked("com.example.notes", p, open: true) && !FaceApps.locked("com.apple.finder", p, open: false) && !FaceApps.locked("app.cove.Cove", p, open: false) && !FaceApps.locked("com.example.other", p, open: false))
-        do { var went = false; FacePass.shared.ask(.clean, "") { went = true }; check("without a face nothing is held up", went); var opened = false; FacePass.shared.check("", { opened = true }); check("a check that can't be made never lets anyone through", !opened) }
-
     }
 }
 
@@ -1182,8 +1172,6 @@ extension Snapshots {
                 if let p = served?(w, 0) { try? NSBitmapImageRep(cgImage: p).representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent("f-light-\(i).png")) }; w.contentView = nil; w.close()
             }
             d.pose([], out: false)
-            let g = FacePass.shared; func face(_ n: String) { shot(FaceAsk().frame(width: 420, height: 360).background { Desktop() }, wait: 0.7, CGSize(width: 420, height: 360), dir.appendingPathComponent("f-face-\(n).png"), dark: true) }
-            g.pose(.looking, "", up: false); face("0-rest"); g.pose(.looking, "Install Sample App"); face("1-look"); g.pose(.blink, "Install Sample App"); face("2-blink"); g.pose(.stranger, "Turn on camera", stuck: true); face("3-stranger"); g.pose(.opening, "Update Onset to 3.0.2"); face("4-known"); g.pose(.looking, "", up: false)
         }
         Media.shared.apply([:]); do { let m = NotchModel(notch: CGSize(width: 193, height: 26), real: false, hangs: true); m.open = true; shot(NotchView(model: m, close: {}).background { Desktop() }, CGSize(width: 420, height: 210), dir.appendingPathComponent("f-player-0-empty.png"), dark: true); _ = m }
         shot(HStack { Helper(size: 18); Spacer() }.padding(.horizontal, 12).frame(width: 273, height: 27).background(.black), CGSize(width: 300, height: 50), dir.appendingPathComponent("f-helper.png"), dark: true); song(true)

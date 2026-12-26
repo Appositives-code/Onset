@@ -3,23 +3,23 @@ import ServiceManagement
 import SwiftUI
 
 enum Page: String, CaseIterable, Identifiable {
-    case home, activity, temperature, performance, cleaner, uninstaller, appearance, music, lock, weather, airdrop, face, features, utilities, convert, launcher, permissions, settings
+    case home, activity, temperature, performance, cleaner, uninstaller, appearance, music, lock, weather, airdrop, features, utilities, convert, launcher, permissions, settings
     var id: String { rawValue }
-    var title: String { self == .lock ? "Lock Screen" : self == .airdrop ? "AirDrop" : self == .face ? "Face Unlock" : rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
-    var symbol: String { ["home": "sun.horizon", "permissions": "hand.raised", "music": "music.note", "lock": "lock", "weather": "cloud.sun", "airdrop": "dot.radiowaves.left.and.right", "face": "faceid", "features": "switch.2", "utilities": "wrench.and.screwdriver", "convert": "arrow.triangle.2.circlepath", "launcher": "square.grid.3x3", "appearance": "paintbrush", "activity": "waveform.path.ecg", "temperature": "thermometer.medium", "performance": "gauge.with.dots.needle.50percent", "cleaner": "trash", "uninstaller": "xmark.bin", "settings": "slider.horizontal.3"][rawValue]! }
+    var title: String { self == .lock ? "Lock Screen" : self == .airdrop ? "AirDrop" : rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
+    var symbol: String { ["home": "sun.horizon", "permissions": "hand.raised", "music": "music.note", "lock": "lock", "weather": "cloud.sun", "airdrop": "dot.radiowaves.left.and.right", "features": "switch.2", "utilities": "wrench.and.screwdriver", "convert": "arrow.triangle.2.circlepath", "launcher": "square.grid.3x3", "appearance": "paintbrush", "activity": "waveform.path.ecg", "temperature": "thermometer.medium", "performance": "gauge.with.dots.needle.50percent", "cleaner": "trash", "uninstaller": "xmark.bin", "settings": "slider.horizontal.3"][rawValue]! }
     /// A line in the sidebar, and the pages behind it.
     struct Place: Identifiable { let name: String, symbol: String, pages: [Page]; var id: String { name } }
     static let areas: [[Place]] = [
         [Place(name: "Home", symbol: "sun.horizon", pages: [.home])],
-        [Place(name: "Notch", symbol: "rectangle.topthird.inset.filled", pages: [.appearance, .music, .weather]), Place(name: "Lock Screen", symbol: "lock", pages: [.lock]), Place(name: "Face Unlock", symbol: "faceid", pages: [.face]), Place(name: "AirDrop", symbol: "dot.radiowaves.left.and.right", pages: [.airdrop])],
+        [Place(name: "Notch", symbol: "rectangle.topthird.inset.filled", pages: [.appearance, .music, .weather]), Place(name: "Lock Screen", symbol: "lock", pages: [.lock]), Place(name: "AirDrop", symbol: "dot.radiowaves.left.and.right", pages: [.airdrop])],
         [Place(name: "This Mac", symbol: "laptopcomputer", pages: [.activity, .temperature, .performance]), Place(name: "Clean up", symbol: "trash", pages: [.cleaner, .uninstaller]), Place(name: "Convert", symbol: "arrow.triangle.2.circlepath", pages: [.convert]), Place(name: "Tools", symbol: "wrench.and.screwdriver", pages: [.features, .utilities, .launcher])],
         [Place(name: "Settings", symbol: "gearshape", pages: [.settings, .permissions])]]
     static let places = areas.flatMap { $0 }
     /// Its name next to the pages it belongs with.
     var word: String { switch self { case .appearance: return "Look"; case .settings: return "General"; case .features: return "All tools"; default: return title } }
-    var hue: Hue { switch self { case .home: return .home; case .activity, .temperature, .performance, .cleaner, .uninstaller: return .mac; case .appearance, .music, .lock, .weather, .airdrop: return .island; case .features, .utilities, .convert, .launcher: return .tools; case .face, .permissions, .settings: return .onset } }
+    var hue: Hue { switch self { case .home: return .home; case .activity, .temperature, .performance, .cleaner, .uninstaller: return .mac; case .appearance, .music, .lock, .weather, .airdrop: return .island; case .features, .utilities, .convert, .launcher: return .tools; case .permissions, .settings: return .onset } }
     /// The ones worth a line in the menu bar menu.
-    static let menu = allCases.filter { ![.music, .lock, .weather, .airdrop, .face, .permissions].contains($0) }
+    static let menu = allCases.filter { ![.music, .lock, .weather, .airdrop, .permissions].contains($0) }
 }
 final class Nav: ObservableObject {
     @Published var page: Page = .home
@@ -132,7 +132,6 @@ enum SettingsFile {
 /// What changed, told in the app itself.
 enum News {
     static let items: [(String, String, String)] = [
-        ("faceid", "Your face opens your Mac", "Look at the Lock Screen and it opens. Onset can fill in macOS's password windows too, once you click."),
         ("speedometer", "A lighter notch", "It opens as you point at it, moves smoothly, and Onset does far less work in the background."),
         ("lock", "A clear Lock Screen", "Your wallpaper stays in view. The cover, a glass player and large words sit right on it."),
         ("dot.radiowaves.left.and.right", "AirDrop at the edge", "The whole side of the screen opens for a file, and light ripples across it when you send and when something arrives."),
@@ -204,11 +203,11 @@ struct SettingsPage: View {
     }
     @ViewBuilder private var backup: some View {
         Panel {
-            HStack { label("Settings file", "Every setting, shortcut, note and snippet, to keep or to move to another Mac"); Spacer(); Button("Import…") { FacePass.shared.ask(.settings, "Import settings") { note = SettingsFile.open() ?? note } }; Button("Export…") { note = SettingsFile.export() ?? note } }.controlSize(.small)
+            HStack { label("Settings file", "Every setting, shortcut, note and snippet, to keep or to move to another Mac"); Spacer(); Button("Import…") { note = SettingsFile.open() ?? note }; Button("Export…") { note = SettingsFile.export() ?? note } }.controlSize(.small)
             Divider()
             HStack { label("Start over", "Turns every tool off and puts all settings back. Your notes and snippets stay."); Spacer(); if before != nil { Button("Undo") { if let b = before { _ = tools.load(b); before = nil; note = "Your settings are back." } } }; Button("Reset…") { sure = true } }.controlSize(.small)
             if let n = note { Text(n).font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
-        }.alert("Put every setting back?", isPresented: $sure) { Button("Reset", role: .destructive) { FacePass.shared.ask(.settings, "Reset every setting") { before = tools.file(); let u = SettingsFile.keep(); tools.reset(); note = u == nil ? "Settings are back to how Onset starts out." : "Settings are back to how Onset starts out. A copy of yours is in Backups." } }; Button("Cancel", role: .cancel) {} } message: { Text("A copy of your settings is saved first, so you can bring them back.") }
+        }.alert("Put every setting back?", isPresented: $sure) { Button("Reset", role: .destructive) { before = tools.file(); let u = SettingsFile.keep(); tools.reset(); note = u == nil ? "Settings are back to how Onset starts out." : "Settings are back to how Onset starts out. A copy of yours is in Backups." }; Button("Cancel", role: .cancel) {} } message: { Text("A copy of your settings is saved first, so you can bring them back.") }
         Panel { HStack { label("Introduction", "The hello, the first steps and the short tour, in the notch"); Spacer(); Button("Show again") { Tour.shared.begin() }.controlSize(.small) }; Divider(); HStack { label("Backups", "Copies put aside before a reset or an import. The last ten stay."); Spacer(); Button("Show in Finder") { try? FileManager.default.createDirectory(at: SettingsFile.folder, withIntermediateDirectories: true); NSWorkspace.shared.open(SettingsFile.folder) }.controlSize(.small) } }
     }
     @ViewBuilder private var about: some View {

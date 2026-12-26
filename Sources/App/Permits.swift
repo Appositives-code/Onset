@@ -67,7 +67,7 @@ enum Permit: String, CaseIterable, Identifiable {
     }
     /// Opens the real macOS prompt, or the right page of System Settings once macOS has stopped asking.
     /// Your face first, if Onset knows it. Then macOS asks in its own window, as always.
-    func ask() { guard !KeyTap.quiet else { return }; FacePass.shared.ask(.permissions, "Turn on \(title.lowercased())") { self.askNow() } }
+    func ask() { guard !KeyTap.quiet else { return }; askNow() }
     private func askNow() {
         let was = state
         switch self {

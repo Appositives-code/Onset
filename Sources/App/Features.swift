@@ -206,7 +206,6 @@ final class Tools: ObservableObject {
     @Published var tools: ToolPrefs { didSet { Saved.write(tools, "t.tools", d); if tools.ring != oldValue.ring { changed([.input]) } } }
     @Published var monitor: MonitorPrefs { didSet { Saved.write(monitor, "t.monitor", d); if monitor != oldValue { changed([.monitor]) } } }
     @Published var air: AirPrefs { didSet { Saved.write(air, "t.air", d) } }
-    @Published var face: FacePrefs { didSet { Saved.write(face, "t.face", d); if live, face != oldValue { FaceApps.shared.refresh(); FaceLock.shared.refresh(); FaceFill.shared.refresh() } } }
     @Published var shortcuts: [String: Shortcut] { didSet { Saved.write(ShortcutBox(all: shortcuts), "t.shortcuts", d); bindKeys() } }
     @Published private(set) var taken: Set<String> = []
     struct ShortcutBox: Codable { var all: [String: Shortcut] }
@@ -216,7 +215,7 @@ final class Tools: ObservableObject {
         d = store
         on = Set((d.stringArray(forKey: "t.on") ?? []).compactMap(Feat.init))
         mouse = Saved.read("t.mouse", MousePrefs(), d); keys = Saved.read("t.keys", KeyPrefs(), d); windows = Saved.read("t.windows", WindowPrefs(), d); clip = Saved.read("t.clip", ClipPrefs(), d)
-        sound = Saved.read("t.sound", SoundPrefs(), d); energy = Saved.read("t.energy", EnergyPrefs(), d); tools = Saved.read("t.tools", ToolPrefs(), d); monitor = Saved.read("t.monitor", MonitorPrefs(), d); air = Saved.read("t.air", Saved.read("t.phone", AirPrefs(), d), d); face = Saved.read("t.face", FacePrefs(), d)
+        sound = Saved.read("t.sound", SoundPrefs(), d); energy = Saved.read("t.energy", EnergyPrefs(), d); tools = Saved.read("t.tools", ToolPrefs(), d); monitor = Saved.read("t.monitor", MonitorPrefs(), d); air = Saved.read("t.air", Saved.read("t.phone", AirPrefs(), d), d)
         shortcuts = Saved.read("t.shortcuts", ShortcutBox(all: [:]), d).all
     }
     func has(_ f: Feat) -> Bool { on.contains(f) }
@@ -232,7 +231,7 @@ final class Tools: ObservableObject {
         live = true
         // Version 2.0 gave the command bar the launcher's own keys, so it could never open.
         if let s = shortcuts["bar.open"], Self.launcherKeys.contains(s), let u = Act.all.first(where: { $0.id == "bar.open" })?.usual, !shortcuts.values.contains(u) { shortcuts["bar.open"] = u }
-        bindKeys(); changed([.input, .sound, .energy, .monitor]); for f in on { start(f, true) }; Secrets.move(); FaceApps.shared.refresh(); FaceLock.shared.refresh(); FaceFill.shared.refresh(); AirCatch.shared.refresh()
+        bindKeys(); changed([.input, .sound, .energy, .monitor]); for f in on { start(f, true) }; Secrets.move(); Secrets.forgetFace(); AirCatch.shared.refresh()
     }
     /// The keys the launcher holds, which no tool can share.
     static var launcherKeys: [Shortcut] { let l = Prefs.shared.launch; return l.on ? [l.shortcut, l.modeShortcut].compactMap { $0 } : [] }

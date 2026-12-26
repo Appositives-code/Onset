@@ -34,7 +34,6 @@ struct Shell: View {
         case .lock: LockPage()
         case .weather: WeatherPage()
         case .airdrop: AirPage()
-        case .face: FacePage()
         case .utilities: UtilitiesPage()
         case .convert: ConvertPage()
         case .launcher: LauncherPage()

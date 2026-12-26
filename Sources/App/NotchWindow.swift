@@ -286,12 +286,12 @@ final class NotchManager {
     func locked() {
         Wheel.shared.hide(); Launcher.shared.hide(); AirDesk.shared.hide()
         controllers.forEach { $0.setOpen(false) }
-        Activities.shared.locked = true; FaceLock.shared.locked()
-        if FaceLock.shared.on { raise() }; guard Prefs.shared.lockScreen else { return }
+        Activities.shared.locked = true
+        guard Prefs.shared.lockScreen else { return }
         raise(); Activities.shared.present(.lock(true), for: 2); LockCards.shared.show()
     }
     func unlocked() {
-        Activities.shared.locked = false; FaceLock.shared.unlocked(); LockCards.shared.hide();
+        Activities.shared.locked = false; LockCards.shared.hide();
         rebuild() // fresh panels return to the normal desktop layer
         if Prefs.shared.lockScreen { Activities.shared.present(.lock(false), for: 1.6) }
     }
