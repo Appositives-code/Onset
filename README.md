@@ -2,7 +2,7 @@
 
 Onset puts your music and a shelf for your files at the top of your Mac's screen, and messages and quick controls one click away. It also converts files, launches apps, shows real temperatures, cleans up and uninstalls apps completely. It works on Macs with or without a notch.
 
-![The open notch, with the player, a tab for the shelf and a button that opens Onset](docs/notch.png)
+![The open notch, with the player and a tab for the shelf](docs/notch.png)
 
 ![The Today page: music, timer, calendar, clipboard and quick tools](docs/today.jpg)
 
@@ -13,7 +13,7 @@ Onset puts your music and a shelf for your files at the top of your Mac's screen
 - A player for songs and videos from any app, with the cover, scrubbing and track controls. The resting notch shows the cover and moving bars while something plays
 - Your notifications, in place of the Mac's own banners. Click one to open it, or swipe it up
 - Headphones that turn in 3D when they connect, with their batteries
-- One button that opens Onset. With nothing playing the notch is plain black
+- A right click opens Onset or quits it. With nothing playing the notch is plain black
 
 **On the Today page**
 - Music from any app, with artwork, scrubbing, track controls, words in time and what plays next
@@ -24,6 +24,7 @@ Onset puts your music and a shelf for your files at the top of your Mac's screen
 
 **Around your Mac**
 - The song on the Lock Screen with its words, in three looks, and album covers that move
+- The day, the time or your own words on the wallpaper and the Lock Screen, in any font on your Mac and in clear glass, with whoever stands out in the picture in front of them
 - AirDrop from the side of the screen: swipe a file there and let go on someone nearby
 - Alerts only when they matter, such as a low battery, heat or a finished timer
 

@@ -1,5 +1,22 @@
 # Changelog
 
+## 3.0.9
+
+**Much lighter on your Mac**
+- Onset's window over a live wallpaper kept the graphics chip at 70 to 80%. It now takes about 2%, and looks the same. The cause was the window's shadow, which macOS worked out again for every picture of the wallpaper.
+- The Lock Screen with a live wallpaper, the player and its words went from about 65% to about 11%.
+- Both were measured on a 16-inch MacBook Pro with an Intel chip.
+
+**Text on your wallpaper**
+- The day, the date, the time or your own words on the desktop, and the same letters on the Lock Screen if you like. It is off until you turn it on, on the Wallpapers page.
+- Every font on your Mac, and wide cut letters made for Onset. Solid, clear glass, frosted glass, outline or fade, with size, weight, spacing, tilt, color, shadow and place to set.
+- Whoever stands out in the picture stands in front of the words. The words are drawn once a minute, and add nothing you could measure on the graphics chip.
+
+**A shorter notch**
+- The tabs for music and the shelf moved up beside the title, and the button that opened Onset is gone. Right-click the notch to open Onset or quit it.
+- It closes the moment the pointer leaves it.
+- The notch and the Lock Screen no longer jump in size as they appear.
+
 ## 3.0.8
 
 **Music is back in the notch**
