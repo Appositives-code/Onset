@@ -1,18 +1,19 @@
-Onset 3.0.7 is much smaller and stays away from your mouse and keyboard. It also brings the glass back to the notch, lets you call the assistant, and adds three Lock Screens for your music. For the Mac app; the Windows app has not changed.
+Onset 3.0.8 brings music back to the notch, shows your notifications there, and turns the assistant into a real spoken conversation. For the Mac app; the Windows app has not changed.
 
 ## What's new
 
-- **A glass notch.** The open notch runs from black into the color of your wallpaper, and you see through the bottom of it
-- **A simpler notch.** It holds the shelf and a button that opens Onset. Music, timers, calendar, weather and the rest are on a new Today page in the window
-- **An assistant that costs your Mac nothing.** It works with Gemini or Ollama and your own key, and they do all the work on their own computers. Claude, ChatGPT and models on this Mac are gone
-- **Call your assistant.** With Gemini, press the phone button and talk. It listens, does what you ask, answers aloud and listens again until you hang up
-- **Three Lock Screens for your music.** The cover with lyrics under it, a dark stage with a large cover and lyrics beside it, or the album photo across the whole screen
-- **Only the essentials.** 18 tools instead of 75. Every mouse and keyboard tool is gone, and so are AI agent usage, which could keep a processor core busy, and many extras
-- **Face Unlock is gone.** The first start deletes the face and the Mac password Onset kept in the keychain
-- **Lighter on your Mac.** The moving wallpaper, rain and snow no longer make macOS blur the Dock and the menu bar again for every picture, and they rest while windows hide them
-- **Out of the way in games.** Onset draws nothing over a game and doesn't follow the pointer
-- **A new launcher shortcut**: Command, Shift and Space. Control and Command alone got in the way of games
-- **A new icon**, and a way back to the mountain behind Onset's window
+- **Music in the notch.** The player and the shelf each have a tab, and one button opens Onset
+- **Notifications in the notch.** They come out of the notch, and the Mac's own banners stay away. Click one to open it, or swipe it up. Those with buttons to answer still appear at the top right
+- **An assistant you talk to.** With Gemini, it listens the moment you open it, answers right away, and you can talk over it. Ollama can't listen or speak, so there you type
+- **Clearer glass.** The open notch melts from black into bare glass, with whatever lies under it showing through
+- **Headphones in 3D.** They turn in the notch again when they connect, drawn beforehand so they cost your Mac next to nothing
+- **Depth on the Lock Screen.** Whoever stands out in your live wallpaper stands in front of the clock, as on a phone
+- **Lyrics in time.** Each line comes at its own moment and glides, and nothing jumps between two songs
+- **A new Lock Screen clock** in tall, narrow numbers, with thin, round and serif ones to choose from
+- **Lighter.** Snow and rain have far fewer moving parts, and Onset takes most of its readings only while you look at them
+- **Keep Awake** also works while the Mac is locked, with the lid open
+
+The live conversation follows Google's documentation, and its checks ran against a stand-in for Google. It has not been tried with a real key yet.
 
 This version has not been run on an Apple silicon Mac yet.
 
