@@ -38,6 +38,8 @@ final class Phone {
     /// What you say while the line is still being made is kept for a moment, so the first words count.
     func sound(_ s: [Int16]) { let d = s.map(\.littleEndian).withUnsafeBytes { Data($0) }; send(["realtimeInput": ["audio": ["data": d.base64EncodedString(), "mimeType": "audio/pcm;rate=16000"]]]) }
     func silent() { send(["realtimeInput": ["audioStreamEnd": true]]) }
+    /// A picture of the app it is working in.
+    func see(_ d: Data) { send(["realtimeInput": ["video": ["data": d.base64EncodedString(), "mimeType": "image/jpeg"]]]) }
     /// Words from Onset itself, about something that happened after the assistant had been answered.
     func note(_ t: String) { send(["realtimeInput": ["text": t]]) }
     func answer(_ c: Wire.Call, _ t: String) { send(["toolResponse": ["functionResponses": [["id": c.id, "name": c.name, "response": ["result": t]] as [String: Any]]]]) }

@@ -22,7 +22,7 @@ final class Assistant: ObservableObject {
     @Published private(set) var level: CGFloat = 0
     private var heardAt = Date(); private let voice = Voice()
     // The live call: one open line, and one engine for the microphone and the speaker.
-    private var phone: Phone?, talker: Talker?, yours: UUID?, theirs: UUID?, spoke = "", asked = false, whole = true, drop = false, steps: Task<Void, Never>?, withdrawn: Set<String> = [], judge: DispatchWorkItem?, pause: DispatchWorkItem?, watch: Timer?, last: String?, asking: ((String) -> Void)?, oldWay = false
+    private var phone: Phone?, talker: Talker?, yours: UUID?, theirs: UUID?, spoke = "", asked = false, whole = true, drop = false, steps: Task<Void, Never>?, withdrawn: Set<String> = [], judge: DispatchWorkItem?, pause: DispatchWorkItem?, watch: Timer?, last: String?, asking: ((String) -> Void)?, oldWay = false, cutShort = false
     var live: Bool { phone != nil }
     /// For checks: a live call without a microphone or a speaker.
     var pretend = false
@@ -75,13 +75,17 @@ final class Assistant: ObservableObject {
 
     // MARK: Asking
 
+    static let name = "Orson"
     /// It stays the same for a whole conversation.
     static func intro(_ now: Date = Date()) -> String {
         """
-        You are the assistant inside Onset, an app on this person's Mac. They press a key, tell you what to do, and expect it to be done.
-        It is \(now.formatted(date: .complete, time: .shortened)), time zone \(TimeZone.current.identifier).
+        You are \(name), the assistant inside Onset, an app on this person's Mac. They press a key, tell you what to do, and expect it to be done.
+        You are calm, capable and quick, like a first-rate butler: polite, at ease, now and then drily funny, never chatty and never flattering. If they ask your name, it is \(name).
+        It is \(now.formatted(date: .complete, time: .shortened)), time zone \(TimeZone.current.identifier). Websites open in \(Hands.browser).
         Do what they ask with your tools straight away. Ask a question only when you can't go on without the answer. Onset itself asks them before anything that can't be undone, so don't ask for permission as well.
-        You can work this whole Mac. When no other tool fits, use start_task with the exact steps, and once they say yes, read the screen, click, type and use menus until it is done. Never say you can't do something on this Mac before you have tried that. Check on the screen that it worked before you say so.
+        You can work this whole Mac. When no other tool fits, use start_task once for the whole job, and once they say yes, carry it through to the end yourself: read the screen, click, type, scroll and use menus, step after step. Never stop halfway to tell them what comes next, and never say you can't do something on this Mac before you have tried. If one way fails, try another, and look_at_screen when an app doesn't describe itself. When the choice is yours, such as a random video, really choose one and go on. Check on the screen that it worked before you say so.
+        To install something, get it from its maker's own website or the App Store, wait for the download, and use install_app. The person types their own password when macOS asks for it.
+        Every new job needs its own start_task, also right after another one.
         Opening their mail and writing an email are two different things. "Open Gmail" opens it. "Write an email" always means write_email, also right after Gmail was opened. If they only say "write an email", ask who it is for and what it should say.
         Never type, ask for or repeat a password, a card number or a code.
         When you write something for them, write the complete text in their voice and their language, without placeholders. If you don't know their name, leave the signature out.
@@ -97,30 +101,36 @@ final class Assistant: ObservableObject {
     }
     @MainActor private func turn(_ q: String) async {
         let p = prefs; if with != (p.maker.rawValue, p.model) { talk = []; with = (p.maker.rawValue, p.model) }
-        if talk.isEmpty { system = Self.intro() }; let before = talk, l = skills(); talk.append(["role": "user", "content": q])
+        if talk.isEmpty { system = Self.intro() }; let before = talk, l = skills().filter { p.sees || !Self.pictures.contains($0.id) }; talk.append(["role": "user", "content": q])
         do {
             guard let k = await secret(p.maker) else { throw Wire.Trouble(said: "Your key is missing. Connect \(p.maker.title) again.") }
-            for round in 0..<40 {
-                let r = try Wire.reply(p.maker, try await Wire.ask(p.maker, Wire.request(p.maker, "chat/completions", key: k, Wire.body(p.maker, p.model, system: call == .off ? system : system + "\nThis is a spoken conversation. Your answer is read aloud, so write it the way people talk: short, without lists, links or symbols.", talk: talk, skills: l))))
+            for round in 0..<150 {
+                let r = try Wire.reply(p.maker, try await Wire.ask(p.maker, Wire.request(p.maker, "chat/completions", key: k, Wire.body(p.maker, p.model, system: call == .off ? system : system + "\nThis is a spoken conversation. Your answer is read aloud, so write it the way people talk: short, without lists, links or symbols.", talk: Wire.light(talk), skills: l))))
                 try Task.checkCancellation(); talk.append(r.raw)
                 if r.calls.isEmpty { finish(Line(who: .says, text: r.text.isEmpty ? "Done." : r.text)); return }
                 if !r.text.isEmpty { lines.append(Line(who: .says, text: r.text)) }
                 var out: [(id: String, text: String, failed: Bool)] = []; for c in r.calls { let (t, bad) = await perform(c, l); out.append((c.id, t, bad)); try Task.checkCancellation() }
-                talk += Wire.results(out); if round == 39 { throw Wire.Trouble(said: "That took too many steps, so it stopped. Ask for one part at a time.") }
+                talk += Wire.results(out); if let d = Hands.take() { talk.append(Wire.picture(d)) }; if round == 149 { throw Wire.Trouble(said: "That took too many steps, so it stopped. Ask for one part at a time.") }
             }
         } catch {
             // What wasn't answered leaves the conversation, so the next question starts clean.
             talk = before; if !(error is CancellationError) { finish(Line(who: .wrong, text: (error as? Wire.Trouble)?.said ?? "Something went wrong. Try again.")) }
         }
     }
+    /// Tools that only make sense to somebody who can see a picture.
+    private static let pictures: Set = ["look_at_screen", "click_at", "drag"]
+    /// Tools whose answers hold words that a stranger may have written.
+    private static let reading: Set = ["read_calendar", "find_files", "see_downloads", "read_screen", "look_at_screen", "click", "click_at", "drag", "type_text", "press_keys", "use_menu", "scroll_page", "wait"]
+    /// Inside a task that covers the browser, the front page of a site needs no second yes. An address with more in it could carry something away.
+    @MainActor private static func plain(_ id: String, _ i: Skill.Input) -> Bool { guard id == "open_website", Hands.on, let a = Hands.leave?.apps, Hands.fits(Hands.browser, a), let u = Skill.site(i.text("address")) else { return false }; return ["", "/"].contains(u.path) && u.query == nil && u.fragment == nil && (u.host?.count ?? 99) < 40 }
     @MainActor private func perform(_ c: Wire.Call, _ l: [Skill]) async -> (String, Bool) {
         guard let s = l.first(where: { $0.id == c.name }) else { return ("There is no such tool", true) }
         do {
             let i = try s.check(c.input)
             if Skill.onlyOpens(s.id, i), let q = lines.last(where: { $0.who == .you })?.text, Skill.writes(q) { return ("They asked for an email to be written, not for their mail to be opened. Use write_email. If you don't know what it should say, ask them", true) }
             // Words from a calendar or a file name may come from a stranger, so after reading them a website opens only with your yes.
-            if let q = s.asks(i) ?? (looked && ["open_website", "search_web"].contains(s.id) ? s.doing(i) + "?" : nil) { if panel == nil, !KeyTap.quiet { show() }; guard await withCheckedContinuation({ answer = $0; question = q; spoke = ""; asked = false; tell(q) }) else { lines.append(Line(who: .does, text: "Not done: " + s.doing(i))); return ("The person said no", true) } }
-            lines.append(Line(who: .does, text: s.doing(i))); let out = try await s.run(i); if ["read_calendar", "find_files", "read_screen", "click", "type_text", "press_keys", "use_menu", "scroll_page"].contains(s.id) { looked = true }; return (out, false)
+            if let q = s.asks(i) ?? (looked && ["open_website", "search_web"].contains(s.id) && !Self.plain(s.id, i) ? s.doing(i) + "?" : nil) { if panel == nil, !KeyTap.quiet { show() }; guard await withCheckedContinuation({ answer = $0; question = q; spoke = ""; asked = false; tell(q) }) else { lines.append(Line(who: .does, text: "Not done: " + s.doing(i))); return ("The person said no", true) } }
+            lines.append(Line(who: .does, text: s.doing(i))); let out = try await s.run(i); if Self.reading.contains(s.id) { looked = true }; return (out, false)
         } catch { let w = (error as? Skill.Wrong)?.said ?? error.localizedDescription; lines.append(Line(who: .wrong, text: w)); return (w, true) }
     }
     @MainActor private func finish(_ l: Line) { Hands.end(); lines.append(l); busy = false; work = nil; if call != .off { tell(l.text); return }; if panel == nil, !KeyTap.quiet { Banner.shared.show(String(l.text.prefix(110)), symbol: l.who == .wrong ? "exclamationmark.triangle" : "sparkles") } }
@@ -166,7 +176,7 @@ final class Assistant: ObservableObject {
     private static let spoken = """
 
         This is a live spoken conversation, so talk the way people do: a sentence or two, warm, calm and precise, with a soft British accent when you speak English. Answer in the language they speak. Never read out links, symbols or lists.
-        When they ask for something to be done, do it at once and say in a few words that it is done. Don't announce what you are about to do.
+        When they ask for something to be done, do it at once and say in a few words that it is done. Don't announce what you are about to do. During a job in other apps stay quiet between the steps, and speak when it is finished.
         """
     private func join() {
         call = .joining; whole = true; drop = false; withdrawn = []; yours = nil; theirs = nil; let l = skills(), p = Phone { [weak self] in self?.on($0) }; phone = p
@@ -207,10 +217,12 @@ final class Assistant: ObservableObject {
         case .says(let t): if !drop { whole = false; yours = nil; write(t, .says, &theirs) }
         case .cut: talker?.hush(); drop = false; whole = true; theirs = nil; if call == .speaking { rest() }
         case .over: drop = false; whole = true; theirs = nil; yours = nil; if talker?.playing != true, call == .speaking || call == .thinking && steps == nil { rest() }
+            // A cough in the middle of a task takes its next step away. Unless you said stop, it goes on.
+            if cutShort { cutShort = false; if question == nil, steps == nil, MainActor.assumeIsolated({ Hands.on }) { call = .thinking; phone?.note("Onset says: the last step was interrupted. If they didn't ask for something else, read the screen and go on with the job.") } }
         case .wants(let l):
-            drop = false; pause?.cancel(); yours = nil; theirs = nil; if question == nil { call = .thinking }; let all = skills(), before = steps
+            drop = false; cutShort = false; pause?.cancel(); yours = nil; theirs = nil; if question == nil { call = .thinking }; let all = skills(), before = steps
             steps = Task { @MainActor [weak self] in await before?.value; for c in l { guard !Task.isCancelled, let self, self.live else { return }; await self.act(c, all) }; if !Task.isCancelled, let self, self.live { self.steps = nil } }
-        case .withdrew(let l): withdrawn.formUnion(l)
+        case .withdrew(let l): withdrawn.formUnion(l); cutShort = MainActor.assumeIsolated { Hands.on }
         case .ended(let why): fail(why)
         // Google offers no live voice to this account, so each question goes there on its own.
         case .useOldWay: leave(); oldWay = true; rest(); hear()
@@ -220,7 +232,9 @@ final class Assistant: ObservableObject {
         guard !withdrawn.contains(c.id), let p = phone else { return }; var early = false
         asking = { [weak p] q in early = true; p?.answer(c, "Nothing has been done yet. Ask them exactly this, and nothing else: “\(q)” Onset itself listens for the yes or no and then tells you what happened, so don't use a tool for it again.") }
         let (t, bad) = await perform(c, l); asking = nil; guard phone === p, !Task.isCancelled else { return }
-        if early { call = .thinking; p.note(Hands.on ? "Onset says: \(t) Go on with your tools now, and talk again when it is done." : "Onset says: \(t). Tell them in a few words.") } else { p.answer(c, (bad ? "Failed: " : "") + t) }
+        // The picture goes first, so it is there when the answer arrives.
+        if let d = Hands.take() { p.see(d); try? await Task.sleep(nanoseconds: 250_000_000); guard phone === p, !Task.isCancelled else { return } }
+        if early { call = .thinking; p.note(Hands.on ? "Onset says: \(t) Go on with your tools now, all the way to the end, and talk again only when it is done." : "Onset says: \(t). Tell them in a few words.") } else { p.answer(c, (bad ? "Failed: " : "") + t) }
     }
     /// Sample words for pictures and checks. Nothing is asked.
     func pose(_ l: [Line], busy b: Bool = false, question q: String? = nil, words w: String = "", call c: Call = .off, level v: CGFloat = 0) { lines = l; busy = b; question = q; words = w; call = c; level = v }
@@ -253,7 +267,7 @@ struct AssistantView: View {
             if a.call != .off { CallView().modifier(Pill()) }
             else { HStack(spacing: 9) {
                 Orb(busy: a.busy || a.hearing, size: 22)
-                if a.speaks { Text(a.busy ? "Working" : a.lines.isEmpty ? "Talk to it" : "Call ended").font(.system(size: 13.5, weight: .medium)).lineLimit(1).fixedSize(); Spacer(minLength: 0) }
+                if a.speaks { Text(a.busy ? "Working" : a.lines.isEmpty ? "Talk to \(Assistant.name)" : "Call ended").font(.system(size: 13.5, weight: .medium)).lineLimit(1).fixedSize(); Spacer(minLength: 0) }
                 else { TextField("", text: $a.words, prompt: Text(a.lines.isEmpty ? "What should I do?" : "Anything else?").foregroundStyle(.white.opacity(0.6))).textFieldStyle(.plain).font(.system(size: 13.5, weight: .medium)).focused($typing).onSubmit { a.send() }.accessibilityLabel("What should I do?") }
                 if t.mind.ready, !a.speaks { model }
                 if a.speaks { button("gearshape", "Assistant settings", false) { a.hide(); MainWindow.shared.show(.assistant) }; button("mic.fill", "Talk", true) { a.startCall() } }
@@ -300,7 +314,7 @@ struct AssistantPage: View {
     var body: some View {
         let m = t.mind
         Scroll {
-            Head(t: "Assistant", d: "Press a key, say what you want, and it happens.") { if m.ready { Button(m.maker.speaks ? "Talk" : "Try it") { Assistant.shared.show() }.buttonStyle(MainButton()) } }
+            Head(t: Assistant.name, d: "Your assistant. Press a key, say what you want, and it happens.") { if m.ready { Button(m.maker.speaks ? "Talk" : "Try it") { Assistant.shared.show() }.buttonStyle(MainButton()) } }
             HStack(spacing: 12) { ForEach(Maker.real) { x in GlassTile(symbol: x.symbol, title: x.title, note: m.maker == x && m.ready ? "Connected" : x.note, on: m.maker == x && m.ready || pick == x) { pick = x; key = ""; said = nil } } }
             if pick != .none, pick != m.maker || !m.ready { join(pick) }
             if m.ready {
@@ -319,13 +333,13 @@ struct AssistantPage: View {
             }
             Panel {
                 Group2("What it can do")
-                Text("Write emails and open them ready to send, write text where your cursor is, open and quit apps, websites and files, add events and read your calendar, save notes, set timers, control music, volume and dark mode, sort your files, and run every Onset tool you have on. For anything else it works the apps on your Mac itself: it reads the window, clicks, types and uses the menus.").font(.system(size: 13)).fixedSize(horizontal: false, vertical: true)
+                Text("Write emails and open them ready to send, write text where your cursor is, open and quit apps, websites and files, add events and read your calendar, save notes, set timers, control music, volume and dark mode, sort your files, and run every Onset tool you have on. For anything else it works the apps on your Mac itself: it reads the window or looks at it, scrolls, clicks, drags, types and uses the menus, from the first step to the last. Say “open YouTube, scroll a little and play any video”, or “install VLC”. It gets apps from their makers, and macOS checks each one before it goes into Applications.").font(.system(size: 13)).fixedSize(horizontal: false, vertical: true)
                 Divider(); Group2("Talking")
                 Text("With Gemini you only speak. It opens listening, answers as soon as you stop, and you can talk over it. Click the light or press Space to stop its voice, and Escape to hang up. Ollama can't listen or speak, so there you type.").font(.system(size: 13)).fixedSize(horizontal: false, vertical: true)
                 Divider(); Group2("Light on your Mac")
                 Text("Gemini and Ollama do the thinking, listening and speaking on their own computers. Onset only passes the sound on and does what comes back, so there is nothing to download, and it does nothing until you ask.").font(.system(size: 13)).fixedSize(horizontal: false, vertical: true)
                 Divider(); Group2("Your privacy")
-                Text("Before every task in another app it tells you exactly what it will do and waits for your yes. It asks again before it sends, buys, deletes or confirms anything, and before every step in System Settings and Terminal. It never types passwords and stays out of password apps. While it works in an app, the words in that window go to the AI you chose. What you ask, and what it looks up to answer, goes to the AI you chose. While you talk with Gemini, everything the microphone hears goes to Google, until you hang up or mute it, and it hangs up by itself after two quiet minutes. Onset keeps no recordings.").font(.system(size: 13)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text("Before every task in another app it tells you what it will do and waits for one yes. It asks again before it sends, buys, deletes or confirms anything, before it installs a download, and before every step in System Settings and Terminal. Say stop at any time and it stops. It never types passwords and stays out of password apps. While it works in an app, the words in that window go to the AI you chose, and when it has to look, a picture of that app's window, without the rest of your screen. What you ask, and what it looks up to answer, goes to the AI you chose. While you talk with Gemini, everything the microphone hears goes to Google, until you hang up or mute it, and it hangs up by itself after two quiet minutes. Onset keeps no recordings.").font(.system(size: 13)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }.onAppear { if !m.ready, t.mind.maker != .none { pick = t.mind.maker } }
     }

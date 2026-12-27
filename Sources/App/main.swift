@@ -61,7 +61,7 @@ let args = CommandLine.arguments
 // Before anything else: the guard that puts displays back if Onset goes away.
 if args.count > 1, args[1] == "--sentry" { Sentry.wait(Array(args.dropFirst(2))) }
 if args.count > 1, args[1] == "--display" { guard args.count == 4, let d = UInt32(args[3]) else { exit(2) }; Sentry.change(args[2] == "on", d) }
-if args.count > 1, ["--self-test", "--snapshots", "--live-check", "--idle-check", "--rest-check", "--motion-check", "--memory-check", "--wall-check", "--window-check", "--tools-check", "--fan-check"].contains(args[1]) { // keep every line, and say where a crash happened
+if args.count > 1, ["--self-test", "--snapshots", "--live-check", "--hands-check", "--idle-check", "--rest-check", "--motion-check", "--memory-check", "--wall-check", "--window-check", "--tools-check", "--fan-check"].contains(args[1]) { // keep every line, and say where a crash happened
     setvbuf(stdout, nil, _IOLBF, 0)
     for s in [SIGABRT, SIGSEGV, SIGBUS, SIGILL, SIGTRAP] { signal(s) { n in print("crashed with signal \(n)"); Thread.callStackSymbols.prefix(48).forEach { print($0) }; signal(n, SIG_DFL); raise(n) } }
 }
@@ -73,6 +73,7 @@ UserDefaults.standard.set(-1, forKey: "AppleAccentColor"); UserDefaults.standard
 let app = NSApplication.shared
 if args.count > 2, args[1] == "--snapshots" { Snapshots.run(to: URL(fileURLWithPath: args[2]), only: args.count > 3 ? args[3] : nil); exit(0) }
 if args.count > 1, args[1] == "--live-check" { LiveCheck.run() }
+if args.count > 1, args[1] == "--hands-check" { HandsCheck.run(args.count > 2 ? args[2] : "") }
 if args.count > 1, args[1] == "--idle-check" { LiveCheck.idle() }
 if args.count > 1, args[1] == "--banner-check" { LiveCheck.banners() }
 if args.count > 1, args[1] == "--rest-check" { LiveCheck.rest() }

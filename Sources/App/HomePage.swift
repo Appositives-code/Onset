@@ -40,7 +40,7 @@ struct HomePage: View {
             read(.temperature, "Heat", s.cpuTemp.map { p.temp($0, digits: 0) } ?? "–", s.cpuTemp.map { ($0 - 25) / 80 } ?? 0)
             read(.activity, "Memory", "\(Int((Double(s.memUsed) / Double(max(1, s.memTotal)) * 100).rounded()))%", Double(s.memUsed) / Double(max(1, s.memTotal)))
             if b.present { read(.activity, "Battery", "\(b.percent)%", Double(b.percent) / 100) } else { let k = s.diskTotal > 0 ? 1 - Double(s.diskFree) / Double(s.diskTotal) : 0; read(.activity, "Storage", "\(Int((k * 100).rounded()))%", k) }
-            pill("Assistant", "sparkles", true) { if t.mind.ready { Assistant.shared.show() } else { nav.page = .assistant } }
+            pill(Assistant.name, "sparkles", true) { if t.mind.ready { Assistant.shared.show() } else { nav.page = .assistant } }
         }.padding(9).background { GlassSheet(corner: 31, pool: 0.3) }
     }
     private func pill(_ n: String, _ s: String, _ on: Bool, _ go: @escaping () -> Void) -> some View {
