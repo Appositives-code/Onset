@@ -8,12 +8,22 @@ struct WordsEditor: View {
     @State private var find = ""
     @State private var small = false
     @State private var held: CGPoint?
+    @State var more = false
+    @ObservedObject private var vista = Vista.shared
     private var t: Binding<WallText> { $tools.text }
     var body: some View {
         let v = tools.text
         Panel {
             Toggle(isOn: t.on) { label("Text on your wallpaper", "The day, the time or your own words, with whatever stands out in the picture in front of them") }
+            StyleRow(name: "Text style", now: v.on ? v.style : nil, first: nil) { s in var n = tools.text.styled(s ?? ""); n.on = true; tools.text = n }
             if v.on {
+                Toggle(isOn: t.depth) { label("Depth", "A person, a car or a mountain in the wallpaper stands in front of the words") }
+                Toggle(isOn: t.lock) { label("Show on the Lock Screen", "In place of the clock there, with the time always in it") }
+                if v.lock { StyleRow(name: "Lock Screen style", now: v.lockStyle.isEmpty ? "Same" : v.lockStyle, first: "Same") { tools.text.lockStyle = $0 ?? "" } }
+                HStack { label("Make it your own", "Fonts, color, size, place and your own words"); Spacer(); Button(more ? "Done" : "Customize") { withAnimation(Theme.spring) { more.toggle() } } }
+            }
+            // Built only when asked for: a card for every font takes more memory than all the rest of the page.
+            if v.on, more {
                 stage(v)
                 row("Large line") { menu("Large line", t.big) }
                 if v.big == .own { words("Your large words", t.bigWords) }
@@ -24,8 +34,6 @@ struct WordsEditor: View {
                 Divider().opacity(0.5)
                 row("Style") { Segments("Style", t.finish, WallText.Finish.allCases.map { ($0, $0.title) }) }
                 Swatch(t: "Color", c: t.color)
-                Toggle(isOn: t.depth) { label("Depth", "A person, a car or a mountain in the wallpaper stands in front of the words") }
-                Toggle(isOn: t.lock) { label("Use on the Lock Screen", "The clock there gets the same letters and style") }
                 Divider().opacity(0.5)
                 bar("Size", t.size, 40...420) { "\(Int($0))" }
                 bar("Weight", t.weight, 0...1) { "\(Int($0 * 100))%" }
@@ -60,20 +68,18 @@ struct WordsEditor: View {
             let z = g.size, k = z.width / s.width
             ZStack {
                 picture.frame(width: z.width, height: z.height).clipped()
-                if let p = WordsArt.draw(v, s, scale: k * 2, mask: v.depth ? WallWords.mask() : nil) {
+                if let p = WordsArt.draw(v, s, scale: k * 2, mask: v.depth ? WallWords.mask() : nil, ground: WallWords.shared.ground) {
                     Image(decorative: p.image, scale: 2).position(x: p.frame.midX * k, y: z.height - p.frame.midY * k)
                 }
             }.contentShape(Rectangle()).gesture(DragGesture(minimumDistance: 1).onChanged { d in
-                let from = held ?? CGPoint(x: tools.text.x, y: tools.text.y); held = from; var x = min(1, max(0, from.x + d.translation.width / z.width)); if abs(x - 0.5) < 0.012 { x = 0.5 }
-                var n = tools.text; n.x = x; n.y = min(1, max(0, from.y + d.translation.height / z.height)); tools.text = n
+                let shown = WallWords.mask().map { WordsArt.placed(tools.text, s, $0, now: Date()) } ?? tools.text, from = held ?? CGPoint(x: shown.x, y: shown.y); if held == nil { tools.text.size = shown.size }; held = from; var x = min(1, max(0, from.x + d.translation.width / z.width)); if abs(x - 0.5) < 0.012 { x = 0.5 }
+                tools.text = tools.text.moved(x, min(1, max(0, from.y + d.translation.height / z.height)))
             }.onEnded { _ in held = nil })
         }.aspectRatio(s.width / s.height, contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous)).overlay { Rim(corner: 16, strength: 0.7) }.frame(maxWidth: 620).frame(maxWidth: .infinity)
             .accessibilityElement().accessibilityLabel("Preview of your wallpaper with the words. Move them with Across and Down.").help("Drag to move the words")
     }
     @ViewBuilder private var picture: some View {
-        let id = tools.wall.id
-        if LiveWall.has(id), let i = NSImage(contentsOf: LiveWall.still(id)) { Image(nsImage: i).resizable().scaledToFill() }
-        else if let u = WallWords.still(), let i = NSImage(contentsOf: u) { Image(nsImage: i).resizable().scaledToFill() } else { PeakPhoto() }
+        if let i = vista.set?.wide { Image(decorative: i, scale: 1).resizable().scaledToFill() } else { Color(white: 0.16).onAppear { vista.load() } }
     }
 
     // MARK: Fonts
@@ -95,6 +101,28 @@ struct WordsEditor: View {
         if list.isEmpty { Text("No font with that name").font(.system(size: 12)).foregroundStyle(.secondary) }
     }
 }
+/// The finished designs, each drawn once over your wallpaper when the page opens.
+struct StyleRow: View {
+    let name: String, now: String?, first: String?, pick: (String?) -> Void
+    @ObservedObject private var vista = Vista.shared
+    static let size = CGSize(width: 150, height: 94)
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(name).font(.system(size: 13, weight: .semibold))
+            ScrollView(.horizontal, showsIndicators: false) { LazyHStack(spacing: 12) {
+                if let first { card(first, nil) { pick(nil) } }
+                ForEach(WallText.styles) { s in card(s.id, vista.cards[s.id]) { pick(s.id) } }
+            }.padding(3) }.frame(height: 124)
+        }.onReceive(vista.$set) { _ in DispatchQueue.main.async { vista.deal() } }
+    }
+    private func card(_ n: String, _ i: CGImage?, _ go: @escaping () -> Void) -> some View {
+        Button(action: go) { VStack(spacing: 6) {
+            ZStack { if let p = vista.set?.small { Image(decorative: p, scale: 1).resizable().scaledToFill() } else { Color(white: 0.2) }; Color.black.opacity(0.22); if let i { Image(decorative: i, scale: 2) } else if n == first { Image(systemName: "equal").font(.system(size: 20, weight: .semibold)).foregroundStyle(.white) } }
+                .frame(width: Self.size.width, height: Self.size.height).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous)).overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.white.opacity(now == n ? 1 : 0.18), lineWidth: now == n ? 2.5 : 1) }
+            Text(n).font(.system(size: 11.5, weight: now == n ? .semibold : .regular)).foregroundStyle(now == n ? .primary : .secondary)
+        }.contentShape(Rectangle()) }.buttonStyle(Press()).accessibilityLabel(n).accessibilityAddTraits(now == n ? .isSelected : [])
+    }
+}
 /// One font, shown with your own word in it.
 private struct FontCard: View {
     let font: String, word: String, on: Bool
@@ -107,7 +135,7 @@ private struct FontCard: View {
     private struct Drawn: Shape {
         let font: String, word: String
         func path(in r: CGRect) -> Path {
-            let p = Letters.path(word, font, tall: 18, weight: 0.45, space: font == "cut" || font == "sf-wide" ? 0.16 : 0.02), b = p.boundingBoxOfPath; guard !b.isNull, b.width > 0, b.height > 0 else { return Path() }
+            let p = Letters.path(word, font, tall: 18, weight: 0.45, space: ["ring", "cut", "sf-wide"].contains(font) ? 0.16 : 0.02), b = p.boundingBoxOfPath; guard !b.isNull, b.width > 0, b.height > 0 else { return Path() }
             let k = min(1, r.width / b.width, r.height / b.height); return Path(p).applying(CGAffineTransform(translationX: r.midX, y: r.midY).scaledBy(x: k, y: -k).translatedBy(x: -b.midX, y: -b.midY))
         }
     }

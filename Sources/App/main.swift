@@ -65,6 +65,7 @@ if args.count > 1, ["--self-test", "--snapshots", "--live-check", "--idle-check"
     setvbuf(stdout, nil, _IOLBF, 0)
     for s in [SIGABRT, SIGSEGV, SIGBUS, SIGILL, SIGTRAP] { signal(s) { n in print("crashed with signal \(n)"); Thread.callStackSymbols.prefix(48).forEach { print($0) }; signal(n, SIG_DFL); raise(n) } }
 }
+if args.count > 3, args[1] == "--words-all" { KeyTap.quiet = true; SelfTest.wordsAll(URL(fileURLWithPath: args[2]), URL(fileURLWithPath: args[3])); exit(0) }
 if args.count > 3, args[1] == "--words" { KeyTap.quiet = true; SelfTest.wordsLook(URL(fileURLWithPath: args[2]), URL(fileURLWithPath: args[3])); exit(0) }
 if args.count > 1, args[1] == "--self-test" { SelfTest.run(args.count > 2 ? args[2] : nil); exit(SelfTest.failed == 0 ? 0 : 1) }
 // Inside Onset, what macOS colors by itself (rows of menus, marked text) is gray too, never blue. This is Onset's own setting, not the Mac's.
@@ -73,6 +74,7 @@ let app = NSApplication.shared
 if args.count > 2, args[1] == "--snapshots" { Snapshots.run(to: URL(fileURLWithPath: args[2]), only: args.count > 3 ? args[3] : nil); exit(0) }
 if args.count > 1, args[1] == "--live-check" { LiveCheck.run() }
 if args.count > 1, args[1] == "--idle-check" { LiveCheck.idle() }
+if args.count > 1, args[1] == "--banner-check" { LiveCheck.banners() }
 if args.count > 1, args[1] == "--rest-check" { LiveCheck.rest() }
 if args.count > 1, args[1] == "--motion-check" { LiveCheck.motion() }
 if args.count > 1, args[1] == "--memory-check" { LiveCheck.memory() }

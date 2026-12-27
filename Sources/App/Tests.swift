@@ -126,12 +126,16 @@ extension SelfTest {
         let sam = banner("Messages", "Sam", "Hi", "com.apple.MobileSMS"), ann = banner("Mail", "Ann", "Hello", "com.apple.mail"), ask = ScreenNode(subrole: "AXNotificationCenterAlert", describe: "Mail, Ann, Hello", children: [text("title", "Ann")]), edit = ScreenNode(ident: "widget-editor-button")
         check("a banner the notch shows is taken off the screen", Banners.hides(box([sam]), muted: []) && Banners.hides(box([sam, ann, ScreenNode(ident: "widgets-overlay-view")]), muted: []))
         check("alerts with buttons stay where they are", !Banners.hides(box([ask]), muted: []) && !Banners.hides(box([sam, ask]), muted: []))
+        let due = ScreenNode(subrole: "AXNotificationCenterAlert", describe: "Mail, Ann, Hello", stacking: "bundleIdentifier=com.apple.mail,threadIdentifier=x", children: [text("title", "Ann")]), call = ScreenNode(subrole: "AXNotificationCenterAlert", describe: "FaceTime, Ann", stacking: "bundleIdentifier=com.apple.FaceTime,threadIdentifier=x", children: [text("title", "Ann")])
+        check("alerts go to the notch when you ask for it, and calls never do", Banners.hides(box([due]), muted: [], alerts: true) && Banners.hides(box([due, sam]), muted: [], alerts: true) && !Banners.hides(box([due]), muted: []) && !Banners.hides(box([call]), muted: [], alerts: true) && !Banners.hides(box([due, call]), muted: [], alerts: true))
         check("apps you muted keep their banners", !Banners.hides(box([sam, ann]), muted: ["Mail"]) && !Banners.hides(box([banner("Onset", "Time's up", "x", "app.cove.Cove")]), muted: []))
         check("Notification Center itself is never moved", !Banners.hides(box([ScreenNode(subrole: "AXNotificationListItems", children: [sam, ann]), edit]), muted: []) && !Banners.hides(box([sam, edit]), muted: []) && !Banners.hides(box([]), muted: []))
         check("hiding the Mac's banners is on, and has a switch", Prefs.shared.flags["hideBanners"] != nil && Prefs.usual["hideBanners"] == true)
         let sees = Herald.shared.seen, long = Note(app: "Messages", bundle: nil, title: "Sam", body: "See you at the station at six, and bring the tickets"); defer { Herald.shared.seen = sees; Herald.shared.pose(nil) }
         Herald.shared.seen = { false }; Herald.shared.show(.message(long), for: 5); let none = Herald.shared.card == nil; Herald.shared.seen = { true }; Herald.shared.show(.message(long), for: 5); let some = Herald.shared.card != nil; Herald.shared.show(.lowBattery(9), for: 5)
         check("a card shows only where a notch can be seen", none && some); check("only messages and devices get a card", Herald.shared.card?.kind == "message" && HeraldCard.tall(.message(long)) > HeraldCard.tall(.message(Note(app: "a", bundle: nil, title: "b", body: "c"))))
+        Herald.shared.away(); let had = Herald.shared.takes; Herald.shared.seen = { false }; Herald.shared.takes = { true }; Herald.shared.show(.message(long), for: 5); let quiet = Herald.shared.card == nil; Herald.shared.seen = { true }; Herald.shared.closed(); Snapshots.pump(0.7)
+        check("a message that comes while the notch is open waits until it closes", quiet && Herald.shared.card?.kind == "message"); Herald.shared.takes = had
         Herald.shared.away(); check("a card goes away when it is swiped", Herald.shared.card == nil)
         check("ignores unrelated screen content", Inbox.parse(ScreenNode(children: [text("title", "x")])).isEmpty)
 
@@ -434,7 +438,7 @@ enum Snapshots {
         if want("island") { states(dir, song) }
         if only == "lock" { lockPics({ dir.appendingPathComponent($0 + ".png") }, song); depthPic({ dir.appendingPathComponent($0 + ".png") }) }
         if only == "words" { // the designer, and its letters on the Lock Screen
-            var t = WallText(); t.on = true; t.lock = true; Tools.shared.text = t; song(true); shot(WordsEditor().padding(24).background(Color(white: 0.16)), CGSize(width: 860, height: 1560), dir.appendingPathComponent("w-editor.png"), dark: true)
+            var t = WallText(); t.on = true; t.lock = true; Tools.shared.text = t; song(true); Vista.shared.load(); for _ in 0..<40 where Vista.shared.set == nil { pump(0.1) }; Vista.shared.deal(); for _ in 0..<60 where Vista.shared.cards.isEmpty { pump(0.1) }; shot(WordsEditor(more: true).padding(24).background(Color(white: 0.16)), CGSize(width: 860, height: 1560), dir.appendingPathComponent("w-editor.png"), dark: true)
             let z = CGSize(width: 1512, height: 982); for (n, f, g) in [("cut", "cut", WallText.Finish.glass), ("didot", "Didot", .solid), ("slim", "sf-slim", .fade)] { t.font = f; t.finish = g; if f != "cut" { t.big = .time; t.small = .date; t.space = 0.02 }; Tools.shared.text = t; shot(LockStage(screen: z, k: LockPlan.scale(z.height)), z, dir.appendingPathComponent("w-lock-\(n).png"), dark: true) }
             t = WallText(); t.on = true; t.lock = true; t.finish = .solid; for (n, f) in [("depth-cut", "cut"), ("depth-slim", "sf-slim")] { t.font = f; if f != "cut" { t.big = .time; t.small = .date; t.space = 0.02 }; Tools.shared.text = t; if let u = ProcessInfo.processInfo.environment["ONSET_PHOTO"], let i = NSImage(contentsOfFile: u) { shot(DepthStage(size: z, picture: i).frame(width: z.width, height: z.height), z, dir.appendingPathComponent("w-\(n).png"), dark: true) } }
             Tools.shared.text = WallText()
@@ -491,6 +495,7 @@ enum Snapshots {
             t.fall.kind = .snow; shot(FallPanel().padding(20).background(Color(white: 0.12)), wait: 1.2, CGSize(width: 760, height: 900), dir.appendingPathComponent("m-fall.png"), dark: true)
         }
         guard want("pages") || want("dark") else { return }; let nav = Nav(); Launcher.shared.apps = AppEntry.scan(["/System/Applications"])
+        Vista.shared.load(); for _ in 0..<40 where Vista.shared.set == nil { pump(0.1) }
         for p in Page.allCases { nav.page = p; if p == .uninstaller { Uninstaller.shared.load(); pump(0.8) }
             for d in [false, true] where want(d ? "dark" : "pages") { shot(Shell(nav: nav), CGSize(width: 1000, height: 710), dir.appendingPathComponent("w-\(p.rawValue)\(d ? "-dark" : "").png"), dark: d) } }
     }
@@ -604,10 +609,10 @@ enum LiveCheck {
         let song: [String: Any] = ["title": "Test", "track": "t", "playing": true, "duration": 100.0]
         var peak = rest, after: [Double] = []
         for _ in 0..<5 { autoreleasepool {
-            for p in Page.allCases { MainWindow.shared.show(p); pump(0.3); peak = max(peak, Footprint.now) }
-            MainWindow.shared.close(); Launcher.shared.show(); pump(0.8); peak = max(peak, Footprint.now); Launcher.shared.hide()
+            for p in Page.allCases { MainWindow.shared.show(p); var top = 0.0; for _ in 0..<6 { pump(0.05); top = max(top, Footprint.now) }; peak = max(peak, top); if after.isEmpty { print(String(format: "INFO %@ %.0f MB", p.rawValue, top)) } }
+            MainWindow.shared.close(); Launcher.shared.show(); pump(0.8); let wheel = Footprint.now; peak = max(peak, wheel); Launcher.shared.hide()
             Media.shared.apply(song); NotchManager.shared.toggle(); pump(0.5); NotchManager.shared.toggle()
-            for k in EarKind.allCases { Activities.shared.present(.ears(name: "Test", k, EarPower(), connected: true)); pump(0.7) }; peak = max(peak, Footprint.now); Activities.shared.dismiss()
+            for k in EarKind.allCases { Activities.shared.present(.ears(name: "Test", k, EarPower(), connected: true)); pump(0.7) }; let ears = Footprint.now; peak = max(peak, ears); Activities.shared.dismiss(); if after.isEmpty { print(String(format: "INFO launcher over it %.0f MB, headphones %.0f MB", wheel, ears)) }
             Footprint.release(); pump(2); after.append(Footprint.now)
         } }
         print("INFO memory: at rest \(mb(rest)), highest while in use \(mb(peak)), after each round \(after.map(mb).joined(separator: ", "))")

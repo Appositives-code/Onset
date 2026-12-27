@@ -42,7 +42,7 @@ final class MainWindow: NSObject, NSWindowDelegate {
     let nav = Nav(); private var win: NSWindow?, counted = false, closedAt = Date.distantPast
     func show(_ p: Page? = nil) {
         if let p { nav.find = ""; nav.page = p }
-        Vista.shared.load()
+        Vista.shared.renew()
         if win == nil {
             let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1060, height: 740), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
             w.title = "Onset"; w.titlebarAppearsTransparent = true; w.titleVisibility = .hidden; w.isReleasedWhenClosed = false
@@ -60,7 +60,7 @@ final class MainWindow: NSObject, NSWindowDelegate {
     /// Readings are taken for the window only while some of it can be seen.
     private func count(_ on: Bool) { guard on != counted else { return }; counted = on; Stats.shared.watchers += on ? 1 : -1 }
     func windowDidChangeOcclusionState(_ n: Notification) { guard let w = win else { return }; count(w.isVisible && w.occlusionState.contains(.visible)) }
-    func windowWillClose(_ n: Notification) { count(false); NSApp.setActivationPolicy(.accessory); closedAt = Date()
+    func windowWillClose(_ n: Notification) { count(false); Vista.shared.rest(); NSApp.setActivationPolicy(.accessory); closedAt = Date()
         DispatchQueue.main.asyncAfter(deadline: .now() + 60) { [weak self] in guard let self, Date().timeIntervalSince(self.closedAt) > 55 else { return }; self.letGo(); Footprint.trim() }
     }
     var visible: Bool { win?.isVisible == true }
@@ -146,14 +146,14 @@ enum News {
         ("play.circle", "Music in the notch", "The player for songs and videos on one tab, your shelf on the other. Right-click the notch to open the app or quit it."),
         ("textformat", "Text on your wallpaper", "The day, the time or your own words, in any font and in clear glass, behind whoever stands out in the picture. Turn it on under Wallpapers."),
         ("bell.badge", "Notifications in the notch", "They come out of the notch, and the Mac's own banners stay away. Click one to open it, or swipe it up."),
-        ("lock", "Three Lock Screens", "The cover with lyrics under it, a dark stage with lyrics beside it, or the album photo across the screen."),
+        ("lock", "Three Lock Screens", "The cover with lyrics under it, the blurred cover with lyrics beside it, or the album photo across the screen."),
         ("square.3.layers.3d", "Depth on the Lock Screen", "Whoever stands out in your live wallpaper stands in front of the clock, and the lyrics come exactly in time."),
         ("dot.radiowaves.left.and.right", "AirDrop at the edge", "The whole side of the screen opens for a file, and light plays when you send and when something arrives."),
         ("cloud.sun", "Weather at a glance", "The next hours in one row, or the whole day with wind, rain and the sun's path."),
         ("sparkles", "An assistant you talk to", "With Gemini it listens the moment you open it, answers aloud, and you can talk over it. The work happens online, so your Mac stays quick."),
         ("photo.fill", "Live wallpapers", "Real mountains, oceans and stars moving on your desktop, or a video of your own."),
         ("snowflake", "Snow on your desktop", "Snow, rain, autumn leaves and more, over your wallpaper."),
-        ("macwindow", "New settings", "A mountain at dusk, the time behind its peak, and everything a tab away on clear glass.")]
+        ("macwindow", "New settings", "Your own wallpaper behind it, the time in front, and everything a tab away on clear glass.")]
 }
 struct SettingsPage: View {
     enum Part: String, CaseIterable { case island = "Notch", behavior = "Behavior", timer = "Timer", backup = "Backup", about = "About" }
@@ -187,7 +187,7 @@ struct SettingsPage: View {
             Group2("In the notch")
             Toggle("Music and video", isOn: $p.showMedia)
             Toggle(isOn: $p.showMessages) { label("Messages, mail and other notifications", "Click one to open it, or swipe it up. Needs Accessibility access") }
-            if p.showMessages { Toggle(isOn: $p.hideBanners) { label("Hide the Mac's own banners", "The notch shows them instead. Ones with buttons to answer, and muted apps, still appear at the top right") }; Toggle("Show message text", isOn: $p.messagePreviews) }
+            if p.showMessages { Toggle(isOn: $p.hideBanners) { label("Notifications only in the notch", "The Mac's own banners no longer appear. Notification Center keeps them all") }; if p.hideBanners { Toggle(isOn: $p.hideAlerts) { label("Alerts that wait for an answer too", "Click one in the notch to open its app. Calls, AirDrop, macOS itself and muted apps still appear at the top right") } }; Toggle("Show message text", isOn: $p.messagePreviews) }
             if !p.mutedApps.isEmpty { HStack { label("Muted apps", p.mutedApps.joined(separator: ", ")); Spacer(); Button("Unmute all") { p.mutedApps = [] }.controlSize(.small) } }
             Divider()
             Toggle(isOn: $p.showDevices) { label("Headphones and Bluetooth devices", "When they connect, and how full they are") }

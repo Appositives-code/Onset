@@ -7,6 +7,14 @@ import SwiftUI
 final class Backdrops {
     static let shared = Backdrops()
     private var bars: [NSWindow] = [], dock: NSWindow?, timer: Timer?, started = false
+    /// The colors that suit the wallpaper, worked out once for each picture.
+    private var tones: (RGB, RGB)?
+    func suit(_ t: (RGB, RGB)) { if let o = tones, o == t { return }; tones = t; if Prefs.shared.bar.suits { refresh() } }
+    /// What is really drawn: the design, in the colors of the wallpaper when it follows it.
+    var look: BarLook { Self.fitted(Prefs.shared.bar, tones) }
+    static func fitted(_ b: BarLook, _ t: (RGB, RGB)?) -> BarLook {
+        guard b.auto, let t else { return b }; var n = b; n.skin = Skin(.gradient, t.0, t.0.mixed(with: .black, 0.12)); n.dockSkin = Skin(.gradient, t.1.mixed(with: .white, 0.1), t.1.mixed(with: .black, 0.18)); return n
+    }
     var windows: [NSWindow] { bars + [dock].compactMap { $0 } }
 
     func start() {
@@ -17,7 +25,7 @@ final class Backdrops {
     func refresh() {
         guard started else { return }
         bars.forEach { $0.orderOut(nil) }; bars = []
-        let b = Prefs.shared.bar
+        if Prefs.shared.bar.suits, tones == nil { WallWords.shared.picture() }; let b = look
         if b.on { bars = NSScreen.screens.compactMap { s in
             guard let f = Self.barFrame(s.frame, visible: s.visibleFrame, safeTop: s.safeAreaInsets.top, extra: b.extra) else { return nil }
             return layer(f, level: NSWindow.Level.mainMenu.rawValue - 1, BarLayer(look: b), opacity: b.opacity)
@@ -40,7 +48,7 @@ final class Backdrops {
         return w
     }
     private func placeDock() {
-        let b = Prefs.shared.bar
+        let b = look
         guard let r = Self.dockRect(), let s = NSScreen.screens.first(where: { $0.frame.intersects(r) }), s.frame.intersection(r).height > 20, s.frame.intersection(r).width > 20 else { dock?.orderOut(nil); dock = nil; return }
         let f = r.insetBy(dx: -CGFloat(b.dockPad), dy: -CGFloat(b.dockPad)).integral
         if let d = dock, d.frame == f, (d.contentView as? NSHostingView<DockLayer>)?.rootView.look == b { return }

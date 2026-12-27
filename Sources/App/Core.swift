@@ -43,6 +43,8 @@ final class Prefs: ObservableObject {
     @Published var showMessages: Bool { didSet { d.set(showMessages, forKey: "showMessages") } }
     /// Moves macOS's own banner away when the notch shows the message.
     @Published var hideBanners: Bool { didSet { d.set(hideBanners, forKey: "hideBanners") } }
+    /// The same for the ones that wait at the top right until somebody answers.
+    @Published var hideAlerts: Bool { didSet { d.set(hideAlerts, forKey: "hideAlerts") } }
     @Published var messagePreviews: Bool { didSet { d.set(messagePreviews, forKey: "messagePreviews") } }
     @Published var mutedApps: [String] { didSet { d.set(mutedApps, forKey: "mutedApps") } }
     @Published var clipboardOn: Bool { didSet { d.set(clipboardOn, forKey: "clipboardOn"); Clipboard.shared.refresh() } }
@@ -68,7 +70,7 @@ final class Prefs: ObservableObject {
     @Published var mediaFrom: String { didSet { d.set(mediaFrom, forKey: "mediaFrom"); if mediaFrom != oldValue { Media.shared.sourceChanged() } } }
 
     /// The plain switches by name, for the settings file and for starting over.
-    private static let named: [(String, ReferenceWritableKeyPath<Prefs, Bool>)] = [("openOnHover", \.openOnHover), ("replaceHUD", \.replaceHUD), ("showMedia", \.showMedia), ("showMessages", \.showMessages), ("hideBanners", \.hideBanners), ("messagePreviews", \.messagePreviews), ("clipboardOn", \.clipboardOn), ("autoCheck", \.autoCheck), ("unplugReminder", \.unplugReminder), ("showDevices", \.showDevices), ("deviceBattery", \.deviceBattery), ("showPower", \.showPower), ("showFocus", \.showFocus), ("showCalendar", \.showCalendar), ("heatAlerts", \.heatAlerts), ("lockScreen", \.lockScreen), ("allDisplays", \.allDisplays), ("hideFullscreen", \.hideFullscreen), ("hideWhenIdle", \.hideWhenIdle), ("fahrenheit", \.fahrenheit), ("awayAlerts", \.awayAlerts), ("showInput", \.showInput), ("makeRoom", \.makeRoom)]
+    private static let named: [(String, ReferenceWritableKeyPath<Prefs, Bool>)] = [("openOnHover", \.openOnHover), ("replaceHUD", \.replaceHUD), ("showMedia", \.showMedia), ("showMessages", \.showMessages), ("hideBanners", \.hideBanners), ("hideAlerts", \.hideAlerts), ("messagePreviews", \.messagePreviews), ("clipboardOn", \.clipboardOn), ("autoCheck", \.autoCheck), ("unplugReminder", \.unplugReminder), ("showDevices", \.showDevices), ("deviceBattery", \.deviceBattery), ("showPower", \.showPower), ("showFocus", \.showFocus), ("showCalendar", \.showCalendar), ("heatAlerts", \.heatAlerts), ("lockScreen", \.lockScreen), ("allDisplays", \.allDisplays), ("hideFullscreen", \.hideFullscreen), ("hideWhenIdle", \.hideWhenIdle), ("fahrenheit", \.fahrenheit), ("awayAlerts", \.awayAlerts), ("showInput", \.showInput), ("makeRoom", \.makeRoom)]
     var flags: [String: Bool] { get { Dictionary(uniqueKeysWithValues: Self.named.map { ($0.0, self[keyPath: $0.1]) }) } set { for (n, k) in Self.named { if let v = newValue[n], v != self[keyPath: k] { self[keyPath: k] = v } } } }
     static var usual: [String: Bool] { let r = UserDefaults.standard.volatileDomain(forName: UserDefaults.registrationDomain); return Dictionary(uniqueKeysWithValues: named.map { ($0.0, r[$0.0] as? Bool ?? false) }) }
 
@@ -80,19 +82,19 @@ final class Prefs: ObservableObject {
     @Published var convert: ConvertPrefs { didSet { Saved.write(convert, "convert", d) } }
 
     private init() {
-        look = NotchLook.saved(d); bar = BarLook.saved(d); windowSkin = Saved.read("windowSkin", Skin(.system), d).warmed
+        look = NotchLook.saved(d); bar = BarLook.saved(d); windowSkin = Skin(.system) // always your own wallpaper
         launch = LaunchPrefs.saved(d); convert = Saved.read("convert", ConvertPrefs(), d); lock = LockPrefs.saved(d)
         d.register(defaults: ["openOnHover": true, "replaceHUD": true, "showMedia": true, "showStats": true,
                               "showDevices": true, "deviceBattery": true, "showPower": true, "showFocus": true, "showCalendar": true,
-                              "heatAlerts": true, "lockScreen": true, "allDisplays": false, "hideFullscreen": true,
-                              "hideWhenIdle": false, "showMessages": true, "hideBanners": true, "messagePreviews": true, "clipboardOn": false, "unplugReminder": false, "autoCheck": true, "fahrenheit": false])
+                              "heatAlerts": true, "lockScreen": true, "allDisplays": false, "hideFullscreen": false,
+                              "hideWhenIdle": false, "showMessages": true, "hideBanners": true, "hideAlerts": false, "messagePreviews": true, "clipboardOn": false, "unplugReminder": false, "autoCheck": true, "fahrenheit": false])
         // From 3.0.2 it opens by itself for everyone, once. Whoever turns that off afterwards keeps it off.
         if !d.bool(forKey: "hover302") { d.set(true, forKey: "hover302"); d.removeObject(forKey: "openOnHover") }
         openOnHover = d.bool(forKey: "openOnHover"); replaceHUD = d.bool(forKey: "replaceHUD")
         showMedia = d.bool(forKey: "showMedia")
         idleLeft = Readout(rawValue: d.string(forKey: "idleLeft") ?? "") ?? .nothing
         idleRight = Readout(rawValue: d.string(forKey: "idleRight") ?? "") ?? .nothing
-        showMessages = d.bool(forKey: "showMessages"); hideBanners = d.bool(forKey: "hideBanners"); messagePreviews = d.bool(forKey: "messagePreviews"); mutedApps = d.stringArray(forKey: "mutedApps") ?? []
+        showMessages = d.bool(forKey: "showMessages"); hideBanners = d.bool(forKey: "hideBanners"); hideAlerts = d.bool(forKey: "hideAlerts"); messagePreviews = d.bool(forKey: "messagePreviews"); mutedApps = d.stringArray(forKey: "mutedApps") ?? []
         clipboardOn = d.bool(forKey: "clipboardOn"); autoCheck = d.bool(forKey: "autoCheck"); unplugReminder = d.bool(forKey: "unplugReminder")
         showDevices = d.bool(forKey: "showDevices"); deviceBattery = d.bool(forKey: "deviceBattery"); showPower = d.bool(forKey: "showPower")
         showFocus = d.bool(forKey: "showFocus"); showCalendar = d.bool(forKey: "showCalendar")

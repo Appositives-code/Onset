@@ -10,9 +10,14 @@ final class Herald: ObservableObject {
     private var held: ObjectIdentifier?, turn = 0
     /// Whether a notch can be seen right now. Where it can't, macOS keeps showing its own banners.
     var seen: () -> Bool = { NotchManager.shared.seen }
+    /// Whether a notch is there at all, open or not. What arrives while it is open waits until it closes.
+    var takes: () -> Bool = { NotchManager.shared.takes }
+    private var next: (Transient, Double, Date)?
+    /// The notch just closed.
+    func closed() { guard let n = next else { return }; next = nil; if Date().timeIntervalSince(n.2) < 60 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.show(n.0, for: n.1) } } }
     static func fits(_ t: Transient) -> Bool { switch t { case .message, .ears, .device: return true; default: return false } }
     func show(_ t: Transient, for s: Double) {
-        guard Self.fits(t), seen() else { return }; turn += 1; let mine = turn
+        guard Self.fits(t) else { return }; guard seen() else { if case .message = t, takes() { next = (t, s, Date()) }; return }; turn += 1; let mine = turn
         withAnimation(Theme.spring) { card = t }; wait(mine, s); moved()
     }
     func hold(_ c: AnyObject, _ on: Bool) { let i = ObjectIdentifier(c); if on { held = i } else if held == i { held = nil } }
@@ -68,13 +73,15 @@ final class Banners {
         }
         walk(n); if l.center { l.banners = 0 }; return l
     }
+    /// Calls, AirDrop and macOS itself need their buttons, and so does anything whose sender isn't known.
+    static func asks(_ b: String?) -> Bool { guard let b else { return true }; let usual = ["com.apple.MobileSMS", "com.apple.mail", "com.apple.iCal", "com.apple.reminders", "com.apple.Notes"]; return b.isEmpty || b.hasPrefix("com.apple.") && !usual.contains(b) }
     /// Only plain banners that the notch shows itself. Alerts wait for an answer, apps you muted here keep their banners, and Notification Center is yours to open.
-    static func hides(_ n: ScreenNode, muted: [String]) -> Bool {
+    static func hides(_ n: ScreenNode, muted: [String], alerts: Bool = false) -> Bool {
         let l = look(n), notes = Inbox.parse(n)
-        return l.banners > 0 && l.alerts == 0 && !l.center && notes.count == l.banners && notes.allSatisfy { $0.bundle != "app.cove.Cove" && !muted.contains($0.app) }
+        return l.banners + l.alerts > 0 && (l.alerts == 0 || alerts) && !l.center && notes.count == l.banners + l.alerts && notes.allSatisfy { $0.bundle != "app.cove.Cove" && !muted.contains($0.app) && (l.alerts == 0 || !asks($0.bundle)) }
     }
 
-    private var loop: CFRunLoop?, eye: AXObserver?, of: pid_t = 0, window: AXUIElement?, home = CGPoint.zero, out = false, since = Date()
+    private var loop: CFRunLoop?, eye: AXObserver?, of: pid_t = 0, window: AXUIElement?, home = CGPoint.zero, out = false, had = false, since = Date()
     /// Called every few seconds. It only does something the first time, and after macOS restarted its Notification Center.
     func ensure() {
         guard AXIsProcessTrusted(), let nc = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.notificationcenterui").first?.processIdentifier, nc != of || eye == nil else { return }
@@ -92,20 +99,24 @@ final class Banners {
         guard AXObserverCreate(nc, { _, w, _, me in Unmanaged<Banners>.fromOpaque(me!).takeUnretainedValue().opened(w) }, &o) == .success, let o, AXObserverAddNotification(o, app, kAXWindowCreatedNotification as CFString, Unmanaged.passUnretained(self).toOpaque()) == .success else { return }
         CFRunLoopAddSource(CFRunLoopGetCurrent(), AXObserverGetRunLoopSource(o), .defaultMode); eye = o; of = nc
     }
-    private func opened(_ w: AXUIElement) { AXUIElementSetMessagingTimeout(w, 0.4); window = w; since = Date(); out = false; home = Self.place(w) ?? .zero; watch() }
+    private func opened(_ w: AXUIElement) { AXUIElementSetMessagingTimeout(w, 0.4); window = w; since = Date(); out = false; had = false; home = Self.place(w) ?? .zero; if home.x < -10000 { home = .zero }
+        // Off the screen before it is drawn. Should it turn out to be something else, it is back a moment later.
+        let p = Prefs.shared; if p.showMessages, p.hideBanners, DispatchQueue.main.sync(execute: { Herald.shared.takes() }) { Self.move(w, CGPoint(x: -20000, y: home.y)); out = true }; watch() }
     /// Looks at the window for as long as it is there, which is a few seconds. A second banner joins the first, and Notification Center can open in the same one.
     private func watch() {
         guard let w = window else { return }
         guard Self.place(w) != nil else { window = nil; out = false; _ = Inbox.shared.take([]); return }
         let n = Inbox.copy(w, depth: 1), p = Prefs.shared, l = Self.look(n), notes = l.center ? [] : Inbox.parse(n)
+        // The banner is filled in just after its window appears.
+        let soon = notes.isEmpty && !l.center && Date().timeIntervalSince(since) < 0.5
         if p.showMessages {
-            let hide = p.hideBanners && Self.hides(n, muted: p.mutedApps) && DispatchQueue.main.sync { Herald.shared.seen() }
-            if hide != out { Self.move(w, hide ? CGPoint(x: -20000, y: home.y) : home); out = hide }
+            let hide = p.hideBanners && Self.hides(n, muted: p.mutedApps, alerts: p.hideAlerts) && DispatchQueue.main.sync { Herald.shared.takes() }
+            // A banner on its way out stays where it is, or its last moment would show. Only what has to be seen comes back.
+            if !notes.isEmpty { had = true }; let going = had && l == Look()
+            if hide != out, !soon, !going { Self.move(w, hide ? CGPoint(x: -20000, y: home.y) : home); out = hide }
             let fresh = Inbox.shared.take(notes); if !fresh.isEmpty { DispatchQueue.main.async { fresh.forEach(Inbox.shared.deliver) } }
         } else if out { Self.move(w, home); out = false }
-        // The banner is filled in just after its window appears, and it should be gone before it is drawn.
-        let soon = notes.isEmpty && !l.center && Date().timeIntervalSince(since) < 0.5
-        let t = Timer(timeInterval: soon ? 0.008 : 0.25, repeats: false) { [weak self] _ in guard let self, self.window == w else { return }; self.watch() }; RunLoop.current.add(t, forMode: .default)
+        let t = Timer(timeInterval: soon ? 0.008 : Date().timeIntervalSince(since) > 20 ? 1 : 0.25, repeats: false) { [weak self] _ in guard let self, self.window == w else { return }; self.watch() }; RunLoop.current.add(t, forMode: .default)
     }
     /// Onset is quitting, so what is off the screen comes back.
     func release() { if let w = window, out { Self.move(w, home) }; window = nil }

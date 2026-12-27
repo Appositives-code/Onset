@@ -20,9 +20,17 @@ final class Playing {
         checks.forEach { $0.cancel() }; checks = []; check()
         for d in [1.5, 6] { let k = DispatchWorkItem { [weak self] in self?.check() }; checks.append(k); DispatchQueue.main.asyncAfter(deadline: .now() + d, execute: k) }
     }
-    private func check() { set(!Activities.shared.locked && NSWorkspace.shared.frontmostApplication.map(Self.game) == true) }
+    private var filled = 0, watch: Timer?
+    /// A known game counts at once. A window that merely covers the display has to stay for a moment, because screenshot tools and pop-ups do that too, and the notch vanished with them.
+    private func check() {
+        guard !Activities.shared.locked, let a = NSWorkspace.shared.frontmostApplication else { filled = 0; set(false); return }
+        if Self.known(a) { filled = 0; set(true); return }
+        filled = Self.over(a) ? filled + 1 : 0; set(filled > 1)
+    }
     func set(_ v: Bool) {
         guard v != on else { return }; on = v; let t = Tools.shared
+        // A real game is never looked at while it runs. For anything else that covers the display it looks again, so the notch comes back when the window closes and not only when the app changes.
+        watch?.invalidate(); watch = nil; if v, started, NSWorkspace.shared.frontmostApplication.map(Self.known) != true { let k = Timer(timeInterval: 2, repeats: true) { [weak self] _ in self?.check() }; k.tolerance = 0.8; RunLoop.main.add(k, forMode: .common); watch = k }
         if v { rested = Self.resting.filter(t.has); rested.forEach { Act.lifecycle[$0]?(false) } }
         NotchManager.shared.rest(v); Skyfall.shared.rest(v)
         if !v { rested.filter(t.has).forEach { Act.lifecycle[$0]?(true) }; rested = [] }
@@ -30,11 +38,12 @@ final class Playing {
 
     // MARK: What counts as a game
 
-    static func game(_ a: NSRunningApplication) -> Bool {
+    static func known(_ a: NSRunningApplication) -> Bool {
         guard a.processIdentifier != getpid() else { return false }
         let kind = a.bundleURL.flatMap(Bundle.init(url:))?.object(forInfoDictionaryKey: "LSApplicationCategoryType") as? String
-        return game(id: a.bundleIdentifier, kind: kind, path: a.executableURL?.path ?? "") || (a.bundleIdentifier?.hasPrefix("com.apple.") != true && fills(a.processIdentifier))
+        return game(id: a.bundleIdentifier, kind: kind, path: a.executableURL?.path ?? "")
     }
+    private static func over(_ a: NSRunningApplication) -> Bool { a.processIdentifier != getpid() && a.bundleIdentifier?.hasPrefix("com.apple.") != true && fills(a.processIdentifier) }
     /// macOS files games under their own category. Minecraft and its launchers run as plain Java, which has none.
     static func game(id: String?, kind: String?, path: String) -> Bool {
         if let k = kind?.lowercased(), k.hasPrefix("public.app-category."), k.hasSuffix("games") { return true }

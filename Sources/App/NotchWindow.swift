@@ -18,15 +18,15 @@ final class NotchModel: ObservableObject {
     @Published var open = false
     /// The page is built and waiting, just before the island opens and until it has closed.
     @Published var warm = false
-    @Published var tab: Tab = .shelf
+    @Published var tab: Tab = .now
     /// The tab in front, which is the shelf when there is no player.
     var front: Tab { Tab.shown.contains(tab) ? tab : .shelf }
     private var picked = Date.distantPast
     /// Turns to a tab because someone asked for it.
     func pick(_ t: Tab) { picked = Date(); guard Tab.shown.contains(t), t != front else { return }; withAnimation(.spring(response: 0.3, dampingFraction: 0.9)) { tab = t } }
-    /// The tab to open on: the one asked for, the player while something plays, or else the last one. A tab chosen a moment ago stays.
+    /// The tab to open on: the one asked for, or else the player, which comes first. A tab chosen a moment ago stays.
     func settle(_ t: Tab? = nil) {
-        let want = t ?? (Media.shared.playing && Date().timeIntervalSince(picked) > 20 ? .now : tab)
+        let want = t ?? (Date().timeIntervalSince(picked) > 20 ? .now : tab)
         if t != nil { picked = Date() }; guard want != tab else { return }
         var a = Transaction(); a.disablesAnimations = true; withTransaction(a) { tab = want }
     }
@@ -177,7 +177,7 @@ final class NotchController: NSObject, NSMenuDelegate {
         // Building a page takes longer than one frame, so it is done first, out of sight. Turning back halfway then finds it still there.
         if on { prepare() }
         withAnimation(on ? Theme.spring : Theme.away) { model.open = on; model.pull = 0; model.near = false }
-        if on { cool?.cancel(); cool = nil } else { cooling() }
+        if on { cool?.cancel(); cool = nil } else { cooling(); Herald.shared.closed() }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in self?.mouseMoved() }
     }
     /// A list under the pointer that has somewhere to go, which should get the fingers instead of the notch.
@@ -235,13 +235,15 @@ final class NotchManager {
     var listening: Bool { !monitors.isEmpty }
     /// A resting notch that somebody could see. In full screen, in a game, on the Lock Screen and while it is open there is none.
     var seen: Bool { started && !resting && !Activities.shared.locked && Tour.shared.step == nil && controllers.contains { !$0.model.open && $0.panel.isVisible && $0.panel.occlusionState.contains(.visible) } }
+    var takes: Bool { started && !resting && !Activities.shared.locked && Tour.shared.step == nil && controllers.contains { $0.panel.isVisible && $0.panel.occlusionState.contains(.visible) } }
     func rest(_ v: Bool) {
         guard started, v != resting else { return }; resting = v
         if v { controllers.forEach { $0.setOpen(false); $0.panel.orderOut(nil) }; monitors.forEach(NSEvent.removeMonitor); monitors = [] } else { listen(); controllers.forEach { $0.panel.orderFrontRegardless() } }
     }
     func start() {
         started = true; rebuild(); listen(); DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in if !KeyTap.quiet { self?.controllers.first?.rehearse() } }
-        NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in self?.rebuild() }
+        NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in self?.changed() }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in self?.stay() }
         let d = DistributedNotificationCenter.default()
         d.addObserver(forName: .init("com.apple.screenIsLocked"), object: nil, queue: .main) { [weak self] _ in self?.locked() }
         d.addObserver(forName: .init("com.apple.screenIsUnlocked"), object: nil, queue: .main) { [weak self] _ in self?.unlocked() }
@@ -265,8 +267,15 @@ final class NotchManager {
             (self?.controllers.contains { $0.scrolled(e) } ?? false) ? nil : e } as Any)
         monitors.append(NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] e in self?.controllers.forEach { $0.clicked(e) }; return e } as Any)
     }
+    /// The displays as they were when the notches were made.
+    private var stood: [CGRect] = []
+    private static func stand() -> [CGRect] { NSScreen.screens.flatMap { [$0.frame, CGRect(origin: .zero, size: Island.place($0).size)] } }
+    /// macOS also says this when the Dock moves or a color profile changes. New windows are made only when a display really changed, or the notch would blink.
+    private func changed() { if stood == Self.stand() { stay() } else { rebuild() } }
+    /// On every desktop, full screen ones too, it is there and in front.
+    private func stay() { guard started, !resting, !Activities.shared.locked else { return }; controllers.forEach { $0.panel.orderFrontRegardless() } }
     func rebuild() {
-        guard started else { return }
+        guard started else { return }; stood = Self.stand()
         controllers.forEach { $0.close() }
         let builtIn = NSScreen.screens.first { s in (s.deviceDescription[.init("NSScreenNumber")] as? CGDirectDisplayID).map { CGDisplayIsBuiltin($0) != 0 } ?? false }
         controllers = (Prefs.shared.allDisplays ? NSScreen.screens : [builtIn ?? NSScreen.main].compactMap { $0 }).map(NotchController.init); if resting { controllers.forEach { $0.panel.orderOut(nil) } }

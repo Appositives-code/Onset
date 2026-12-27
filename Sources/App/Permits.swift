@@ -97,7 +97,7 @@ enum Permit: String, CaseIterable, Identifiable {
     var wanted: Bool {
         let p = Prefs.shared, t = Tools.shared
         switch self {
-        case .accessibility: return p.showMessages || t.on.contains { $0.needs.contains(.accessibility) }
+        case .accessibility: return p.showMessages || t.has(.assistant) || t.on.contains { $0.needs.contains(.accessibility) }
         case .screen: return t.on.contains { $0.needs.contains(.screen) }
         case .sound: return p.look.wave == .live || t.on.contains { $0.needs.contains(.audio) }
         case .bluetooth: return p.showDevices

@@ -241,17 +241,51 @@ extension SelfTest {
             check("\(f.title.lowercased()) fills the screen at once", n.allSatisfy { $0 > (f == .fireflies ? 0 : 8) } || f == .fireflies && n[1...].allSatisfy { $0 > 8 }, "\(n)")
         }
 
-        // The mountain
-        let began = Date(), made = Vista.make(); check("the mountain is ready at once", Date().timeIntervalSince(began) < 0.4, "\(Int(Date().timeIntervalSince(began) * 1000)) ms")
-        if let p = made {
-            let k = CGContext(data: nil, width: p.front.width, height: p.front.height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!; k.draw(p.front, in: CGRect(x: 0, y: 0, width: k.width, height: k.height)); let b = NSBitmapImageRep(cgImage: k.makeImage()!); func a(_ x: Double, _ y: Double) -> Double { Double(b.colorAt(x: Int(x * Double(b.pixelsWide)), y: Int(y * Double(b.pixelsHigh)))?.alphaComponent ?? -1) }
-            check("only the mountain stands before the clock", a(Vista.peak.x, Vista.peak.y + 0.05) > 0.95 && a(0.35, 0.3) < 0.05 && a(0.7, 0.3) < 0.05 && a(0.1, 0.45) < 0.05)
-        } else { check("the mountain is in the app", false) }
+        // Your own wallpaper behind the window
+        func paper(_ c: [CGFloat], _ w: Int = 1792, _ h: Int = 1120) -> CGImage { let k = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!; k.setFillColor(CGColor(srgbRed: c[0], green: c[1], blue: c[2], alpha: 1)); k.fill(CGRect(x: 0, y: 0, width: w, height: h)); return k.makeImage()! }
+        func shade(_ r: CGRect) -> CGImage { let k = CGContext(data: nil, width: 896, height: 560, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)!; k.setFillColor(gray: 1, alpha: 1); k.fill(r); return k.makeImage()! }
+        let began = Date(), made = Vista.make(paper([0.8, 0.2, 0.2]), shade(CGRect(x: 380, y: 0, width: 80, height: 480))); check("the window's pictures are made quickly from the wallpaper", made != nil && Date().timeIntervalSince(began) < 0.8, "\(Int(Date().timeIntervalSince(began) * 1000)) ms")
+        if let m = made { let c = NSBitmapImageRep(cgImage: m.sharp).colorAt(x: 1000, y: 600)?.usingColorSpace(.sRGB); check("the window shows the wallpaper's own color, and its subject stands before the clock", (c?.redComponent ?? 0) > 0.7 && (c?.greenComponent ?? 1) < 0.35 && m.front != nil) }
+        check("a subject that would hide the clock stays behind it", Vista.make(paper([0.1, 0.1, 0.1]), shade(CGRect(x: 0, y: 0, width: 896, height: 560)))?.front == nil)
+        let side = Vista.make(paper([0.1, 0.1, 0.1]), shade(CGRect(x: 0, y: 0, width: 448, height: 560)))?.spot; check("beside a large subject the clock moves off it", (side?.x ?? 0) > 0.55, "\(side.map { "\($0)" } ?? "none")")
+        check("no other picture comes with the app", ["Peak", "PeakFront", "PeakSoft"].allSatisfy { n in ["jpg", "png"].allSatisfy { Bundle.main.url(forResource: n, withExtension: $0) == nil } })
+        if let t = Wallpaper.tones(paper([0.1, 0.25, 0.8])), let l = Wallpaper.tones(paper([0.95, 0.9, 0.8])) { check("the Dock takes the color of the wallpaper, and a bright menu bar stays bright", t.1.b > t.1.r + 0.05 && t.1.luminance < 0.3 && t.0.luminance < 0.3 && l.0.luminance > 0.6, "\(t) \(l)") } else { check("the wallpaper has colors", false) }
+        check("matching is off until it is switched on, and then changes only the colors", { var b = BarLook(); let t = (RGB(0.1, 0.1, 0.4), RGB(0.4, 0.1, 0.1)); guard !b.auto, Backdrops.fitted(b, t) == b else { return false }; b.auto = true; let n = Backdrops.fitted(b, t); return n.skin.top == t.0 && n.dockPad == b.dockPad }())
+        // Writing an email and opening the mail
+        check("writing an email is told apart from opening the mail", ["Write an email to Sam", "write a mail", "draft an email saying I'm late", "send an email to mum", "email Sam that I'm late", "open gmail and write an email"].allSatisfy(Skill.writes) && ["open gmail", "open my mail", "show my email", "check my emails", "open notes", "write a note"].allSatisfy { !Skill.writes($0) })
+        check("an email opens in Gmail as it was written", Skill.gmail(to: "sam@example.com, nobody", "Late & sorry", "Hi Sam,\n1 + 1?")?.absoluteString == "https://mail.google.com/mail/?view=cm&fs=1&tf=cm&to=sam%40example.com&su=Late%20%26%20sorry&body=Hi%20Sam%2C%0A1%20%2B%201%3F")
+        // Working in other apps
+        MainActor.assumeIsolated {
+            check("nothing is allowed until somebody says yes", !Hands.on && Skill.hands.first { $0.id == "start_task" }?.asks(.init(d: ["apps": "Notes", "steps": "I will write a note."])) == "In Notes: I will write a note. Shall I?")
+            Hands.allow(["Notes"]); check("a yes counts for the apps that were named", Hands.on && Hands.fits("Notes", ["Notes"]) && Hands.fits("Google Chrome", ["Chrome"]) && !Hands.fits("Notes", ["Mail"]) && !Hands.fits("Mail", [""])); check("Return is asked about", Hands.askKeys("return")?.contains("Return") == true && Hands.askKeys("tab") == nil); Hands.end(); check("and it ends", !Hands.on)
+        }
+        check("sending, paying and deleting are asked about again", ["Send", "Send message", "Buy now", "Delete", "Place order", "Löschen", ""].allSatisfy(Hands.weighs) && ["New note", "Search", "Sender", "Compose", "Next"].allSatisfy { !Hands.weighs($0) })
+        check("keys are read", Hands.keys("cmd+shift+t").map { $0.0 == 17 && $0.1 == [.maskCommand, .maskShift] } == true && Hands.keys("return") != nil && Hands.keys("cmd+banana") == nil && Hands.keys("cmd") == nil)
+        check("only your own files can be moved", ["/System/a", "/etc/hosts", "~/.ssh/id", "~/Library/Keychains/x", "~/Desktop", "~/Documents/../.zshrc"].allSatisfy { (try? Hands.mine($0, new: true)) == nil } && (try? Hands.mine("~/Documents/a.txt", new: true)) != nil)
+        check("password apps and Onset itself stay closed", Hands.closed("com.1password.1password") && Hands.closed("com.apple.keychainaccess") && Hands.closed(Bundle.main.bundleIdentifier) && !Hands.closed("com.apple.Notes") && Hands.careful("com.apple.Terminal"))
+        check("every letter and number of the new lettering draws", "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789".allSatisfy { let b = Letters.path(String($0), "ring", tall: 100, weight: 0.45, space: 0).boundingBoxOfPath; return RingLetters.signs[$0] != nil && abs(b.height - 100) < 4 && b.minY > -1 && b.width > 10 && b.width < 175 })
         check("the clock shows no AM or PM", PeakClock.time(Date(timeIntervalSince1970: 0)).range(of: "^[0-9]{1,2}.[0-9]{2}$", options: .regularExpression) != nil, PeakClock.time(Date()))
     }
 }
 
 extension LiveCheck {
+    /// Sends real notifications and watches where macOS's banner goes, with the notch closed and open.
+    static func banners() -> Never {
+        NSApp.setActivationPolicy(.accessory); NotchController.showEverywhere = true; NotchController.pointer = { NSPoint(x: -9999, y: -9999) }; Prefs.shared.showMessages = true; Prefs.shared.hideBanners = true
+        guard AXIsProcessTrusted() else { print("SKIP  needs Accessibility"); exit(0) }
+        // macOS only says what can be seen to an app that takes its events.
+        NSApp.finishLaunching(); func pump(_ t: Double) { let end = Date().addingTimeInterval(t); repeat { if let e = NSApp.nextEvent(matching: .any, until: min(end, Date().addingTimeInterval(0.01)), inMode: .default, dequeue: true) { NSApp.sendEvent(e) } } while Date() < end }
+        NotchManager.shared.start(); Inbox.shared.start(); pump(8); SelfTest.check("the notch can be seen, in full screen too", NotchManager.shared.takes)
+        for open in [false, true] {
+            if open { let f = NSScreen.main!.frame; NotchController.pointer = { NSPoint(x: f.midX, y: f.maxY - 4) }; NotchManager.shared.controllers.forEach { $0.setOpen(true); $0.mouseMoved() }; pump(1) }
+            var on = 0, there = 0, card = false, when: [Int] = [], shut = 0; let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript"); p.arguments = ["-e", "display notification \"Only in the notch\" with title \"Onset check \(open ? 2 : 1)\""]; try? p.run()
+            for i in 0..<400 { pump(0.01); if open, NotchManager.shared.controllers.allSatisfy({ !$0.model.open }) { shut += 1 }; let l = (CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] ?? []).filter { $0[kCGWindowOwnerName as String] as? String == "Notification Center" && $0[kCGWindowLayer as String] as? Int == 21 && $0[kCGWindowIsOnscreen as String] as? Bool == true }
+                for w in l { there += 1; if ((w[kCGWindowBounds as String] as? [String: Any])?["X"] as? Double ?? 0) > -5000 { on += 1; when.append(i) } }; if Herald.shared.card?.kind == "message" { card = true } }
+            if open { NotchController.pointer = { NSPoint(x: -9999, y: -9999) }; NotchManager.shared.controllers.forEach { $0.setOpen(false) }; pump(1.2); card = card || Herald.shared.card?.kind == "message"; print("INFO it had closed by itself for \(shut) of 400 looks") }; print("INFO at the top right during looks \(when)")
+            SelfTest.check("notch \(open ? "open" : "closed"): the Mac's banner stays away", on <= 3, "on the screen for \(on) of \(there) looks"); SelfTest.check("notch \(open ? "open" : "closed"): the message comes out of the notch", card || there == 0); pump(4)
+        }
+        Banners.shared.release(); exit(SelfTest.failed == 0 ? 0 : 1)
+    }
     /// Real films from a folder: what previewing, preparing and playing each one costs, and how the Lock Screen looks.
     static func wall(_ d: URL, _ only: [String]) -> Never {
         KeyTap.quiet = true; let pump = Snapshots.pump, w = LiveWall.shared, f = FileManager.default; guard LiveWall.folder.path.contains("onset-live-") else { print("FAIL  this must not touch the real folder"); exit(1) }; NSApp.setActivationPolicy(.accessory); try? f.createDirectory(at: LiveWall.folder, withIntermediateDirectories: true); pump(1)

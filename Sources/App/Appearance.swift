@@ -12,7 +12,7 @@ struct SkinEditor: View {
     private func same(_ s: Skin) -> Bool { skin == s || s.finish == .system && skin.finish == .system }
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) { ForEach(([("Mountain", Skin(.system))] + Skin.presets).filter { finishes.contains($0.1.finish) }, id: \.0) { n, s in
+            HStack(spacing: 8) { ForEach(([("Wallpaper", Skin(.system))] + Skin.presets).filter { finishes.contains($0.1.finish) }, id: \.0) { n, s in
                 Button { skin = s } label: { VStack(spacing: 4) {
                     ZStack { if s.finish == .system { PeakPhoto() } else if s.finish.glass { LinearGradient(colors: [.white.opacity(0.5), .gray.opacity(0.25)], startPoint: .topLeading, endPoint: .bottomTrailing) } else { SkinFill(skin: s) } }.frame(width: 58, height: 36).clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                         .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(same(s) ? Theme.accentDeep : .primary.opacity(0.18), lineWidth: same(s) ? 2 : 1))
@@ -81,7 +81,9 @@ struct AppearancePage: View {
                 Toggle("Thin border", isOn: $p.bar.border); Toggle("Shadow", isOn: $p.bar.shadow)
             }
         }.toggleStyle(Trailing())
-        if p.bar.on { Panel { Text("Material").font(.headline); SkinEditor(skin: $p.bar.skin, finishes: [.solid, .gradient, .moonlight, .clear, .frosted]) }
+        if p.bar.on {
+        Panel { Toggle(isOn: $p.bar.auto) { label("Match my wallpaper", "Picks the color that suits your wallpaper best, and changes with it") } }.toggleStyle(Trailing())
+            if !p.bar.auto { Panel { Text("Material").font(.headline); SkinEditor(skin: $p.bar.skin, finishes: [.solid, .gradient, .moonlight, .clear, .frosted]) } }
             Text("macOS picks black or white menu text from your wallpaper. If it gets hard to read, choose a layer closer to the wallpaper.").font(.system(size: 12)).foregroundStyle(.secondary) }
         Panel {
             Text("macOS menu bar").font(.headline)
@@ -102,10 +104,12 @@ struct AppearancePage: View {
             Toggle(isOn: $p.bar.dockOn) { label("Add a layer behind the Dock", KeyTap.trusted ? "Follows the Dock's size and place" : "Needs Accessibility access to find the Dock") }
             if p.bar.dockOn { if !KeyTap.trusted { Button("Allow access") { KeyTap.ask() }.controlSize(.small) }; slide("Reach", $p.bar.dockPad, 0...24, "\(Int(p.bar.dockPad))"); slide("Corners", $p.bar.dockCorner, 0...44, "\(Int(p.bar.dockCorner))"); slide("Opacity", $p.bar.dockOpacity, 0.2...1, "\(Int(p.bar.dockOpacity * 100))%") }
         }.toggleStyle(Trailing())
-        if p.bar.dockOn { Panel { Text("Material").font(.headline); SkinEditor(skin: $p.bar.dockSkin, finishes: [.solid, .gradient, .moonlight, .clear, .frosted]) } }
+        if p.bar.dockOn {
+        Panel { Toggle(isOn: $p.bar.auto) { label("Match my wallpaper", "Picks the color that suits your wallpaper best, and changes with it") } }.toggleStyle(Trailing())
+            if !p.bar.auto { Panel { Text("Material").font(.headline); SkinEditor(skin: $p.bar.dockSkin, finishes: [.solid, .gradient, .moonlight, .clear, .frosted]) } } }
     }
     @ViewBuilder private var window: some View {
-        Panel { Text("Onset's window").font(.headline); SkinEditor(skin: $p.windowSkin) }
+        Panel { HStack { label("Onset's window", "Always shows your own wallpaper, and changes with it"); Spacer(); PeakPhoto().frame(width: 96, height: 60).clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous)) } }
         Text("macOS doesn't let apps restyle System Settings or other apps' windows, so this applies to Onset's own window. The launcher has its own background on the Launcher page.").font(.system(size: 12)).foregroundStyle(.secondary)
     }
 }

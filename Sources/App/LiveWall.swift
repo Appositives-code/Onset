@@ -145,7 +145,7 @@ final class LiveWall: NSObject, ObservableObject, URLSessionDownloadDelegate {
     private func load() {
         guard Self.has(p.id) else { player?.pause(); looper?.disableLooping(); looper = nil; player = nil; playing = ""; return }
         guard playing != p.id || player == nil else { return }; if playing != p.id { parked = nil }; looper?.disableLooping(); player?.pause()
-        let q = AVQueuePlayer(); q.isMuted = true; q.volume = 0; q.preventsDisplaySleepDuringVideoPlayback = false; q.allowsExternalPlayback = false; looper = AVPlayerLooper(player: q, templateItem: AVPlayerItem(url: Self.film(p.id))); player = q; playing = p.id; if let t = parked { q.seek(to: t, toleranceBefore: .zero, toleranceAfter: .zero); parked = nil }
+        let q = AVQueuePlayer(); q.isMuted = true; q.volume = 0; q.preventsDisplaySleepDuringVideoPlayback = false; q.allowsExternalPlayback = false; let i = AVPlayerItem(url: Self.film(p.id)); i.preferredForwardBufferDuration = 1; looper = AVPlayerLooper(player: q, templateItem: i); player = q; playing = p.id; if let t = parked { q.seek(to: t, toleranceBefore: .zero, toleranceAfter: .zero); parked = nil }
     }
     static func window(_ r: NSRect, _ player: AVPlayer?) -> NSWindow {
         let w = NSWindow(contentRect: r, styleMask: .borderless, backing: .buffered, defer: false), v = FilmView(frame: NSRect(origin: .zero, size: r.size)); w.isReleasedWhenClosed = false; w.isOpaque = false; w.backgroundColor = .clear; w.hasShadow = false; w.ignoresMouseEvents = true; w.animationBehavior = .none; w.isExcludedFromWindowsMenu = true
@@ -155,7 +155,7 @@ final class LiveWall: NSObject, ObservableObject, URLSessionDownloadDelegate {
     private func build() {
         guard started || KeyTap.quiet else { return }; load(); let old = back; back = []
         if let q = player, !KeyTap.quiet { let i = NSImage(contentsOf: Self.still(p.id))?.cgImage(forProposedRect: nil, context: nil, hints: nil); back = NSScreen.screens.map { s in let w = Self.window(s.frame, q); if let v = w.contentView as? FilmView { v.calm(Self.room(s), i, scale: s.backingScaleFactor); if v.room != nil { w.isOpaque = true; w.backgroundColor = .black } }; return w }; back.forEach { $0.orderFrontRegardless() } }
-        old.forEach { $0.orderOut(nil); ($0.contentView as? FilmView)?.player = nil; $0.contentView = nil }; pace(); if !KeyTap.quiet { Depth.ready(p.id); WallWords.shared.refresh() }
+        old.forEach { $0.orderOut(nil); ($0.contentView as? FilmView)?.player = nil; $0.contentView = nil }; pace(); if !KeyTap.quiet { Depth.ready(p.id); WallWords.shared.picture(); WallWords.shared.refresh(); Vista.shared.changed() }
     }
     /// The part of a display between the Dock and the menu bar. A bar that hides itself takes nothing.
     static func room(_ s: NSScreen) -> CGRect { room(s.frame, s.visibleFrame) }
@@ -194,16 +194,17 @@ final class LiveWall: NSObject, ObservableObject, URLSessionDownloadDelegate {
     static func band(_ s: CGSize) -> CGRect { let k = LockPlan.scale(s.height), top = max(30, 34 * k), low = s.height * (1 - LockPlan.reach) + 30 * k; return CGRect(x: 0, y: low, width: s.width, height: s.height - top - low) }
     /// The same film over the picture macOS draws, and every click goes through.
     /// It plays in a plain rectangle, and the still picture fades it out at the top and the bottom. Cutting a hole into the moving film itself looked the same and kept the graphics chip at 43%.
-    @MainActor static func veil(_ r: NSRect, _ player: AVPlayer?, _ id: String) -> NSWindow {
+    @MainActor static func veil(_ r: NSRect, _ player: AVPlayer?, _ id: String, picture: CGImage? = nil, mask: CGImage? = nil) -> NSWindow {
         let b = band(r.size), w = window(b.offsetBy(dx: r.minX, dy: r.minY), player); w.level = .mainMenu; w.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
         guard let v = w.contentView as? FilmView else { return w }; v.whole = CGRect(x: 0, y: -b.minY, width: r.width, height: r.height)
-        if let i = NSImage(contentsOf: still(id))?.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+        if let picture { v.hold(picture) }
+        if let i = picture ?? NSImage(contentsOf: still(id))?.cgImage(forProposedRect: nil, context: nil, hints: nil) {
             let k = LockPlan.scale(r.height), top = 30 * k, low = 90 * k, z = NSScreen.main?.backingScaleFactor ?? 2
             for (f, from, to) in [(CGRect(x: 0, y: b.maxY - top, width: r.width, height: top), CGPoint(x: 0, y: b.maxY), CGPoint(x: 0, y: b.maxY - top)), (CGRect(x: 0, y: b.minY, width: r.width, height: low), CGPoint(x: 0, y: b.minY), CGPoint(x: 0, y: b.minY + low))] {
                 guard let c = FilmView.edge(i, r.size, f, from, to, z) else { continue }; let l = CALayer(); l.contents = c; l.frame = f.offsetBy(dx: 0, dy: -b.minY); v.layer?.addSublayer(l)
             }
         }
-        let c = Depth.clock(r.size, id); c.frame.origin.y -= b.minY; v.addSubview(c); return w
+        let c = Depth.clock(r.size, id, mask: mask); c.frame.origin.y -= b.minY; v.addSubview(c); return w
     }
     /// Where the film shows: everywhere but the password field at the bottom and the icons at the top right, with soft edges.
     static func gap(_ s: CGSize) -> CGImage? {
@@ -219,6 +220,10 @@ final class LiveWall: NSObject, ObservableObject, URLSessionDownloadDelegate {
         if p.lock, p.still, let q = player, veils.isEmpty {
             let l = NSScreen.screens.map { Self.veil($0.frame, q, p.id) }; l.forEach { $0.orderFrontRegardless() }
             if l.allSatisfy({ onset_raise_above_lock(Int32($0.windowNumber)) }) { veils = l; away.remove("lock") } else { l.forEach(Self.shut) }
+        } else if p.id.isEmpty, Tools.shared.text.on, Tools.shared.text.lock, veils.isEmpty {
+            // Your own picture, standing still, with the words in place of the clock of macOS.
+            let m = Tools.shared.text.depth ? WallWords.mask() : nil, l = NSScreen.screens.compactMap { s in Wallpaper.place(s).flatMap { Wallpaper.read($0, most: 3840) }.map { Self.veil(s.frame, nil, "", picture: $0, mask: m) } }; l.forEach { $0.orderFrontRegardless() }
+            if l.allSatisfy({ onset_raise_above_lock(Int32($0.windowNumber)) }) { veils = l } else { l.forEach(Self.shut) }
         }; pace()
     }
     private func unlock() {

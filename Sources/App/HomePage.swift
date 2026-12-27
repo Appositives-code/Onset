@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// The first page: the time behind the mountain, how the Mac is doing, and the switches used most.
+/// The first page: the time on your wallpaper, how the Mac is doing, and the switches used most.
 struct HomePage: View {
     @ObservedObject var nav: Nav
     @ObservedObject var s = Stats.shared
@@ -86,7 +86,7 @@ struct HomePage: View {
     }
 }
 
-/// The real island, live, above the mountain. Opens where it stands.
+/// The real island, live, on your wallpaper. Opens where it stands.
 struct IslandStage<C: View>: View {
     @ObservedObject var p = Prefs.shared
     @StateObject private var m: NotchModel = { let s = Island.place(NSScreen.main); return NotchModel(notch: s.size, real: false, hangs: s.hangs) }()

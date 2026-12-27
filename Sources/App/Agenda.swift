@@ -59,10 +59,10 @@ struct LockPrefs: Codable, Equatable {
 }
 /// The three ways a song can stand on the Lock Screen.
 enum LockMode: String, Codable, CaseIterable, Identifiable {
-    /// The cover with the words under it, on your wallpaper. A dark screen with a large cover at the left and the words at the right. The first, with the cover as the wallpaper.
+    /// The cover with the words under it, on your wallpaper. The cover softened over the whole screen, with a large one at the left and the words at the right. The first, with the cover as the wallpaper.
     case cover, stage, photo
     var id: String { rawValue }
-    var title: String { ["cover": "Cover", "stage": "Dark stage", "photo": "Album photo"][rawValue]! }
+    var title: String { ["cover": "Cover", "stage": "Blurred cover", "photo": "Album photo"][rawValue]! }
     var note: String { ["cover": "Lyrics under the cover", "stage": "Big cover left, lyrics right", "photo": "The cover fills the screen"][rawValue]! }
     init(from d: Decoder) throws { self = LockMode(rawValue: try d.singleValueContainer().decode(String.self)) ?? .cover }
 }

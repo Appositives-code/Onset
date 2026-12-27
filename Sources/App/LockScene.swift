@@ -118,9 +118,9 @@ struct LockClock: View {
     }
     /// In the letters of the desktop. The time is always there: when neither line has it, it takes the place of the small one.
     private func worded(_ d: Date) -> some View {
-        var t = tools.text; if !t.ticks { t.small = .time }; let a = t.say(t.small, t.smallWords, d), b = t.say(t.big, t.bigWords, d, large: true), wide = 700 * k * min(1.3, grow)
+        var t = tools.text.locked; if !t.ticks { t.small = .time }; let a = t.say(t.small, t.smallWords, d), b = t.say(t.big, t.bigWords, d, large: true), wide = 780 * k * max(1, grow)
         return VStack(spacing: 0) {
-            if !a.isEmpty, let i = WordsArt.line(a, t, small: true, tall: 15 * k, wide: 520 * k, plain: plain) { Image(nsImage: i).padding(.vertical, -22) }
+            if !a.isEmpty, let i = WordsArt.line(a, t, small: true, tall: 19 * k, wide: 620 * k, plain: plain) { Image(nsImage: i).padding(.vertical, -22) }
             if let i = WordsArt.line(b.isEmpty ? a : b, t, small: b.isEmpty, tall: min(98, CGFloat(t.size)) * k * grow, wide: wide, plain: plain) { Image(nsImage: i).padding(.top, -16 * k) }
         }.fixedSize()
     }
@@ -136,13 +136,30 @@ struct LockClock: View {
     }
 }
 
-/// What lies behind the song: nothing on your wallpaper, a dark veil, or the cover itself with the time on it. It reaches over the whole
+/// The cover of the song, softened until only its colors and light are left. Made once for each cover, very small, and then stretched, so it costs nothing while it stands there.
+final class SoftCover: ObservableObject {
+    static let shared = SoftCover()
+    @Published private(set) var image: CGImage?
+    private weak var of: NSImage?
+    func want(_ i: NSImage?) {
+        guard of !== i else { return }; of = i; guard let i, let c = i.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return }
+        DispatchQueue.global(qos: .userInitiated).async { let n = Self.make(c); DispatchQueue.main.async { if self.of === i { withAnimation(Island.calm ? nil : .easeInOut(duration: 0.6)) { self.image = n } } } }
+    }
+    static func make(_ c: CGImage) -> CGImage? {
+        guard let s = Wallpaper.cut(c, 320, 320) else { return nil }; let i = CIImage(cgImage: s), r = i.extent
+        let o = i.clampedToExtent().applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: 30]).applyingFilter("CIColorControls", parameters: [kCIInputSaturationKey: 1.3]).cropped(to: r)
+        return CIContext().createCGImage(o, from: r)
+    }
+}
+
+/// What lies behind the song: nothing on your wallpaper, the cover softened, or the cover itself, with the time on it. It reaches over the whole
 /// screen but leaves the password field as macOS draws it.
 struct LockBack: View {
     let size: CGSize
     @ObservedObject var m = Media.shared
     @ObservedObject var p = Prefs.shared
     @ObservedObject var cut = Standout.shared
+    @ObservedObject var soft = SoftCover.shared
     @ObservedObject var alive = MovingCovers.shared
     @State private var up = Island.calm
     private var moves: Bool { alive.on && !alive.still }
@@ -151,7 +168,12 @@ struct LockBack: View {
     var body: some View {
         let k = LockPlan.scale(size.height)
         ZStack(alignment: .top) {
-            if p.lock.mode == .stage {
+            if p.lock.mode == .stage, m.art != nil, let i = soft.image {
+                Image(decorative: i, scale: 1).resizable().interpolation(.high).aspectRatio(contentMode: .fill).frame(width: size.width, height: size.height).clipped().id(ObjectIdentifier(i)).transition(.opacity)
+                // Dark enough for white words on the brightest cover.
+                LinearGradient(stops: [.init(color: .black.opacity(0.3), location: 0), .init(color: .black.opacity(0.34), location: 0.3), .init(color: .black.opacity(0.46), location: 1)], startPoint: .top, endPoint: .bottom)
+                LockClock(k: k).padding(.top, LockPlan.clock * k)
+            } else if p.lock.mode == .stage {
                 // Lighter at the top, where macOS draws the time.
                 LinearGradient(stops: [.init(color: .black.opacity(0.34), location: 0), .init(color: .black.opacity(0.4), location: 0.2), .init(color: .black.opacity(0.66), location: 0.34), .init(color: .black.opacity(0.7), location: 1)], startPoint: .top, endPoint: .bottom)
                 RadialGradient(colors: [.black.opacity(0), .black.opacity(0.45)], center: .center, startRadius: size.height * 0.2, endRadius: size.width * 0.62)
@@ -162,12 +184,14 @@ struct LockBack: View {
                 if p.lock.depth, !film, let i = cut.image { still(i).frame(width: size.width, height: size.height).clipped().mask(LinearGradient(stops: [.init(color: .black, location: 0.17), .init(color: .clear, location: 0.23)], startPoint: .top, endPoint: .bottom)).transition(.opacity) }
             }
         }.frame(width: size.width, height: size.height).opacity(up ? 1 : 0).allowsHitTesting(false).accessibilityHidden(true)
-            .mask { ZStack { Color.black.opacity(p.lock.mode == .stage ? 0.6 : 0.42); if let g = Self.hole(size) { Image(decorative: g, scale: 1).resizable() }
+            .mask { ZStack { Color.black.opacity(dark ? 0.6 : 0.42); if let g = Self.hole(size) { Image(decorative: g, scale: 1).resizable() }
                 // The dark stage is even at the top. An opening for the small icons would show as a bright spot.
-                if p.lock.mode == .stage { VStack(spacing: 0) { Color.black; Color.clear } } } }
+                if dark { VStack(spacing: 0) { Color.black; Color.clear } } } }
             .onAppear { withAnimation(.easeOut(duration: 0.6)) { up = true } }
-            .onReceive(m.$art) { a in if p.lock.mode == .photo, p.lock.depth { cut.want(a, clock: LockPlan.numbers(size)) } }
+            .onReceive(m.$art) { a in if p.lock.mode == .stage { soft.want(a) }; LiveWall.shared.rest(a != nil, "album"); if p.lock.mode == .photo, p.lock.depth { cut.want(a, clock: LockPlan.numbers(size)) } }
     }
+    /// A song without a cover stands on a dark screen.
+    private var dark: Bool { p.lock.mode == .stage && (m.art == nil || soft.image == nil) }
     private static var last: (CGSize, CGImage?)?
     private static func hole(_ s: CGSize) -> CGImage? { if let l = last, l.0 == s { return l.1 }; let g = LiveWall.gap(s); last = (s, g); return g }
     /// When the cover drifts, what is cut out of it drifts with it.
@@ -313,6 +337,8 @@ final class LockCards {
                 if Prefs.shared.lock.mode == .stage || !MovingCovers.shared.on || MovingCovers.shared.still { back?.contentView?.wantsLayer = true; back?.contentView?.layer?.shouldRasterize = true; back?.contentView?.layer?.rasterizationScale = Prefs.shared.lock.mode == .stage ? 1 : f.width > 0 ? s.backingScaleFactor : 1 } }
             let tall = f.height * LockPlan.reach; panel = board(NSRect(x: f.minX, y: f.maxY - tall, width: f.width, height: tall), 2, LockScene(size: f.size))
         }
+        // A film behind a cover that fills the screen can't be seen, so it stands still.
+        if back == nil { LiveWall.shared.rest(false, "album") }
         for o in old { o?.orderOut(nil); o?.close() }
     }
     private func board<V: View>(_ r: NSRect, _ above: Int, _ v: V) -> NSPanel? {
@@ -323,7 +349,7 @@ final class LockCards {
         return w
     }
     /// Fades away as the desktop comes back.
-    func hide() {
+    func hide() { LiveWall.shared.rest(false, "album");
         self.gone?.cancel(); self.gone = nil; watch = nil; let gone = [panel, back].compactMap { $0 }; panel = nil; back = nil; scene = false; guard !gone.isEmpty else { return }
         gone.forEach { $0.ignoresMouseEvents = true }
         NSAnimationContext.runAnimationGroup({ c in c.duration = 0.28; gone.forEach { $0.animator().alphaValue = 0 } }, completionHandler: { gone.forEach { $0.orderOut(nil); $0.close() } })

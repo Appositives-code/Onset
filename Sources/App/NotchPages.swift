@@ -105,8 +105,8 @@ struct LockSketch: View {
     }
     var body: some View {
         ZStack(alignment: .top) {
-            Color.clear.overlay { if mode == .photo { art.overlay(.black.opacity(0.3)) } else { PeakPhoto().overlay(.black.opacity(mode == .stage ? 0.68 : 0.16)) } }
-            Text("9:41").font(lock.face.font(20)).padding(.top, 12).opacity(mode == .stage ? 0.5 : 1)
+            Color.clear.overlay { if mode == .photo { art.overlay(.black.opacity(0.3)) } else if mode == .stage { art.blur(radius: 22).scaleEffect(1.3).overlay(.black.opacity(0.32)) } else { PeakPhoto().overlay(.black.opacity(0.16)) } }
+            Text("9:41").font(lock.face.font(20)).padding(.top, 12)
             if mode == .stage { HStack(spacing: 14) { VStack(spacing: 6) { cover(74); player }; if lock.words { words(9, .leading) } }.padding(.top, 44) }
             else { VStack(spacing: 7) { if lock.big { cover(lock.words ? 50 : 72) }; if lock.words { words(6, .center) }; player }.frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 14) }
         }.frame(height: 176).foregroundStyle(.white).clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous)).environment(\.colorScheme, .dark).accessibilityHidden(true)
@@ -135,11 +135,11 @@ struct Spot: Identifiable {
     private static func own(_ t: SettingsPage.Part, _ l: [(String, String)]) -> [Spot] { l.map { Spot(title: $0.0, page: .settings, tab: t, also: $0.1) } }
     static let settings: [Spot] =
         many(.appearance, .notch, [("Material", "glass gradient black moonlight finish skin"), ("Accent color", "tint colour"), ("Notch size", "width height shape round scale notch"), ("Line of light", "dawn glow edge"), ("Hang from the edge", "island external display pill"), ("Outline and shadow", "border edge glow"), ("Speed and bounce", "motion animation spring"), ("Trackpad taps", "haptic feedback")])
-        + many(.appearance, .bar, [("Color the menu bar", "background layer"), ("Hide the menu bar", "autohide"), ("Space between menu bar icons", "spacing")])
-        + many(.appearance, .dock, [("Dock size and position", "left right bottom magnify"), ("Hide the Dock", "autohide"), ("Layer behind the Dock", "background glass")])
+        + many(.appearance, .bar, [("Color the menu bar", "background layer"), ("Match the menu bar to my wallpaper", "automatic color taskbar"), ("Hide the menu bar", "autohide"), ("Space between menu bar icons", "spacing")])
+        + many(.appearance, .dock, [("Dock size and position", "left right bottom magnify"), ("Hide the Dock", "autohide"), ("Layer behind the Dock", "background glass"), ("Match the Dock to my wallpaper", "automatic color taskbar")])
         + many(.appearance, .desktop, [("Snow, rain and other effects", "weather desktop wallpaper storm autumn leaves blossom petals fireflies bubbles confetti animation")])
         + many(.appearance, .window, [("Onset's window", "glass background")])
-        + many(.wallpaper, nil, [("Live wallpaper", "moving video desktop background gallery"), ("Use your own video as wallpaper", "movie mp4 mov")])
+        + many(.wallpaper, nil, [("Live wallpaper", "moving video desktop background gallery"), ("Use your own video as wallpaper", "movie mp4 mov"), ("Text on your wallpaper", "words day time clock font style"), ("Depth on the wallpaper", "3d in front behind person character"), ("Text on the Lock Screen", "words style clock")])
         + many(.assistant, nil, [("Connect an AI", "gemini google ollama jarvis key agent"), ("Model for the assistant", "ai choose")])
         + many(.today, nil, [("Calendar and events", "agenda meetings"), ("Clipboard", "copied text"), ("Notifications", "inbox messages"), ("Volume of each app", "mixer sound"), ("Stopwatch", "timer clock")])
         + many(.music, nil, [("Which player to follow", "spotify apple music source"), ("Player style", "glass cover"), ("Waveform", "bars dots live visualizer"), ("Equalizer", "eq bass treble tone")])
@@ -147,7 +147,7 @@ struct Spot: Identifiable {
         + many(.weather, nil, [("Town for the weather", "city location forecast")]) + many(.airdrop, nil, [("AirDrop at the edge", "share send swipe side drag"), ("Light when sending and receiving", "animation effect splash ripple receive arrive")])
         + many(.performance, nil, [("Fans", "cooling speed noise"), ("Quiet, Balanced and Full power", "mode turbo"), ("Graphics", "gpu switching")])
         + many(.launcher, nil, [("Launcher shortcut", "wheel grid shortcut")]) + many(.convert, nil, [("Conversion wheel", "shift drag formats")])
-        + own(.island, [("Messages and notifications", "mail whatsapp previews text"), ("Charging and low battery", "power"), ("Remind me to unplug at 80%", "battery health"), ("Bluetooth devices", "headphones battery airpods"), ("Upcoming events", "calendar meeting"), ("Overheating alert", "temperature hot"), ("Keyboard language", "input source layout")])
+        + own(.island, [("Messages and notifications", "mail whatsapp previews text"), ("Notifications only in the notch", "hide mac banners alerts clean top right"), ("Charging and low battery", "power"), ("Remind me to unplug at 80%", "battery health"), ("Bluetooth devices", "headphones battery airpods"), ("Upcoming events", "calendar meeting"), ("Overheating alert", "temperature hot"), ("Keyboard language", "input source layout")])
         + own(.behavior, [("Clipboard history", "copy paste"), ("Open without a click", "hover click pointer swipe"), ("Show on every display", "monitor external"), ("Hide in full screen", "game video"), ("Fahrenheit", "celsius temperature units"), ("Open Onset at login", "startup launch")])
         + own(.timer, [("Focus rounds", "pomodoro timer"), ("Keep ringing", "timer alarm sound")]) + own(.backup, [("Export or import settings", "backup file move another mac"), ("Reset every setting", "start over defaults"), ("Show the introduction again", "tour welcome first launch")]) + own(.about, [("What's new", "changes version"), ("Updates", "version check")])
         + many(.permissions, nil, [("Accessibility and other access", "privacy allow screen recording calendar location")])

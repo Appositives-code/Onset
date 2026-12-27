@@ -41,7 +41,7 @@ struct Skin: Codable, Equatable {
     enum Finish: String, Codable, CaseIterable, Identifiable {
         case system, solid, gradient, moonlight, clear, frosted
         var id: String { rawValue }
-        var title: String { ["system": "Mountain", "solid": "Solid", "gradient": "Gradient", "moonlight": "Moonlight", "clear": "Clear glass", "frosted": "Frosted glass"][rawValue]! }
+        var title: String { ["system": "Wallpaper", "solid": "Solid", "gradient": "Gradient", "moonlight": "Moonlight", "clear": "Clear glass", "frosted": "Frosted glass"][rawValue]! }
         var glass: Bool { self == .clear || self == .frosted }
     }
     var finish: Finish
@@ -317,6 +317,9 @@ struct BarLook: Codable, Equatable {
     var dockOn = false
     var dockSkin = Skin.duskDown
     var dockPad = 6.0, dockCorner = 26.0, dockOpacity = 1.0
+    /// The colors follow the wallpaper.
+    var auto = false
+    var suits: Bool { auto && (on || dockOn) }
 }
 
 extension BarLook { var gray: BarLook { var b = self; b.skin = b.skin.warmed; b.dockSkin = b.dockSkin.warmed; return b }; static func saved(_ d: UserDefaults) -> BarLook { Saved.read("bar", BarLook(), d).gray } }

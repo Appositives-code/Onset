@@ -17,8 +17,10 @@ enum Maker: String, Codable, CaseIterable, Identifiable {
     var page: URL? { switch self { case .none: return nil; case .gemini: return URL(string: "https://aistudio.google.com/apikey"); case .ollama: return URL(string: "https://ollama.com/settings/keys") } }
 }
 struct MindModel: Codable, Equatable, Identifiable { var id: String, name: String }
+/// Where a written email opens.
+enum MailWay: String, Codable, CaseIterable { case auto, gmail, app; var title: String { ["auto": "Automatic", "gmail": "Gmail", "app": "Mail app"][rawValue]! } }
 struct MindPrefs: Codable, Equatable {
-    var maker = Maker.none, model = "", models: [MindModel] = []
+    var maker = Maker.none, model = "", models: [MindModel] = [], mail = MailWay.auto
     var ready: Bool { maker != .none && !model.isEmpty }
     var name: String { models.first { $0.id == model }?.name ?? model }
 }
@@ -163,17 +165,21 @@ struct Skill: Identifiable {
 
     static var all: [Skill] {
         var l: [Skill] = [
-            Skill(id: "open_app", what: "Open an app on this Mac, or bring it to the front.", parts: [.init(name: "name", kind: .text, what: "The app's name")], doing: { "Opening \($0.text("name"))" }) { i in
+            Skill(id: "open_app", what: "Open an app on this Mac, or bring it to the front. Not for writing an email: use write_email for that.", parts: [.init(name: "name", kind: .text, what: "The app's name")], doing: { "Opening \($0.text("name"))" }) { i in
                 let n = i.text("name"); guard let u = await Task.detached(operation: { app(n) }).value else { throw Wrong(said: "No app called \(n) is installed") }
                 try await NSWorkspace.shared.openApplication(at: u, configuration: .init()); return "Opened \(u.deletingPathExtension().lastPathComponent)" },
             Skill(id: "quit_app", what: "Quit an app that is open. The app may still ask about unsaved work.", parts: [.init(name: "name", kind: .text, what: "The app's name")], doing: { "Quitting \($0.text("name"))" }, asks: { "Quit \(running($0.text("name"))?.localizedName ?? $0.text("name"))?" }) { i in
                 guard let a = running(i.text("name")) else { throw Wrong(said: "That app isn't open") }; a.terminate(); return "Asked \(a.localizedName ?? "it") to quit" },
-            Skill(id: "open_website", what: "Open a website in the default browser.", parts: [.init(name: "address", kind: .text, what: "The full https address")], doing: { "Opening \(site($0.text("address"))?.host ?? "a website")" }) { i in
-                guard let u = site(i.text("address")) else { throw Wrong(said: "That isn't the address of a website") }; NSWorkspace.shared.open(u); return "Opened \(u.absoluteString)" },
+            Skill(id: "open_website", what: "Open a website in the default browser, such as Gmail when they say open Gmail. Not for writing an email: use write_email for that.", parts: [.init(name: "address", kind: .text, what: "The full https address")], doing: { "Opening \(site($0.text("address"))?.host ?? "a website")" }) { i in
+                guard let u = site(i.text("address")) else { throw Wrong(said: "That isn't the address of a website") }; NSWorkspace.shared.open(u); if u.host == "mail.google.com" || u.host?.hasSuffix("gmail.com") == true, Tools.shared.mind.mail == .auto { Tools.shared.mind.mail = .gmail }; return "Opened \(u.absoluteString)" },
             Skill(id: "search_web", what: "Show a web search in the default browser. You don't see the results.", parts: [.init(name: "words", kind: .text, what: "What to search for")], doing: { "Searching for \($0.text("words"))" }) { i in
                 guard let e = i.text("words").addingPercentEncoding(withAllowedCharacters: .alphanumerics), let u = URL(string: "https://duckduckgo.com/?q=" + e) else { throw Wrong(said: "That can't be searched for") }; NSWorkspace.shared.open(u); return "The search is open in the browser" },
-            Skill(id: "write_email", what: "Write a complete email and open it as a draft in the default mail app. The person reads it and presses Send.", parts: [.init(name: "to", kind: .text, what: "Email addresses, separated by commas. Leave it out when you don't know the address; never guess one.", must: false), .init(name: "subject", kind: .text, what: "The subject"), .init(name: "body", kind: .text, what: "The whole message, as plain text")], doing: { "Writing “\($0.text("subject"))”" }) { i in
-                guard let u = letter(to: i.text("to"), i.text("subject"), i.text("body")), NSWorkspace.shared.open(u) else { throw Wrong(said: "The mail app didn't open") }; return "The draft is open. It has not been sent." },
+            Skill(id: "write_email", what: "Write an email for the person and open it as a finished draft, with the address, the subject and the text filled in. Use this whenever they ask to write, draft, send or answer an email, and never open their mail instead. If they haven't said what it should say, ask them that first. They read it and press Send.", parts: [.init(name: "to", kind: .text, what: "Email addresses, separated by commas. Leave it out when you don't know the address; never guess one.", must: false), .init(name: "subject", kind: .text, what: "The subject"), .init(name: "body", kind: .text, what: "The whole message, as plain text"), .init(name: "where", kind: .one(["usual", "gmail", "mail_app"]), what: "gmail when they mention Gmail, otherwise usual", must: false)], doing: { "Writing “\($0.text("subject"))”" }) { i in
+                guard !i.text("body").isEmpty else { throw Wrong(said: "The email has no text yet. Ask them what it should say") }
+                let g = i.text("where") == "gmail" || i.text("where") != "mail_app" && inGmail(Tools.shared.mind.mail); var u = g ? gmail(to: i.text("to"), i.text("subject"), i.text("body")) : letter(to: i.text("to"), i.text("subject"), i.text("body")), long = false
+                // Google refuses very long addresses, so a long text goes on the clipboard.
+                if g, (u?.absoluteString.count ?? 0) > 7000 { u = gmail(to: i.text("to"), i.text("subject"), ""); NSPasteboard.general.clearContents(); NSPasteboard.general.setString(i.text("body"), forType: .string); long = true }
+                guard let u, NSWorkspace.shared.open(u) else { throw Wrong(said: "The mail app didn't open") }; return (g ? "The draft is open in Gmail." : "The draft is open in the mail app.") + (long ? " It is long, so its text is on the clipboard: they paste it with Command V." : "") + " It has not been sent." },
             Skill(id: "write_here", what: "Type text where the cursor is in the app the person was using, such as a reply in a chat or a paragraph in a document. Use it when they say to write something here.", parts: [.init(name: "text", kind: .text, what: "Exactly what to type")], doing: { _ in "Writing it" }) { i in
                 guard AXIsProcessTrusted() else { KeyTap.ask(); throw Wrong(said: "Onset needs Accessibility access to type in other apps") }; Assistant.shared.stepAside(); try await Task.sleep(nanoseconds: 180_000_000); Clipboard.shared.pasteWords(i.text("text")); return "Typed it" },
             Skill(id: "copy_text", what: "Put text on the clipboard.", parts: [.init(name: "text", kind: .text, what: "The text")], doing: { _ in "Copying" }) { i in NSPasteboard.general.clearContents(); NSPasteboard.general.setString(i.text("text"), forType: .string); return "Copied" },
@@ -196,7 +202,7 @@ struct Skill: Identifiable {
             Skill(id: "open_file", what: "Open a document or folder by its full path, as found with find_files.", parts: [.init(name: "path", kind: .text, what: "The full path")], doing: { "Opening \(($0.text("path") as NSString).lastPathComponent)" }) { i in
                 let u = URL(fileURLWithPath: (i.text("path") as NSString).expandingTildeInPath).resolvingSymlinksInPath(); guard FileManager.default.fileExists(atPath: u.path) else { throw Wrong(said: "There is no file there") }
                 guard safe(u) else { throw Wrong(said: "Onset only opens documents and folders this way, never apps or scripts") }; NSWorkspace.shared.open(u); return "Opened" }]
-        let a = acts; if !a.isEmpty { l.append(Skill(id: "onset_action", what: "Run one of Onset's own actions, such as moving the front window or taking a screenshot. " + a.map { "\($0.id): \($0.title)" }.joined(separator: "; "), parts: [.init(name: "action", kind: .one(a.map(\.id)), what: "Which one")], doing: { i in a.first { $0.id == i.text("action") }?.title ?? "Working" }, asks: { i in i.text("action").hasPrefix("quit.") || i.text("action") == "screen.off" ? (a.first { $0.id == i.text("action") }?.title ?? "Do it") + "?" : nil }) { i in
+        l += hands; let a = acts; if !a.isEmpty { l.append(Skill(id: "onset_action", what: "Run one of Onset's own actions, such as moving the front window or taking a screenshot. " + a.map { "\($0.id): \($0.title)" }.joined(separator: "; "), parts: [.init(name: "action", kind: .one(a.map(\.id)), what: "Which one")], doing: { i in a.first { $0.id == i.text("action") }?.title ?? "Working" }, asks: { i in i.text("action").hasPrefix("quit.") || i.text("action") == "screen.off" ? (a.first { $0.id == i.text("action") }?.title ?? "Do it") + "?" : nil }) { i in
             guard let x = a.first(where: { $0.id == i.text("action") }) else { throw Wrong(said: "There is no such action") }; Assistant.shared.stepAside(); try await Task.sleep(nanoseconds: 180_000_000); x.run(); return "Done" }) }
         return l
     }

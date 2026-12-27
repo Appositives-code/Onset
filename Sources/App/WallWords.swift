@@ -1,6 +1,5 @@
 import AppKit
 import CoreText
-import CryptoKit
 import SwiftUI
 
 /// Large words on the desktop: the day, the time or your own, in any letters, with whatever stands out in the wallpaper in front of them.
@@ -17,16 +16,20 @@ struct WallText: Codable, Equatable {
         var title: String { ["solid": "Solid", "glass": "Clear glass", "frost": "Frosted glass", "outline": "Outline", "fade": "Fade"][rawValue]! }
     }
     enum Clock: String, Codable, CaseIterable { case mac, twelve, day }
-    var on = false, lock = false
+    var on = true, lock = true
     var big = Says.weekday, small = Says.both, bigWords = "Hello", smallWords = ""
-    var font = "cut", smallFont = "sf-wide"
+    var font = "ring", smallFont = "sf-wide"
+    /// The style on the Lock Screen: the name of one, or nothing for the same as on the desktop.
+    var lockStyle = ""
+    /// Onset finds the place, until you move the words yourself.
+    var free = true
     /// From 0, the thinnest, to 1. Sizes are the height of the large letters on a display 1117 points tall, and the small ones as a part of that.
-    var weight = 0.45, size = 130.0, smallSize = 0.2, gap = 0.35
+    var weight = 0.45, size = 84.0, smallSize = 0.2, gap = 0.5
     /// Between the letters, as a part of their height.
-    var space = 0.22, smallSpace = 0.12
+    var space = 0.48, smallSpace = 0.12
     /// The middle of it all, from the top left.
     var x = 0.5, y = 0.2, tilt = 0.0
-    var finish = Finish.glass, color = RGB.white, opacity = 1.0, shadow = 0.35
+    var finish = Finish.solid, color = RGB.white, opacity = 1.0, shadow = 0.35
     var caps = true, clock = Clock.mac, depth = true
     var ticks: Bool { big.ticks || small.ticks }
 
@@ -45,15 +48,38 @@ struct WallText: Codable, Equatable {
     }
 }
 
+/// Finished designs to pick with one click. A click keeps where the words are and what they say, unless the design is a clock.
+extension WallText {
+    struct Style: Identifiable { let id: String, make: (inout WallText) -> Void }
+    static let styles: [Style] = [
+        Style(id: "Ring") { $0.font = "ring"; $0.smallFont = "sf-wide"; $0.finish = .solid; $0.size = 84; $0.space = 0.48; $0.weight = 0.45; $0.smallSize = 0.2; $0.gap = 0.5; $0.caps = true },
+        Style(id: "Ring glass") { $0.font = "ring"; $0.smallFont = "sf-wide"; $0.finish = .glass; $0.size = 150; $0.space = 0.36; $0.weight = 0.7; $0.smallSize = 0.13; $0.gap = 0.3; $0.caps = true },
+        Style(id: "Cut") { $0.font = "cut"; $0.smallFont = "sf-wide"; $0.finish = .glass; $0.size = 130; $0.space = 0.22; $0.weight = 0.45; $0.smallSize = 0.2; $0.gap = 0.35; $0.caps = true },
+        Style(id: "Phone") { $0.font = "sf-round"; $0.smallFont = "sf-round"; $0.finish = .frost; $0.size = 210; $0.space = 0; $0.weight = 0.75; $0.smallSize = 0.1; $0.gap = 0.16; $0.big = .time; $0.small = .date; $0.caps = false },
+        Style(id: "Tall") { $0.font = "sf-slim"; $0.smallFont = "sf"; $0.finish = .fade; $0.size = 300; $0.space = 0; $0.weight = 0.75; $0.smallSize = 0.08; $0.gap = 0.1; $0.big = .time; $0.small = .date; $0.caps = false },
+        Style(id: "Poster") { $0.font = "Impact"; $0.smallFont = "sf-wide"; $0.finish = .solid; $0.size = 220; $0.space = 0.03; $0.weight = 0.8; $0.smallSize = 0.1; $0.gap = 0.16; $0.caps = true },
+        Style(id: "Outline") { $0.font = "sf-wide"; $0.smallFont = "sf-wide"; $0.finish = .outline; $0.size = 150; $0.space = 0.06; $0.weight = 0.9; $0.smallSize = 0.13; $0.gap = 0.3; $0.caps = true },
+        Style(id: "Classic") { $0.font = "Didot"; $0.smallFont = "Didot"; $0.finish = .solid; $0.size = 150; $0.space = 0.04; $0.weight = 0.3; $0.smallSize = 0.18; $0.gap = 0.35; $0.caps = false },
+        Style(id: "Signature") { $0.font = "Snell Roundhand"; $0.smallFont = "sf-serif"; $0.finish = .solid; $0.size = 150; $0.space = 0; $0.weight = 0.6; $0.smallSize = 0.14; $0.gap = 0.5; $0.caps = false },
+        Style(id: "Terminal") { $0.font = "sf-mono"; $0.smallFont = "sf-mono"; $0.finish = .solid; $0.size = 90; $0.space = 0.1; $0.weight = 0.3; $0.smallSize = 0.22; $0.gap = 0.5; $0.caps = false }]
+    func styled(_ id: String) -> WallText { var t = self; Self.styles.first { $0.id == id }?.make(&t); return t }
+    /// Which design this is, when nothing about its letters was changed by hand.
+    var style: String? { Self.styles.first { styled($0.id) == self }?.id }
+    /// Where they were put by hand.
+    func moved(_ x: Double, _ y: Double) -> WallText { var t = self; t.x = x; t.y = y; t.free = false; return t }
+    /// What the Lock Screen shows.
+    var locked: WallText { lockStyle.isEmpty ? self : styled(lockStyle) }
+}
+
 /// The letters: Onset's own cut ones, the ones that come with macOS, and every other font on this Mac.
 enum Letters {
     struct Group: Identifiable { let id: String, fonts: [String] }
-    static let system: [(String, String)] = [("cut", "Onset Cut"), ("sf-wide", "SF Wide"), ("sf", "SF"), ("sf-slim", "SF Slim"), ("sf-round", "SF Rounded"), ("sf-serif", "New York"), ("sf-mono", "SF Mono")]
+    static let system: [(String, String)] = [("ring", "Onset Ring"), ("cut", "Onset Cut"), ("sf-wide", "SF Wide"), ("sf", "SF"), ("sf-slim", "SF Slim"), ("sf-round", "SF Rounded"), ("sf-serif", "New York"), ("sf-mono", "SF Mono")]
     static let installed = Set(NSFontManager.shared.availableFontFamilies)
     static let groups: [Group] = {
         func g(_ n: String, _ l: [String]) -> Group { Group(id: n, fonts: l.filter { f in system.contains { $0.0 == f } || installed.contains(f) }) }
-        return [g("Favorites", ["cut", "sf-wide", "sf-slim", "sf-round", "sf-serif", "Futura", "Didot", "Avenir Next", "Copperplate", "DIN Condensed", "Phosphate", "Snell Roundhand"]),
-                g("Futuristic", ["cut", "sf-wide", "sf-mono", "Futura", "Avenir Next", "Avenir", "Helvetica Neue", "Menlo", "Monaco", "Andale Mono", "Phosphate"]),
+        return [g("Favorites", ["ring", "cut", "sf-wide", "sf-slim", "sf-round", "sf-serif", "Futura", "Didot", "Avenir Next", "Copperplate", "DIN Condensed", "Phosphate", "Snell Roundhand"]),
+                g("Futuristic", ["ring", "cut", "sf-wide", "sf-mono", "Futura", "Avenir Next", "Avenir", "Helvetica Neue", "Menlo", "Monaco", "Andale Mono", "Phosphate"]),
                 g("Clean", ["sf", "sf-round", "sf-slim", "Helvetica Neue", "Avenir Next", "Gill Sans", "Optima", "Verdana", "Trebuchet MS", "Tahoma", "Geneva", "Lucida Grande", "Seravek", "Charter"]),
                 g("Elegant", ["sf-serif", "Didot", "Bodoni 72", "Bodoni 72 Smallcaps", "Baskerville", "Big Caslon", "Hoefler Text", "Cochin", "Palatino", "Garamond", "Georgia", "Times New Roman", "Copperplate", "Iowan Old Style", "Athelas"]),
                 g("Bold", ["Impact", "DIN Condensed", "DIN Alternate", "Avenir Next Condensed", "Arial Black", "Rockwell", "American Typewriter", "Phosphate", "Superclarendon", "Bernard MT Condensed", "Marker Felt", "PT Sans Narrow", "Oswald"]),
@@ -67,7 +93,7 @@ enum Letters {
         let all: [NSFont.Weight] = [.ultraLight, .thin, .light, .regular, .medium, .semibold, .bold, .heavy, .black], w = all[min(8, max(0, Int((weight * 8).rounded())))]
         func design(_ d: NSFontDescriptor.SystemDesign) -> NSFont { let b = NSFont.systemFont(ofSize: z, weight: w); return b.fontDescriptor.withDesign(d).flatMap { NSFont(descriptor: $0, size: z) } ?? b }
         switch f {
-        case "cut", "sf-wide": return NSFont.systemFont(ofSize: z, weight: w, width: .expanded)
+        case "ring", "cut", "sf-wide": return NSFont.systemFont(ofSize: z, weight: w, width: .expanded)
         case "sf": return NSFont.systemFont(ofSize: z, weight: w)
         case "sf-slim": return NSFont.systemFont(ofSize: z, weight: w, width: .compressed)
         case "sf-round": return design(.rounded)
@@ -82,7 +108,7 @@ enum Letters {
     }
     /// A line of text as one shape, `tall` high from the foot to the top of a capital, starting at zero.
     static func path(_ s: String, _ f: String, tall: CGFloat, weight: Double, space: Double) -> CGPath {
-        f == "cut" ? cut(s, tall, weight, space) : set(s, font(f, 100, weight), tall, space)
+        f == "ring" ? RingLetters.path(s, tall: tall, weight: weight, space: space) { set($0, font("sf-wide", 100, weight), tall, 0) } : f == "cut" ? cut(s, tall, weight, space) : set(s, font(f, 100, weight), tall, space)
     }
     private static func set(_ s: String, _ f: NSFont, _ tall: CGFloat, _ space: Double) -> CGPath {
         let k = tall / max(20, f.capHeight), o = CGMutablePath(), l = CTLineCreateWithAttributedString(NSAttributedString(string: s, attributes: [.font: f, .kern: space * Double(tall / k)]))
@@ -136,11 +162,18 @@ enum WordsArt {
         guard let p = o.copy(using: &m) else { return nil }; let q = p.boundingBoxOfPath, side = 12 * k
         var back = CGAffineTransform(translationX: min(0, s.width - side - q.maxX) + max(0, side - q.minX), y: min(0, s.height - 36 * k - q.maxY) + max(0, side - q.minY)); var whole = m.concatenating(back); return p.copy(using: &back).flatMap { p in first.copy(using: &whole).flatMap { f in rest.copy(using: &whole).map { (p, f.normalized(using: .winding), $0.normalized(using: .winding)) } } }
     }
-    static func draw(_ t: WallText, _ s: CGSize, scale: CGFloat, mask: CGImage? = nil, now: Date = Date()) -> Piece? {
-        guard let (p, big, small) = shapes(t, s, now) else { return nil }; let k = s.height / 1117, soft = 16 * k, f = p.boundingBoxOfPath.insetBy(dx: -soft * 2, dy: -soft * 2).intersection(CGRect(origin: .zero, size: s)).integral
+    /// White words can't be read on a white wallpaper, so they turn dark there. `ground` is the wallpaper as 32 by 20 grays.
+    static func legible(_ t: WallText, _ ground: [UInt8]?, _ r: CGRect, _ s: CGSize) -> WallText {
+        guard let g = ground, g.count == 640, t.color.luminance > 0.8 else { return t }; var sum = 0, n = 0
+        for y in 0..<20 { for x in 0..<32 where r.intersects(CGRect(x: CGFloat(x) * s.width / 32, y: s.height - CGFloat(y + 1) * s.height / 20, width: s.width / 32, height: s.height / 20)) { sum += g[y * 32 + x] > 196 ? 1 : 0; n += 1 } }
+        guard n > 0, sum * 100 > n * 42 else { return t }; var o = t; o.color = RGB(0.1, 0.1, 0.11); o.shadow = 0; if o.finish == .glass || o.finish == .frost { o.finish = .solid; o.opacity = min(o.opacity, 0.82) }; return o
+    }
+    static func draw(_ g: WallText, _ s: CGSize, scale: CGFloat, mask: CGImage? = nil, ground: [UInt8]? = nil, now: Date = Date()) -> Piece? {
+        var t = mask.map { placed(g, s, $0, now: now) } ?? g
+        guard let (p, big, small) = shapes(t, s, now) else { return nil }; t = legible(t, ground, p.boundingBoxOfPath, s); let k = s.height / 1117, soft = 16 * k, f = p.boundingBoxOfPath.insetBy(dx: -soft * 2, dy: -soft * 2).intersection(CGRect(origin: .zero, size: s)).integral
         guard f.width > 2, f.height > 2, let c = CGContext(data: nil, width: Int(f.width * scale), height: Int(f.height * scale), bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return nil }
         c.scaleBy(x: scale, y: scale); c.translateBy(x: -f.minX, y: -f.minY); if !big.isEmpty { ink(c, big, t, k) }
-        var hidden = 0.0; if t.depth, let m = mask, !big.isEmpty { hidden = behind(c, big, m, s, f) }
+        var hidden = 0.0; if t.depth, let m = mask, !big.isEmpty { hidden = behind(c, big, m, s, f, letters: t.say(t.big, t.bigWords, now, large: true).count, time: t.big == .time, limit: t.free ? most : 0.75) }
         if !small.isEmpty { var u = t; if u.finish == .fade { u.finish = .solid }; ink(c, small, u, k, tall: t.big == .none ? 1 : t.smallSize) }
         return c.makeImage().map { Piece(image: $0, frame: f, hidden: hidden) }
     }
@@ -166,24 +199,63 @@ enum WordsArt {
         }
         c.endTransparencyLayer(); c.setAlpha(1)
     }
-    /// How much of the words may disappear before they get hard to read: all in all, and of any one stretch about as wide as a letter.
-    static let most = 0.42, mostOfOne = 0.8
-    /// Leaves the large words out where something in the wallpaper stands in front of them. The small ones always stay in front, so the time can be read. When that would hide too much, only their lower part goes behind it, and when that is still too much, nothing does.
-    private static func behind(_ c: CGContext, _ p: CGPath, _ m: CGImage, _ s: CGSize, _ f: CGRect) -> Double {
-        let q: CGFloat = 2, w = Int(f.width / q), h = Int(f.height / q), space = CGColorSpaceCreateDeviceGray(); guard w > 4, h > 4 else { return 0 }
-        func gray() -> CGContext? { guard let g = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w, space: space, bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return nil }; g.scaleBy(x: 1 / q, y: 1 / q); g.translateBy(x: -f.minX, y: -f.minY); return g }
-        guard let a = gray(), let b = gray() else { return 0 }; let z = max(s.width / CGFloat(m.width), s.height / CGFloat(m.height)), iw = CGFloat(m.width) * z, ih = CGFloat(m.height) * z
-        a.interpolationQuality = .high; a.draw(m, in: CGRect(x: (s.width - iw) / 2, y: (s.height - ih) / 2, width: iw, height: ih)); b.addPath(p); b.setFillColor(gray: 1, alpha: 1); b.fillPath()
-        guard let x = a.data?.assumingMemoryBound(to: UInt8.self), let y = b.data?.assumingMemoryBound(to: UInt8.self) else { return 0 }
-        let r = p.boundingBoxOfPath, high = Double((f.maxY - r.maxY) / q), tall = Double(max(1, r.height / q)), left = Int((r.minX - f.minX) / q), step = max(1, Int(max(r.height, r.width / 24) / q)), low = Int(ceil((f.maxY - r.minY) / q))
-        for half in [false, true] {
-            var hit = 0.0, all = 0.0, o = [UInt8](repeating: 0, count: w * h * 4), one = [Double](repeating: 0, count: w / step + 2), of = one
-            for j in 0..<min(h, low) { let near = half ? min(1, max(0, ((Double(j) - high) / tall - 0.45) / 0.3)) : 1; for i in 0..<w { let n = j * w + i, v = min(1, max(0, (Double(x[n]) / 255 - 0.36) / 0.28)) * near; o[n * 4 + 3] = UInt8(v * 255); if y[n] > 127 { all += 1; hit += v; let b = max(0, i - left) / step; one[b] += v; of[b] += 1 } } }
-            let gone = hit / max(1, all); guard gone > 0.004 else { return 0 }; guard gone < most, half || !zip(one, of).contains(where: { $1 > all * 0.04 && $0 / $1 > mostOfOne }) else { continue }
-            guard let i = CGDataProvider(data: Data(o) as CFData).flatMap({ CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue), provider: $0, decode: nil, shouldInterpolate: true, intent: .defaultIntent) }) else { return 0 }
-            c.saveGState(); c.setBlendMode(.destinationOut); c.interpolationQuality = .high; c.draw(i, in: f); c.restoreGState(); return gone
+    /// How much of the words may disappear before they get hard to read: all in all, and of any one letter.
+    static let most = 0.6, mostOfOne = 0.72
+    /// A word is still read when somebody stands in front of its middle, as on a poster. Its first and last letters stay clear, and most of the others can be seen. A time needs every number.
+    static func reads(_ lost: [Double], time: Bool, easy: Bool = false) -> Bool {
+        if time || lost.count < 4 { return !lost.contains { $0 > (easy ? 0.76 : 0.62) } }
+        return lost.first! < 0.45 && lost.last! < 0.45 && lost.filter { $0 > mostOfOne }.count <= max(1, lost.count / (easy ? 2 : 3))
+    }
+    /// The mask of the wallpaper as this display shows it, one byte for every few points, from the top left.
+    private static func veil(_ m: CGImage, _ s: CGSize, _ f: CGRect, _ q: CGFloat) -> (CGContext, Int, Int)? {
+        let w = Int(f.width / q), h = Int(f.height / q); guard w > 4, h > 4, let g = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return nil }
+        g.scaleBy(x: 1 / q, y: 1 / q); g.translateBy(x: -f.minX, y: -f.minY); let z = max(s.width / CGFloat(m.width), s.height / CGFloat(m.height)), iw = CGFloat(m.width) * z, ih = CGFloat(m.height) * z
+        g.interpolationQuality = .high; g.draw(m, in: CGRect(x: (s.width - iw) / 2, y: (s.height - ih) / 2, width: iw, height: ih)); return (g, w, h)
+    }
+    /// Leaves the large words out where something in the wallpaper stands in front of them, with a clean edge. The small ones always stay in front, so the time can be read. When that would hide too much, nothing goes behind it.
+    private static func behind(_ c: CGContext, _ p: CGPath, _ m: CGImage, _ s: CGSize, _ f: CGRect, letters: Int, time: Bool, limit: Double) -> Double {
+        guard let (a, w, h) = veil(m, s, f, 1), let (b, _, _) = veil(m, s, f, 1), let x = a.data?.assumingMemoryBound(to: UInt8.self), let y = b.data?.assumingMemoryBound(to: UInt8.self) else { return 0 }
+        b.setFillColor(gray: 0, alpha: 1); b.fill(f); b.addPath(p); b.setFillColor(gray: 1, alpha: 1); b.fillPath()
+        let r = p.boundingBoxOfPath, left = Int(r.minX - f.minX), step = max(1, Int(r.width) / max(1, letters))
+        var hit = 0.0, all = 0.0, o = [UInt8](repeating: 0, count: w * h * 4), one = [Double](repeating: 0, count: w / step + 2), of = one
+        for n in 0..<w * h { let v = min(1, max(0, (Double(x[n]) / 255 - 0.36) / 0.28)); o[n * 4 + 3] = UInt8(v * 255); if y[n] > 127 { all += 1; hit += v; let b = max(0, n % w - left) / step; one[b] += v; of[b] += 1 } }
+        let gone = hit / max(1, all); guard gone > 0.004, gone < limit, limit > most || reads(zip(one, of).filter { $1 > all * 0.03 }.map { max(0, $0 / $1 - 0.06) }, time: time, easy: true) else { return 0 }
+        guard let i = CGDataProvider(data: Data(o) as CFData).flatMap({ CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue), provider: $0, decode: nil, shouldInterpolate: true, intent: .defaultIntent) }) else { return 0 }
+        c.saveGState(); c.setBlendMode(.destinationOut); c.interpolationQuality = .high; c.draw(i, in: f); c.restoreGState(); return gone
+    }
+    /// Places already found, so the search runs once for a wallpaper and a style and never each minute.
+    private static var found: [String: (Double, Double, Double)] = [:]
+    private static let gate = NSLock()
+    /// Finds where the words go partly behind what stands out and can still be read: near where they were, a little larger if that helps. Words you moved yourself stay where you put them.
+    static func placed(_ t: WallText, _ s: CGSize, _ m: CGImage, now: Date) -> WallText {
+        guard t.depth, t.free, t.tilt == 0, t.big != .none else { return t }
+        let count = t.say(t.big, t.bigWords, now, large: true).count, key = "\(ObjectIdentifier(m).hashValue) \(m.width) \(s) \(t.font) \(t.size) \(t.weight) \(t.space) \(t.big) \(t.big == .time ? "\(count)" : t.say(t.big, t.bigWords, now, large: true)) \(t.smallSize) \(t.gap) \(t.small) \(t.x) \(t.y)"
+        gate.lock(); let old = found[key]; gate.unlock(); func with(_ v: (Double, Double, Double)) -> WallText { var n = t; n.x = v.0; n.y = v.1; n.size = v.2; return n }
+        if let old { return with(old) }
+        let q: CGFloat = 8, room = CGRect(origin: .zero, size: s); var best = (t.x, t.y, t.size), score = 0.9
+        if let (a, w, h) = veil(m, s, room, q), let mask = a.data?.assumingMemoryBound(to: UInt8.self) {
+            // First the best places only. When there is none, a little more may be hidden.
+            // When nothing fits, they stand beside it: words never lie over whoever is in the picture.
+            for (easy, beside) in [(false, false), (true, false), (true, true)] where score == 0.9 { for grow in beside ? [1, 0.8, 0.62, 0.48] : [1, 1.35, 1.8, 2.4, 3.1, 3.9] {
+                var n = t; n.x = 0.5; n.y = 0.5; n.size = min(420, t.size * grow); guard let (all, big, small) = shapes(n, s, now) else { continue }; let r = all.boundingBoxOfPath, rb = big.boundingBoxOfPath
+                func dots(_ p: CGPath) -> [(Int, Int)] { guard !p.isEmpty, let g = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return [] }; g.scaleBy(x: 1 / q, y: 1 / q); g.addPath(p); g.setFillColor(gray: 1, alpha: 1); g.fillPath(); let d = g.data!.assumingMemoryBound(to: UInt8.self); return (0..<w * h).compactMap { d[$0] > 90 ? ($0 % w, $0 / w) : nil } }
+                // A few hundred dots of the letters say as much as all of them, in a fraction of the time.
+                func some(_ l: [(Int, Int)], _ most: Int) -> [(Int, Int)] { l.count <= most ? l : (0..<most).map { l[$0 * l.count / most] } }
+                let ink = some(dots(big), 420), low = some(dots(small), 80); guard ink.count > 20 else { continue }; let step = max(1, Double(rb.width / q) / Double(max(1, count))), x0 = Double(rb.minX / q), mid = Double((s.height - rb.midY) / q)
+                // It stays off the edges, the menu bar and the Dock.
+                let fromX = Int((s.width * 0.04 - r.minX) / q), toX = Int((s.width * 0.96 - r.maxX) / q), up = Int((s.height - r.maxY - s.height * 0.07) / q), down = Int((r.minY - s.height * 0.13) / q)
+                for dy in stride(from: -up, through: max(-up, down), by: 2) { for dx in stride(from: fromX, through: max(fromX, toX), by: 4) {
+                    var hit = 0.0, foot = 0.0, loose = 0.0, one = [Double](repeating: 0, count: count + 2), of = one
+                    for (i, j) in ink { let x = i + dx, y = j + dy; guard x >= 0, x < w, y >= 0, y < h else { continue }; let v = mask[y * w + x], k = min(count + 1, max(0, Int((Double(i) - x0) / step))); of[k] += 1; if v > 127 { hit += 1; one[k] += 1; if Double(j) > mid { foot += 1 } }; if v > 40, v < 215 { loose += 1 } }
+                    let c = Double(ink.count), gone = hit / c; guard beside ? gone < 0.02 : gone > 0.08, gone < (t.big == .time ? 0.36 : easy ? most - 0.04 : 0.47), loose / c < (easy ? 0.2 : 0.09), reads(zip(one, of).filter { $1 > c * 0.03 }.map { $0 / $1 }, time: t.big == .time, easy: easy) else { continue }
+                    let over = Double(low.reduce(0) { n, p in let x = p.0 + dx, y = p.1 + dy; return n + (x >= 0 && x < w && y >= 0 && y < h && mask[y * w + x] > 90 ? 1 : 0) }) / Double(max(1, low.count)), px = 0.5 + Double(dx) * q / s.width, py = 0.5 + Double(dy) * q / s.height
+                    // In the middle and in the upper half, as on a poster, and never tucked away in a corner.
+                    let bad = (beside ? 0 : 0.6 * abs(gone - 0.3)) + (beside ? 0.3 : 0.8) * abs(px - t.x) + 0.7 * abs(py - t.y) + (py > 0.55 ? 0.35 : 0) + 0.35 * loose / c + (beside ? 0.5 : 0.12) * over + 0.03 * abs(log2(grow)) + 0.06 * (1 - foot / max(1, hit))
+                    if bad < score { score = bad; best = (px, py, n.size) }
+                } }
+            } }
         }
-        return 0
+        gate.lock(); if found.count > 60 { found = [:] }; found[key] = best; gate.unlock(); return with(best)
     }
 
     /// One line for the Lock Screen, in the letters and the finish of the desktop.
@@ -202,7 +274,9 @@ final class WallWords {
     func start() {
         guard !started else { return }; started = true; let n = NotificationCenter.default, w = NSWorkspace.shared.notificationCenter
         for x in [NSApplication.didChangeScreenParametersNotification, .NSCalendarDayChanged, NSLocale.currentLocaleDidChangeNotification, .NSSystemClockDidChange, .NSSystemTimeZoneDidChange] { n.addObserver(forName: x, object: nil, queue: .main) { [weak self] _ in self?.refresh() } }
-        w.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in self?.refresh() }; w.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in if self?.t.on == true { self?.picture() } }
+        w.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in self?.refresh() }; w.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in self?.picture() }
+        // macOS says this when you choose another picture.
+        DistributedNotificationCenter.default().addObserver(forName: .init("com.apple.desktop"), object: nil, queue: .main) { [weak self] _ in DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self?.mark = ""; self?.picture() } }
         eyes = n.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: nil, queue: .main) { [weak self] e in guard let self, let o = e.object as? NSWindow, self.walls.contains(where: { $0.1 === o }), o.occlusionState.contains(.visible) else { return }; self.tick() }
         refresh()
     }
@@ -214,7 +288,7 @@ final class WallWords {
         timer?.invalidate(); timer = nil; guard t.on else { walls.forEach { $0.1.orderOut(nil) }; walls = []; last = ""; return }
         let now = Date(); last = said(now); let old = walls; walls = []; let m = t.depth ? Self.mask() : nil
         for s in NSScreen.screens {
-            guard let p = WordsArt.draw(t, s.frame.size, scale: s.backingScaleFactor, mask: m, now: now) else { continue }
+            guard let p = WordsArt.draw(t, s.frame.size, scale: s.backingScaleFactor, mask: m, ground: ground, now: now) else { continue }
             let r = p.frame.offsetBy(dx: s.frame.minX, dy: s.frame.minY), w = old.first { $0.0 == s }?.1 ?? Self.window(r); CATransaction.begin(); CATransaction.setDisableActions(true); w.setFrame(r, display: false); w.contentView?.layer?.contents = p.image; w.contentView?.layer?.contentsScale = s.backingScaleFactor; CATransaction.commit(); w.orderFrontRegardless(); walls.append((s, w))
         }
         for o in old where !walls.contains(where: { $0.1 === o.1 }) { o.1.orderOut(nil) }
@@ -231,25 +305,36 @@ final class WallWords {
     /// What stands out in the wallpaper in use, whether it moves or not.
     static func mask() -> CGImage? {
         let id = Tools.shared.wall.id; if LiveWall.has(id) { if !FileManager.default.fileExists(atPath: Depth.file(id).path) { Depth.ready(id) }; return Depth.saved(id) }
-        guard let u = still() else { return nil }; let f = kept(u); guard let d = try? Data(contentsOf: f) else { shared.look(u, f); return nil }; return d.isEmpty ? nil : NSBitmapImageRep(data: d)?.cgImage
+        if !shared.looked { shared.look() }; return shared.front
     }
     /// Your own wallpaper picture, when macOS lets Onset read it without asking you.
     static func still() -> URL? {
         guard let s = NSScreen.main, let u = NSWorkspace.shared.desktopImageURL(for: s), u.isFileURL, !asks(u) else { return nil }; return u
     }
     static func asks(_ u: URL) -> Bool { let p = u.standardizedFileURL.path, h = NSHomeDirectory(); return ["Desktop", "Documents", "Downloads", "Library/Mobile Documents", "Library/CloudStorage"].contains { p.hasPrefix(h + "/" + $0 + "/") } || p.hasPrefix("/Volumes/") }
-    private static func kept(_ u: URL) -> URL {
-        let a = try? FileManager.default.attributesOfItem(atPath: u.path), n = SHA256.hash(data: Data("\(u.path) \(a?[.size] ?? 0) \(a?[.modificationDate] ?? 0)".utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
-        return FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("\(Bundle.main.bundleIdentifier ?? "Onset")/Depth", isDirectory: true).appendingPathComponent(n + ".png")
-    }
-    private var looking = Set<URL>(), pictured = ""
-    private func look(_ u: URL, _ f: URL) {
-        guard looking.insert(f).inserted else { return }
-        DispatchQueue.global(qos: .background).async {
-            let d = autoreleasepool { () -> Data in guard let s = CGImageSourceCreateWithURL(u as CFURL, nil), let i = CGImageSourceCreateThumbnailAtIndex(s, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 1280, kCGImageSourceCreateThumbnailWithTransform: true] as CFDictionary) else { return Data() }; return Depth.find(i).flatMap { NSBitmapImageRep(cgImage: $0).representation(using: .png, properties: [:]) } ?? Data() }
-            try? FileManager.default.createDirectory(at: f.deletingLastPathComponent(), withIntermediateDirectories: true); try? d.write(to: f, options: .atomic); DispatchQueue.main.async { self.looking.remove(f); if !d.isEmpty { self.refresh() } }
+    /// What stands out in a normal wallpaper is looked for once for each picture, in the background, and kept. After that it is only a small file, and the words stay one still picture, so depth costs nothing while you work.
+    private static let shelf = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("\(Bundle.main.bundleIdentifier ?? "Onset")/Depth", isDirectory: true)
+    private(set) var ground: [UInt8]?
+    private var front: CGImage?, looked = false, looking = false, pictured = "", mark = ""
+    private func look() {
+        guard !looking, !KeyTap.quiet, let p = Wallpaper.place() else { return }; looking = true
+        let was = mark
+        DispatchQueue.global(qos: .utility).async {
+            // Going from one desktop to another with the same wallpaper reads nothing.
+            let now = Wallpaper.mark(p); if now == was { DispatchQueue.main.async { self.looking = false }; return }
+            var name = "", front: CGImage?, tones: (RGB, RGB)?, ground: [UInt8]?
+            autoreleasepool {
+                guard let i = Wallpaper.read(p, most: 1280) else { return }; name = Wallpaper.name(i); tones = Wallpaper.tones(i); ground = Wallpaper.points(i); guard p.live == nil else { return }
+                let f = Self.shelf.appendingPathComponent(name + ".png")
+                if let d = try? Data(contentsOf: f) { front = d.isEmpty ? nil : NSBitmapImageRep(data: d)?.cgImage; return }
+                front = Depth.find(i); try? FileManager.default.createDirectory(at: Self.shelf, withIntermediateDirectories: true); try? (front.flatMap { NSBitmapImageRep(cgImage: $0).representation(using: .png, properties: [:]) } ?? Data()).write(to: f, options: .atomic)
+            }
+            DispatchQueue.main.async {
+                self.looking = false; self.looked = true; self.mark = name.isEmpty ? "" : now; if let tones { Backdrops.shared.suit(tones) }; guard !name.isEmpty, name != self.pictured else { return }
+                self.ground = ground; self.pictured = name; self.front = front; self.refresh(); Vista.shared.changed()
+            }
         }
     }
-    /// macOS doesn't say when you choose another picture, so it is looked at when you change desktops.
-    private func picture() { let n = Self.still()?.path ?? ""; if n != pictured { pictured = n; refresh() } }
+    /// Another desktop or another picture. Skipped when nothing uses it.
+    func picture() { guard t.on || Prefs.shared.bar.suits || MainWindow.shared.visible else { looked = false; return }; look() }
 }
