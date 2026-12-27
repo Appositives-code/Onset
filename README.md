@@ -1,16 +1,19 @@
 # Onset
 
-Onset puts a shelf for your files at the top of your Mac's screen, and music, messages and quick controls one click away. It also converts files, launches apps, shows real temperatures, cleans up and uninstalls apps completely. It works on Macs with or without a notch.
+Onset puts your music and a shelf for your files at the top of your Mac's screen, and messages and quick controls one click away. It also converts files, launches apps, shows real temperatures, cleans up and uninstalls apps completely. It works on Macs with or without a notch.
 
-![The open notch, with files on its shelf and a button that opens Onset](docs/notch.png)
+![The open notch, with the player, a tab for the shelf and a button that opens Onset](docs/notch.png)
 
 ![The Today page: music, timer, calendar, clipboard and quick tools](docs/today.jpg)
 
 ## What it does
 
 **In the notch**
-- A shelf: drop files on it, and drag them out again wherever you need them
-- One button that opens Onset. At rest the notch is plain black and shows nothing
+- A shelf on its own tab: drop files on it, and drag them out again wherever you need them
+- A player for songs and videos from any app, with the cover, scrubbing and track controls. The resting notch shows the cover and moving bars while something plays
+- Your notifications, in place of the Mac's own banners. Click one to open it, or swipe it up
+- Headphones that turn in 3D when they connect, with their batteries
+- One button that opens Onset. With nothing playing the notch is plain black
 
 **On the Today page**
 - Music from any app, with artwork, scrubbing, track controls, words in time and what plays next
@@ -27,7 +30,7 @@ Onset puts a shelf for your files at the top of your Mac's screen, and music, me
 **Assistant**
 - Press a key, type or say what you want, and Onset does it: write an email, open or quit an app, add an event, find a file, set a timer, control the music, or run any Onset tool
 - Connect Gemini or Ollama with your own key, and choose the model. Both work on their own computers, so there is nothing to download and your Mac stays quick
-- Speak to it or call it, with Gemini
+- With Gemini you talk: it listens as soon as it opens, answers aloud, and you can talk over it. With Ollama you type
 - It never sends an email itself, and asks before it quits an app or changes your calendar
 
 **Converter**
@@ -45,7 +48,7 @@ Onset puts a shelf for your files at the top of your Mac's screen, and music, me
 - Solid, gradient, clear glass or frosted looks for the notch, launcher, menu bar layer, Dock layer and Onset's window
 - Size, corners, outline and motion
 - Dock size, position and hiding, and menu bar spacing
-- Live wallpapers on the desktop and the Lock Screen: a small gallery of real footage, one video of yours, or a whole folder
+- Live wallpapers on the desktop and the Lock Screen, where the subject stands in front of the clock: a small gallery of real footage, one video of yours, or a whole folder
 - Snow, rain, a storm, autumn leaves, blossom, fireflies, bubbles or confetti over your wallpaper
 
 **Optional tools**, 18 in all, each off until you turn it on
@@ -120,7 +123,7 @@ By default the only network request is the update check, which asks GitHub for t
 | App updates | Each app's own update address and the App Store | The app's identifier, for App Store apps |
 | Assistant | Google or Ollama, whichever you connect | What you ask, and what it looks up to answer, such as events or file names |
 | Live wallpapers | The National Park Service, ESO, ESA/Webb and ESA/Hubble, for the ones you look at or choose. | Nothing about you |
-| Speaking to the assistant | Google | The recording of what you say, to turn it into words, and the answer, to read it aloud. Silence isn't sent |
+| Speaking to the assistant | Google | Everything the microphone hears while the call is on, until you hang up or mute it |
 | Speed test | Apple | Test data |
 | Apple's moving covers | Apple Music's website | The artist and album |
 

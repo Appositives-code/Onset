@@ -1,5 +1,48 @@
 # Changelog
 
+## 3.0.8
+
+**Music is back in the notch**
+- Open the notch and the player is there, for songs and videos from any app: the cover, a bar to move through it, the track controls and the sound output.
+- The shelf has its own tab beside it. Click a tab or swipe across with two fingers. Files you drag to the notch open the shelf by themselves.
+- While something plays, the resting notch shows the cover on the left and moving bars on the right. With nothing playing it is plain black.
+- One switch in Settings takes the music away and leaves the shelf and the button that opens Onset.
+
+**Clearer glass**
+- The open notch melts from black into bare glass, and you see whatever lies under it: a window, a page or the wallpaper. It no longer takes a color from the wallpaper.
+
+**Notifications in the notch**
+- A message or another notification comes out of the notch, and the Mac's own banner stays away. Click it to open it, swipe it up to send it off, or rest the pointer on it to keep it there.
+- Notifications with buttons to answer, apps you muted in Onset, and anything that arrives while the notch can't be seen, such as in full screen, still appear at the top right as always. Notification Center keeps all of them.
+- This needs Accessibility access. Hiding the Mac's banners has its own switch in Settings.
+
+**Headphones**
+- AirPods and other headphones turn in 3D again when they connect, in the notch, with the battery of each part beside them. The turn is drawn beforehand, so your Mac works nothing out in 3D.
+
+**The assistant only speaks**
+- With Gemini, opening the assistant starts a conversation at once. Sound goes to Google while you talk and the answer comes back as it is spoken, so there is no pause for a recording to be sent. You can talk over it.
+- A connection that drops is made again and goes on with the same conversation. When something is wrong, it says what.
+- Steps that need your yes take it by voice or with a button. Only what you say after the question counts.
+- While you talk, everything the microphone hears goes to Google, silence included, until you hang up or mute it. Two quiet minutes end the call.
+- Ollama can't listen or speak, so there you still type.
+
+**Depth on the Lock Screen**
+- Whoever or whatever stands out in your live wallpaper now stands in front of the time, as on a phone. A head right behind a number covers only its lower part, so you can always read it, and a wallpaper that would hide the time keeps the clock in front.
+- Your Mac finds the outline once, by itself, when you choose the wallpaper. After that nothing more is drawn while the film plays. Turn it off with Depth in Settings, under Lock Screen.
+
+**Lyrics in time**
+- Each line now comes at its own moment instead of at the next look, which could be up to 0.4 seconds late.
+- Where the words have a time for each word, the light runs through them exactly then. Where only the line has a time, the whole line lights up. It used to guess.
+- macOS moves the lines, so they glide even when your Mac is busy. The cover, the words and the player stay in place between two songs, and pausing no longer makes the lyrics jump.
+
+**The Lock Screen's clock**
+- A new clock in tall, narrow numbers that let some of the wallpaper through toward the bottom, and new thin, round and serif ones to choose from. It shows where Onset draws the Lock Screen: over your live wallpaper and with an album photo.
+
+**Lighter on your Mac**
+- Snow and rain move in small groups. There are 35 moving pieces where there were 261, and changing the amount or the wind no longer builds the whole sky again.
+- Temperatures, busy apps and other readings are only taken in full while you look at a page that shows them.
+- Keep Awake also keeps the Mac working while it is locked. The lid has to stay open.
+
 ## 3.0.7
 
 **The notch is glass again**
