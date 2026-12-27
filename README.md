@@ -11,7 +11,7 @@ Onset puts your music and a shelf for your files at the top of your Mac's screen
 **In the notch**
 - A shelf on its own tab: drop files on it, and drag them out again wherever you need them
 - A player for songs and videos from any app, with the cover, scrubbing and track controls. The resting notch shows the cover and moving bars while something plays
-- Your notifications, in place of the Mac's own banners. Click one to open it, or swipe it up
+- Your notifications, in place of the Mac's own banners, in full screen too. Click one to open it, or swipe it up
 - Headphones that turn in 3D when they connect, with their batteries
 - A right click opens Onset or quits it. With nothing playing the notch is plain black
 
@@ -24,7 +24,7 @@ Onset puts your music and a shelf for your files at the top of your Mac's screen
 
 **Around your Mac**
 - The song on the Lock Screen with its words, in three looks, and album covers that move
-- The day, the time or your own words on the wallpaper and the Lock Screen, in any font on your Mac and in clear glass, with whoever stands out in the picture in front of them
+- The day and the time on your wallpaper and the Lock Screen, with whoever stands out in the picture in front of them. Ten styles, or your own words in any font on your Mac. One switch turns it off
 - AirDrop from the side of the screen: swipe a file there and let go on someone nearby
 - Alerts only when they matter, such as a low battery, heat or a finished timer
 
@@ -32,7 +32,8 @@ Onset puts your music and a shelf for your files at the top of your Mac's screen
 - Press a key, type or say what you want, and Onset does it: write an email, open or quit an app, add an event, find a file, set a timer, control the music, or run any Onset tool
 - Connect Gemini or Ollama with your own key, and choose the model. Both work on their own computers, so there is nothing to download and your Mac stays quick
 - With Gemini you talk: it listens as soon as it opens, answers aloud, and you can talk over it. With Ollama you type
-- It never sends an email itself, and asks before it quits an app or changes your calendar
+- It can work in your apps: read the window, click, type, use menus, and make, move or trash files. Before each task it says exactly what it will do and waits for your yes. It asks again before a button such as Send, Buy or Delete
+- It never reads or fills in password fields, and stays out of password apps
 
 **Converter**
 - Hold Shift while dragging a file to convert it, Command for tools, or Control for file actions
@@ -48,6 +49,7 @@ Onset puts your music and a shelf for your files at the top of your Mac's screen
 **Appearance**
 - Solid, gradient, clear glass or frosted looks for the notch, launcher, menu bar layer, Dock layer and Onset's window
 - Size, corners, outline and motion
+- A Dock and menu bar color that follows your wallpaper
 - Dock size, position and hiding, and menu bar spacing
 - Live wallpapers on the desktop and the Lock Screen, where the subject stands in front of the clock: a small gallery of real footage, one video of yours, or a whole folder
 - Snow, rain, a storm, autumn leaves, blossom, fireflies, bubbles or confetti over your wallpaper
@@ -97,7 +99,7 @@ Each one is optional and only affects the feature beside it.
 
 | Permission | Used for |
 | --- | --- |
-| Accessibility | Notifications, unread counts, the layer behind the Dock, window layouts, menu commands and pasting for you |
+| Accessibility | Notifications, letting the assistant work in your apps, unread counts, the layer behind the Dock, window layouts, menu commands and pasting for you |
 | Screen Recording | Screenshots, recording and text from the screen |
 | Microphone | Speaking to the assistant, and recording your voice if you turn that on |
 | Calendar | Upcoming events, and adding the ones you ask the assistant for |
@@ -122,7 +124,7 @@ By default the only network request is the update check, which asks GitHub for t
 | Lyrics | lrclib.net | The song's title, artist, album and length |
 | Weather | open-meteo.com | The town you choose, or your approximate or exact location |
 | App updates | Each app's own update address and the App Store | The app's identifier, for App Store apps |
-| Assistant | Google or Ollama, whichever you connect | What you ask, and what it looks up to answer, such as events or file names |
+| Assistant | Google or Ollama, whichever you connect | What you ask, and what it looks up to answer, such as events or file names. When you let it work in an app, also the words and buttons in that app's window |
 | Live wallpapers | The National Park Service, ESO, ESA/Webb and ESA/Hubble, for the ones you look at or choose. | Nothing about you |
 | Speaking to the assistant | Google | Everything the microphone hears while the call is on, until you hang up or mute it |
 | Speed test | Apple | Test data |

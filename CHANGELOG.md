@@ -1,5 +1,32 @@
 # Changelog
 
+## 3.1.0
+
+**Words behind your wallpaper**
+- The day and the time now stand on your wallpaper by themselves, with whoever is in the picture in front of them. It works on pictures and live wallpapers, and again on every new one you set.
+- Onset looks for the place and the size where the words are partly hidden and can still be read. On a bright wallpaper they turn dark. When nothing stands out in a picture, they are plain words.
+- Ten text styles to pick from, with a new round lettering, Onset Ring.
+- The same on the Lock Screen, with a style of its own if you like.
+- It is all on the Wallpapers page, and one switch turns it off. Fonts, colors, sizes and your own words are behind Customize.
+
+**An assistant that does things**
+- It is a small pill of clear glass at the bottom of the screen.
+- It can work in your apps: read the window, click, type, press keys, use menus, scroll, and make, move or trash files. Before each task it says exactly what it is about to do and waits for your yes.
+- It never touches password fields. It needs Accessibility access.
+- "Open Gmail" opens Gmail. "Write an email" writes one, with the address, the subject and the text filled in, and leaves sending to you.
+
+**Your wallpaper everywhere**
+- Onset's window always shows your own wallpaper, and changes with it.
+- The Dock and the menu bar can take the color that fits the wallpaper by themselves: Match my wallpaper, on the Appearance page.
+
+**The notch**
+- It no longer disappears when you change desktops or a window covers the screen, and it is on every desktop, full screen included.
+- Music is the first tab.
+- Notifications only in the notch: the Mac's own banners stay away in full screen too, and while the notch is open. Alerts that wait for an answer can join them, with a switch in Settings.
+
+**Lock Screen**
+- The view with the cover on the left and the lyrics on the right now has the cover, large and blurred, as its background.
+
 ## 3.0.9
 
 **Much lighter on your Mac**
