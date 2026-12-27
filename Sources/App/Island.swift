@@ -50,7 +50,7 @@ enum Island {
         case .now: return Media.shared.track == nil || Lyrics.shared.lines.isEmpty && !UpNext.shared.open ? 114 : 208
         case .calendar: return CalendarStore.shared.authorized ? full : 122
         case .inbox: return KeyTap.trusted && !(Inbox.shared.notes.isEmpty && Inbox.shared.badges.isEmpty) ? 240 : 122
-        case .shelf: return 112
+        case .shelf: return 114 // as tall as the player, so the notch keeps its size between the two
         case .convert: return ConvertDesk.shared.files.isEmpty && Jobs.shared.list.isEmpty ? 162 : full
         case .timer: return Stopwatch.shared.active && !Stopwatch.shared.laps.isEmpty ? 206 : 122
         case .activity: return 196
@@ -89,6 +89,14 @@ extension NotchLook {
     }
     /// Whether the island is the system's own glass, with nothing painted over it but a veil.
     var liquid: Bool { (style == .glass || style == .light) && !Island.solid }
+    /// Black at the top, where the camera is, melting into nothing in one smooth curve without a visible end. Below it is bare glass, with whatever lies under the notch showing through.
+    /// `depth` moves where it ends. `bright` is how much darker it gets over a bright page, so white words stay readable.
+    func melt(bright: Double) -> Gradient {
+        let d = min(1, max(0, depth)) - 0.5, from = 0.10, to = 0.86 + d * 0.28
+        return Gradient(stops: (0...20).map { i in
+            let at = Double(i) / 20, u = min(1, max(0, (at - from) / (to - from))), silk = 1 - u * u * u * (u * (u * 6 - 15) + 10)
+            return .init(color: .black.opacity(min(1, max(0, max(silk + max(0, d) * 0.2 * at, bright * (1 - 0.40 * at))))), location: at) })
+    }
     /// Darker at the top, clearer toward the bottom. `depth` moves the whole veil.
     var veil: Gradient {
         let d = min(1, max(0, depth)), c: Color = style == .light ? .white : .black
@@ -161,6 +169,18 @@ struct LensBody: View {
     /// The middle, fading out before the rim.
     static func pool(_ s: IslandShape) -> some View {
         RoundedRectangle(cornerRadius: max(4, s.round - rim), style: .continuous).padding(.horizontal, (s.hangs ? s.flare : 0) + rim).padding(.bottom, rim).padding(.top, s.hangs ? -40 : rim).blur(radius: rim * 0.6)
+    }
+}
+/// Clear, silky glass for the open notch: whatever lies under it shows through, softened a little, and light bends along its lower edge. It takes no color of its own.
+/// Where macOS doesn't have the parts it needs, the public clear glass stands in.
+struct Silk: View {
+    let shape: IslandShape
+    static var ready: Bool { Lens.ready && Haze.ready }
+    static let blur = ProcessInfo.processInfo.environment["ONSET_SILK"].flatMap(Double.init) ?? 2.0
+    var body: some View {
+        let f = shape.hangs ? shape.flare : 0
+        // It begins above the edge of the screen, so only the lower corners are round.
+        ZStack { Lens(round: shape.round, kind: 19); if Self.blur > 0 { Haze(round: shape.round, radius: Self.blur) } }.padding(.horizontal, f).padding(.top, shape.hangs ? -40 : 0)
     }
 }
 /// The soft shadow a piece of glass throws. Only outside it, so the inside stays clear.
@@ -261,8 +281,6 @@ struct IslandBody<C: View, O: View>: View, Animatable {
     let shade: Double
     /// Open, or showing something to read.
     let grown: Bool
-    /// The wallpaper's color.
-    var tint: RGB?
     @ViewBuilder var content: C
     private let mark: Int = { stillMarks += 1; return stillMarks }()
     /// Lines along the edge. They are part of the glass, because macOS lifts glass above anything laid over it.
@@ -278,11 +296,12 @@ struct IslandBody<C: View, O: View>: View, Animatable {
         islandSteps += 1; if islandTrace != nil { islandTrace?.append((CACurrentMediaTime(), size.height)) }
         let on = grown || glass, clear = look.liquid, lens = clear && Lens.on, w = max(0, size.width), h = max(0, size.height)
         return ZStack(alignment: .top) {
+            if on, clear, !lens, look.style == .glass, Silk.ready { Silk(shape: shape).frame(width: w, height: h).transition(.identity) }
             if on, lens { LensBody(depth: depth, shape: shape, light: light).frame(width: w, height: h).transition(.identity) }
             else if on { Group {
                 if clear {
                     // Plain gradients, cut to shape by the hole around everything. A shape filled with one is painted by the processor at every step, and the movement stutters.
-                    LinearGradient(gradient: look.style == .glass ? look.melt(tint, bright: shade) : look.veil, startPoint: .top, endPoint: .bottom)
+                    LinearGradient(gradient: look.style == .glass ? look.melt(bright: shade) : look.veil, startPoint: .top, endPoint: .bottom)
                 }
                 else { SkinFill(skin: look.style == .light ? Skin(.solid, RGB(hex: 0xf5f5f5), light: true) : look.style == .glass ? Skin(.solid) : look.face).clipShape(shape) }
             }.frame(width: w, height: h).transition(.identity) }
@@ -292,7 +311,7 @@ struct IslandBody<C: View, O: View>: View, Animatable {
             edge(shape).frame(width: w, height: h).allowsHitTesting(false)
         }
         .frame(width: Self.room.width, height: Self.room.height, alignment: .top)
-        .clipShape(Cutout(size: CGSize(width: w, height: h), shape: shape)).modifier(Pour(lens: lens, on: on && clear, shape: Cutout(size: CGSize(width: w, height: h), shape: shape), light: look.face.pale))
+        .clipShape(Cutout(size: CGSize(width: w, height: h), shape: shape)).modifier(Pour(lens: lens || clear && look.style == .glass && Silk.ready, on: on && clear, shape: Cutout(size: CGSize(width: w, height: h), shape: shape), light: look.face.pale))
         .background(alignment: .top) { if on, lens, look.shadow { LensCast(shape: shape).frame(width: w, height: h).opacity(grown ? 1 : 0) } }
         .onAppear { glass = grown }
         .onChange(of: grown) { _, g in

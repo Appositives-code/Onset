@@ -113,7 +113,7 @@ final class LiveWall: NSObject, ObservableObject, URLSessionDownloadDelegate {
             center.addObserver(forName: off, object: nil, queue: .main) { [weak self] _ in self?.away.insert(why); self?.pace() }
             center.addObserver(forName: on, object: nil, queue: .main) { [weak self] _ in self?.away.remove(why); self?.pace() }
         }
-        rest(w, "sleep", NSWorkspace.screensDidSleepNotification, NSWorkspace.screensDidWakeNotification); rest(w, "user", NSWorkspace.sessionDidResignActiveNotification, NSWorkspace.sessionDidBecomeActiveNotification); d.addObserver(forName: .init("com.apple.screenIsLocked"), object: nil, queue: .main) { [weak self] _ in self?.lock() }
+        rest(w, "sleep", NSWorkspace.screensDidSleepNotification, NSWorkspace.screensDidWakeNotification); rest(w, "user", NSWorkspace.sessionDidResignActiveNotification, NSWorkspace.sessionDidBecomeActiveNotification); d.addObserver(forName: .init("com.apple.screenIsLocked"), object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.lock() } }
         d.addObserver(forName: .init("com.apple.screenIsUnlocked"), object: nil, queue: .main) { [weak self] _ in self?.unlock() }
         c.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in self?.build(); self?.paint() }
         // macOS keeps a picture for each space.
@@ -153,7 +153,7 @@ final class LiveWall: NSObject, ObservableObject, URLSessionDownloadDelegate {
     private func build() {
         guard started || KeyTap.quiet else { return }; load(); let old = back; back = []
         if let q = player, !KeyTap.quiet { let i = NSImage(contentsOf: Self.still(p.id))?.cgImage(forProposedRect: nil, context: nil, hints: nil); back = NSScreen.screens.map { s in let w = Self.window(s.frame, q); if let v = w.contentView as? FilmView { v.calm(Self.room(s), i, scale: s.backingScaleFactor); if v.room != nil { w.isOpaque = true; w.backgroundColor = .black } }; return w }; back.forEach { $0.orderFrontRegardless() } }
-        old.forEach { $0.orderOut(nil); ($0.contentView as? FilmView)?.player = nil; $0.contentView = nil }; pace()
+        old.forEach { $0.orderOut(nil); ($0.contentView as? FilmView)?.player = nil; $0.contentView = nil }; pace(); if !KeyTap.quiet { Depth.ready(p.id) }
     }
     /// The part of a display between the Dock and the menu bar. A bar that hides itself takes nothing.
     static func room(_ s: NSScreen) -> CGRect { room(s.frame, s.visibleFrame) }
@@ -189,10 +189,10 @@ final class LiveWall: NSObject, ObservableObject, URLSessionDownloadDelegate {
     // MARK: On the Lock Screen
 
     /// The same film over the picture macOS draws. It is left open around the password field and the small icons, so those stay macOS's own, and every click goes through.
-    static func veil(_ r: NSRect, _ player: AVPlayer?) -> NSWindow {
+    @MainActor static func veil(_ r: NSRect, _ player: AVPlayer?, _ id: String) -> NSWindow {
         let w = window(r, player); w.level = .mainMenu; w.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
         guard let v = w.contentView else { return w }; let m = CALayer(); m.frame = v.bounds; m.contents = gap(r.size); m.contentsGravity = .resize; v.layer?.mask = m
-        let k = LockPlan.scale(r.height), c = NSHostingView(rootView: LockClock(k: k).padding(.top, LockPlan.clock * k).frame(width: r.width, height: r.height, alignment: .top)); c.frame = v.bounds; v.addSubview(c); return w
+        v.addSubview(Depth.clock(r.size, id)); return w
     }
     /// Where the film shows: everywhere but the password field at the bottom and the icons at the top right, with soft edges.
     static func gap(_ s: CGSize) -> CGImage? {
@@ -203,10 +203,10 @@ final class LiveWall: NSObject, ObservableObject, URLSessionDownloadDelegate {
         return c.makeImage()
     }
     static func open(_ s: CGSize) -> [CGRect] { let k = LockPlan.scale(s.height), top = s.height * LockPlan.reach; return [CGRect(x: s.width / 2 - 330 * k, y: top - 30 * k, width: 660 * k, height: (s.height - top) * 2 + 60 * k), CGRect(x: s.width - 330 * k, y: -50 * k, width: 480 * k, height: 130 * k)] }
-    private func lock() {
+    @MainActor private func lock() {
         away.insert("lock"); if p.lock, p.still, parked != nil { load(); back.forEach { ($0.contentView as? FilmView)?.player = player } }
         if p.lock, p.still, let q = player, veils.isEmpty {
-            let l = NSScreen.screens.map { Self.veil($0.frame, q) }; l.forEach { $0.orderFrontRegardless() }
+            let l = NSScreen.screens.map { Self.veil($0.frame, q, p.id) }; l.forEach { $0.orderFrontRegardless() }
             if l.allSatisfy({ onset_raise_above_lock(Int32($0.windowNumber)) }) { veils = l; away.remove("lock") } else { l.forEach(Self.shut) }
         }; pace()
     }
@@ -296,7 +296,7 @@ final class LiveWall: NSObject, ObservableObject, URLSessionDownloadDelegate {
     private func wear(_ c: Clip) { Tools.shared.wall.id = c.id; tidy(); Haptic.tap(.levelChange) }
     func remove() { cancel(); Tools.shared.wall.id = ""; tidy() }
     /// Only the one in use stays, so wallpapers never fill the disk.
-    private func tidy() { let keep = p.id; for u in (try? FileManager.default.contentsOfDirectory(at: Self.folder, includingPropertiesForKeys: nil)) ?? [] where ["mov", "jpg"].contains(u.pathExtension) && u.deletingPathExtension().lastPathComponent != keep { try? FileManager.default.removeItem(at: u) } }
+    private func tidy() { let keep = p.id; for u in (try? FileManager.default.contentsOfDirectory(at: Self.folder, includingPropertiesForKeys: nil)) ?? [] where ["mov", "jpg", "png"].contains(u.pathExtension) && u.lastPathComponent.prefix(while: { $0 != "." }) != keep { try? FileManager.default.removeItem(at: u) } }
 
     // MARK: Your own
 

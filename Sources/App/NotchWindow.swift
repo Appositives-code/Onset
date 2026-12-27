@@ -11,14 +11,25 @@ final class NotchModel: ObservableObject {
         var page: Page { switch self { case .convert: return .convert; case .activity: return .activity; case .power: return .performance; default: return .today } }
         /// These appear only while their feature is on.
         var feat: Feat? { switch self { case .mixer: return .mixer; case .weather: return .weather; default: return nil } }
-        /// The notch holds the shelf and nothing else. All the others are on the Today page of the app.
-        static func shown(_ l: NotchLook) -> [Tab] {
-            [.shelf]
-        } }
+        /// The notch holds the player and the shelf, each on its own tab. All the others are on the Today page of the app.
+        static let inside: [Tab] = [.now, .shelf]
+        /// The tabs there are now: no player for those who switched music off.
+        static var shown: [Tab] { Prefs.shared.showMedia ? inside : [.shelf] } }
     @Published var open = false
     /// The page is built and waiting, just before the island opens and until it has closed.
     @Published var warm = false
     @Published var tab: Tab = .shelf
+    /// The tab in front, which is the shelf when there is no player.
+    var front: Tab { Tab.shown.contains(tab) ? tab : .shelf }
+    private var picked = Date.distantPast
+    /// Turns to a tab because someone asked for it.
+    func pick(_ t: Tab) { picked = Date(); guard Tab.shown.contains(t), t != front else { return }; withAnimation(.spring(response: 0.3, dampingFraction: 0.9)) { tab = t } }
+    /// The tab to open on: the one asked for, the player while something plays, or else the last one. A tab chosen a moment ago stays.
+    func settle(_ t: Tab? = nil) {
+        let want = t ?? (Media.shared.playing && Date().timeIntervalSince(picked) > 20 ? .now : tab)
+        if t != nil { picked = Date() }; guard want != tab else { return }
+        var a = Transaction(); a.disablesAnimations = true; withTransaction(a) { tab = want }
+    }
     /// The pointer rests on the closed notch, which swells a little to say so.
     @Published var near = false
     /// Whether what lies behind the glass is bright enough for dark words. It takes a clear change to switch, so it never flickers.
@@ -37,9 +48,8 @@ final class NotchModel: ObservableObject {
     /// The corners at rest, in proportion to the notch: round below, and a small curve outward where it meets the edge.
     var round: CGFloat { hangs ? (notch.height * 0.36).rounded() : notch.height / 2 }
     var lip: CGFloat { hangs ? max(3, (notch.height * 0.12).rounded()) : 0 }
-    /// How tall the open island is on this page. Below a real notch the contents start under the camera.
-    /// How tall the open island is right now.
-    var openHeight: CGFloat { height(Island.page(tab)) }
+    /// How tall the open island is right now. Below a real notch the contents start under the camera.
+    var openHeight: CGFloat { height(Island.page(front)) }
     func height(_ content: CGFloat, bar: Bool = true) -> CGFloat { Island.open(content, bar: bar) + (real ? notch.height - Island.head + 6 : 0) }
 }
 
@@ -91,18 +101,22 @@ final class NotchController {
     }
     /// Dragging files onto the notch opens the shelf.
     func fileDragged() {
-        guard !model.open, Tour.shared.step == nil, !Activities.shared.locked, hot(Self.pointer(), slack: 24) else { return }
-        openWork?.cancel(); openWork = nil; setOpen(true)
+        guard Tour.shared.step == nil, !Activities.shared.locked, hot(Self.pointer(), slack: model.open ? 0 : 24) else { return }
+        if model.open { model.pick(.shelf); return }
+        openWork?.cancel(); openWork = nil; setOpen(true, .shelf)
     }
     func mouseMoved() {
         let p = Self.pointer(), inside = hot(p, slack: model.open ? 14 : 0)
         if panel.ignoresMouseEvents == inside { panel.ignoresMouseEvents = !inside }
-        let near = inside && !model.open && Tour.shared.step == nil && !Activities.shared.locked
+        // A card waits for a click, and stays while the pointer is on it.
+        let says = Herald.shared.card != nil && !model.open; if says { Herald.shared.hold(self, inside) }
+        let near = inside && !model.open && !says && Tour.shared.step == nil && !Activities.shared.locked
         if near, !model.near { prepare() } else if !near, model.near, !model.open { cooling() }
         if near != model.near { withAnimation(.spring(response: 0.28, dampingFraction: 0.75)) { model.near = near } }
         if inside {
             waiting = false; closeWork?.cancel(); closeWork = nil
-            if !model.open, Tour.shared.step == nil, openWork == nil, Prefs.shared.openOnHover, NSEvent.pressedMouseButtons == 0 {
+            if says { openWork?.cancel(); openWork = nil }
+            if !model.open, !says, Tour.shared.step == nil, openWork == nil, Prefs.shared.openOnHover, NSEvent.pressedMouseButtons == 0 {
                 let w = DispatchWorkItem { [weak self] in
                     guard let self else { return }; self.openWork = nil; let p = Self.pointer()
                     if self.hot(p, slack: 0) { self.setOpen(true) }
@@ -121,22 +135,23 @@ final class NotchController {
         }
     }
     /// Opens from a menu or a shortcut, and stays until the pointer has visited or something else is clicked.
-    func open(_ t: NotchModel.Tab? = nil) { if let t, t != .shelf { if model.open { setOpen(false) }; MainWindow.shared.show(t.page) } else if !model.open { setOpen(true, t) }; waiting = model.open }
+    func open(_ t: NotchModel.Tab? = nil) { if let t, !NotchModel.Tab.inside.contains(t) { if model.open { setOpen(false) }; MainWindow.shared.show(t.page) } else if !model.open { setOpen(true, t) } else if let t { model.pick(t) }; waiting = model.open }
     func clickedAway() { if model.open, waiting, !hot(Self.pointer(), slack: 14) { setOpen(false) } }
     /// Builds the page out of sight. It happens as the pointer arrives, so a click has nothing left to wait for.
     func prepare() { warmUp() }
     /// The first time it is drawn takes longer than a frame. So it is drawn once, out of sight, while nobody is near the notch.
     func rehearse() { guard !model.open, !model.warm, Tour.shared.step == nil, !Activities.shared.locked else { return }; warmUp(); cooling() }
-    private func warmUp() { cool?.cancel(); cool = nil; guard !model.warm else { return }; model.warm = true; panel.contentView?.layoutSubtreeIfNeeded(); CATransaction.flush() }
+    private func warmUp() { cool?.cancel(); cool = nil; guard !model.warm else { return }; model.settle(); model.warm = true; panel.contentView?.layoutSubtreeIfNeeded(); CATransaction.flush() }
     private func cooling() { cool?.cancel(); let w = DispatchWorkItem { [weak self] in guard let self, !self.model.open else { return }; self.model.warm = false }; cool = w; DispatchQueue.main.asyncAfter(deadline: .now() + 6, execute: w) }
-    /// Opens on the shelf. Any other page is in the app.
+    /// Opens on the player or the shelf. Any other page is in the app.
     func setOpen(_ on: Bool, _ tab: NotchModel.Tab? = nil) {
         guard on != model.open, !(on && (Activities.shared.locked || Tour.shared.step != nil)) else { return }
-        if let t = tab, t != .shelf { MainWindow.shared.show(t.page); return }
+        if let t = tab, !NotchModel.Tab.inside.contains(t) { MainWindow.shared.show(t.page); return }
         waiting = false
         if on {
             Haptic.tap(.levelChange)
         }
+        if on { Herald.shared.away(); model.settle(tab) }
         // Building a page takes longer than one frame, so it is done first, out of sight. Turning back halfway then finds it still there.
         if on { prepare() }
         withAnimation(Theme.spring) { model.open = on; model.pull = 0; model.near = false }
@@ -160,8 +175,10 @@ final class NotchController {
         drag.width += e.scrollingDeltaX; drag.height += e.scrollingDeltaY * (e.isDirectionInvertedFromDevice ? 1 : -1)
         guard !spent else { return true }
         let across = abs(drag.width) > abs(drag.height) * 1.6
-        if drag.height > 26, !model.open { spent = true; if Prefs.shared.openOnHover { setOpen(true) } }
+        if drag.height < -26, !model.open, Herald.shared.card != nil { spent = true; Herald.shared.away() }
+        else if drag.height > 26, !model.open { spent = true; if Prefs.shared.openOnHover { setOpen(true) } }
         else if drag.height < -26, model.open { spent = true; setOpen(false) }
+        else if across, model.open, abs(drag.width) > 60 { spent = true; let l = NotchModel.Tab.shown, i = (l.firstIndex(of: model.front) ?? 0) + (drag.width < 0 ? 1 : -1); if l.indices.contains(i) { Haptic.tap(); model.pick(l[i]) } }
         else if !across { model.pull = Self.give(drag.height, open: model.open) }
         return true
     }
@@ -179,7 +196,7 @@ final class NotchController {
     static func give(_ y: CGFloat, open: Bool) -> CGFloat { let d = open ? min(0, y) : max(0, y); return d == 0 ? 0 : (d < 0 ? -1 : 1) * 22 * (1 - 1 / (abs(d) / 30 + 1)) }
     func clicked(_ e: NSEvent) {
         guard e.window === panel, !model.open else { return }
-        if Tour.shared.step != nil { _ = Tour.shared.did(.click) } else { setOpen(true) }
+        if Tour.shared.step != nil { _ = Tour.shared.did(.click) } else if Herald.shared.card != nil { Herald.shared.tap() } else { setOpen(true) }
     }
 }
 
@@ -194,6 +211,8 @@ final class NotchManager {
     /// Takes the notch off the screen and stops following the pointer while a game is in front.
     private(set) var resting = false
     var listening: Bool { !monitors.isEmpty }
+    /// A resting notch that somebody could see. In full screen, in a game, on the Lock Screen and while it is open there is none.
+    var seen: Bool { started && !resting && !Activities.shared.locked && Tour.shared.step == nil && controllers.contains { !$0.model.open && $0.panel.isVisible && $0.panel.occlusionState.contains(.visible) } }
     func rest(_ v: Bool) {
         guard started, v != resting else { return }; resting = v
         if v { controllers.forEach { $0.setOpen(false); $0.panel.orderOut(nil) }; monitors.forEach(NSEvent.removeMonitor); monitors = [] } else { listen(); controllers.forEach { $0.panel.orderFrontRegardless() } }
@@ -235,7 +254,7 @@ final class NotchManager {
     func locked() {
         Playing.shared.set(false)
         Wheel.shared.hide(); Launcher.shared.hide(); AirDesk.shared.hide()
-        controllers.forEach { $0.setOpen(false) }
+        controllers.forEach { $0.setOpen(false) }; Herald.shared.away()
         Activities.shared.locked = true
         guard Prefs.shared.lockScreen else { return }
         raise(); Activities.shared.present(.lock(true), for: 2); LockCards.shared.show()

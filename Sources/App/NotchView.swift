@@ -87,18 +87,29 @@ struct Meter: View {
     }
 }
 
-/// The notch: plain black at rest. Open, it holds the shelf and one button that opens the app, where everything else is. It listens to nothing else, so it costs nothing while other things change.
+/// The notch: plain black at rest, with the cover and moving bars while something plays. A message or headphones that connect get a small card for a moment. Open, it holds the player and the shelf on a tab each, and one button that opens the app, where everything else is. It listens to nothing else, so it costs nothing while other things change.
 struct NotchView: View {
-    @ObservedObject private var wall = WallTint.shared
     @ObservedObject var model: NotchModel
     @ObservedObject var prefs = Prefs.shared
     @ObservedObject var tour = Tour.shared
+    @ObservedObject var media = Media.shared
+    @ObservedObject private var lyrics = Lyrics.shared
+    @ObservedObject private var next = UpNext.shared
+    @ObservedObject private var menus = MenuRoom.shared
+    @ObservedObject private var herald = Herald.shared
+    @Namespace private var space
     let close: () -> Void
     private var look: NotchLook { prefs.look }
     /// Around a camera, so what is shown goes below it.
     private var real: Bool { model.real }
     /// Touching the edge of the screen, with or without a camera.
     private var hangs: Bool { model.hangs }
+    /// A song or a video is playing, so the notch shows its cover at rest.
+    private var plays: Bool { prefs.showMedia && media.track != nil && media.playing && (!Activities.shared.locked || prefs.lockScreen) }
+    /// How much wider that makes it: on each side of a camera, or in all where there is none. Never over a menu or an icon.
+    private var wings: CGFloat { guard plays else { return 0 }; let w = real ? 40 : max(0, RestMusic.least - model.notch.width); return menus.free.map { $0 >= (real ? w : w / 2) + 8 } ?? true ? w : 0 }
+    /// What it says right now, while it is closed.
+    private var card: Transient? { guide == nil && !model.open ? herald.card : nil }
     private var guide: Tour.Step? { Activities.shared.locked ? nil : tour.step }
     private var size: CGSize {
         // An island at the edge flares out where it meets it, and that comes on top.
@@ -108,21 +119,22 @@ struct NotchView: View {
             return CGSize(width: most, height: model.height(g.height, bar: false))
         }
         if model.open { return CGSize(width: most, height: model.openHeight) }
-        if !real, prefs.hideWhenIdle, !model.near { return CGSize(width: n.width, height: 0) }
+        if let c = card { return CGSize(width: max(n.width + (real ? 80 : 0), HeraldCard.wide) + lip, height: (real ? n.height : 12) + HeraldCard.tall(c) + 14) }
+        if !real, prefs.hideWhenIdle, !model.near, !plays { return CGSize(width: n.width, height: 0) }
         let swell: CGFloat = model.near ? 1 : 0
-        return CGSize(width: n.width + lip + swell * 10, height: n.height + swell * (real ? 3 : 2))
+        return CGSize(width: n.width + wings * (real ? 2 : 1) + lip + swell * 10, height: n.height + swell * (real ? 3 : 2))
     }
     private static let flare: CGFloat = 12
     /// The size with the pull of a swipe.
     private var whole: CGSize { let s = size; return CGSize(width: s.width, height: max(0, s.height + (s.height > 0 ? model.pull : 0))) }
     /// A notch at the edge, or fully round where it floats. Open, the corner that everything inside nests in.
     private var shape: IslandShape {
-        if hangs { return IslandShape(round: grown ? 32 : model.round + max(0, model.pull) * 0.5, flare: grown ? Self.flare : model.lip, hangs: true) }
+        if hangs { return IslandShape(round: grown ? 32 : card != nil ? 26 : model.round + max(0, model.pull) * 0.5, flare: grown ? Self.flare : model.lip, hangs: true) }
         return IslandShape(round: grown ? Island.corner : min(Island.corner, size.height / 2 + max(0, model.pull) * 0.4))
     }
     private var edge: Color? {
         let soft: Color = pale && grown ? .black.opacity(0.22) : .white.opacity(0.28)
-        switch look.outline { case .off: return nil; case .soft, .artwork: return soft; case .accent: return Theme.accent }
+        switch look.outline { case .off: return nil; case .soft: return soft; case .accent: return Theme.accent; case .artwork: return media.track != nil ? media.tint : soft }
     }
     /// Open. Otherwise the island is small and black.
     private var grown: Bool { if let g = guide { return g.small == nil }; return model.open }
@@ -135,23 +147,25 @@ struct NotchView: View {
     private var scheme: ColorScheme { pale && grown ? .light : .dark }
     var body: some View {
         let s = size, shape = shape, whole = whole
-        IslandBody(look: look, size: whole, shape: shape, light: pale, depth: look.depth + (look.style == .light && listens && !model.bright ? 0.5 : 0), shade: shade, grown: grown, tint: wall.color) {
-            inside.environment(\.colorScheme, scheme)
+        IslandBody(look: look, size: whole, shape: shape, light: pale, depth: look.depth + (look.style == .light && listens && !model.bright ? 0.5 : 0), shade: shade, grown: grown) {
+            ZStack(alignment: .top) {
+                if model.open, look.coverGlow, prefs.showMedia, let a = media.art { Glow(art: a, full: look.style == .custom && look.player == .glass).opacity(look.liquid ? 0.4 : 1).frame(width: s.width, height: s.height).mask { if look.liquid, Lens.on { LensBody.pool(shape) } else { Rectangle() } }.transition(.opacity) }
+                inside
+            }.environment(\.colorScheme, scheme)
         } edge: { shape in if s.height > 0 {
             if grown, look.style == .custom, edge == nil, let r = look.skin.rim { shape.stroke(r, lineWidth: 2.4).mask(alignment: .bottom) { Rectangle().padding(.top, hangs ? 1.5 : 0) } }
             if grown, edge == nil, look.liquid, !Lens.on { LinearGradient(colors: [.white.opacity(0), .white.opacity(pale ? 0.5 : 0.46)], startPoint: UnitPoint(x: 0.5, y: 0.25), endPoint: .bottom).mask { shape.stroke(.black, lineWidth: 1.6) } }
             if let e = edge { shape.stroke(e, lineWidth: CGFloat(look.outlineWidth) * 2).mask(alignment: .bottom) { Rectangle().padding(.top, hangs ? 1.5 : 0) } }
-            if look.horizon { DawnLine(shape: shape, mood: .calm, grown: grown, alerts: 0) }
+            if look.horizon { DawnLine(shape: shape, mood: plays && look.coverGlow ? .music : .calm, grown: grown, alerts: 0) }
         } }
         .background(alignment: .top) { if listens, grown || model.near { LightMeter { v in model.lit(v) }.frame(width: s.width, height: s.height) } }
         .shadow(color: .black.opacity(grown && look.shadow && !look.liquid ? 0.45 : 0), radius: 14, y: 6)
         .padding(.top, model.top)
         .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
         .environment(\.colorScheme, .dark).environment(\.controlActiveState, .key).foregroundStyle(Theme.ink)
-        .onDrop(of: [.fileURL], isTargeted: nil) { p in guard !Activities.shared.locked else { return false }; Haptic.tap(); return Shelf.shared.take(p) }
+        .onDrop(of: [.fileURL], isTargeted: nil) { p in guard !Activities.shared.locked else { return false }; Haptic.tap(); model.pick(.shelf); return Shelf.shared.take(p) }
         .animation(Theme.spring, value: s).steadyIfNeeded()
-        .onAppear { model.shape = s; WallTint.shared.look() }.onChange(of: s) { _, n in model.shape = n }
-        .onChange(of: grown) { _, g in if g { WallTint.shared.look() } }
+        .onAppear { model.shape = s }.onChange(of: s) { _, n in model.shape = n }
     }
     @ViewBuilder private var inside: some View {
         let under: CGFloat = real ? model.notch.height : 0, whole = whole, side = Island.pad + (hangs ? Self.flare : 0)
@@ -161,9 +175,30 @@ struct NotchView: View {
         }
         else if model.open || model.warm {
             let on = model.open
-            OpenPanel(close: close).padding(.top, real ? under + 6 : Island.head).padding(.horizontal, side).padding(.bottom, Island.foot).frame(width: Island.openWidth + (hangs ? Self.flare * 2 : 0), height: model.openHeight, alignment: .top)
+            OpenPanel(model: model, space: space, lead: on, close: close).padding(.top, real ? under + 6 : Island.head).padding(.horizontal, side).padding(.bottom, Island.foot).frame(width: Island.openWidth + (hangs ? Self.flare * 2 : 0), height: model.openHeight, alignment: .top)
                 .opacity(on ? 1 : 0).scaleEffect(on ? 1 : 0.94, anchor: .top).allowsHitTesting(on).accessibilityHidden(!on)
         }
+        if let c = card {
+            HeraldCard(t: c).padding(.top, real ? under + 2 : 13).padding(.horizontal, (real ? 16 : 20) + model.lip).frame(width: whole.width, height: whole.height, alignment: .top).environment(\.colorScheme, .dark).transition(.opacity.combined(with: .scale(scale: 0.92, anchor: .top)))
+        } else if guide == nil, !model.open, plays, !real || wings > 0 {
+            RestMusic(model: model, space: space, style: look.wave).frame(height: model.notch.height).padding(.horizontal, model.lip + (real ? 8 : 0)).frame(width: whole.width, height: whole.height, alignment: .top).environment(\.colorScheme, .dark).transition(.opacity)
+        }
+    }
+}
+/// What is playing, in the resting notch: the cover on the left, moving bars on the right. The words being sung go between them where there is room, which is never beside a camera.
+struct RestMusic: View {
+    let model: NotchModel, space: Namespace.ID, style: WaveStyle
+    @ObservedObject private var m = Media.shared
+    @ObservedObject private var l = Lyrics.shared
+    /// The narrowest it can be.
+    static let least: CGFloat = 115
+    var body: some View {
+        let n = model.notch, real = model.real, z = real ? min(20, n.height - 6) : n.height - 8, room = n.width - n.height - 57
+        HStack(spacing: 8) {
+            Artwork(size: z, space: space, lead: !model.open).clipShape(RoundedRectangle(cornerRadius: model.hangs ? 0 : z / 2, style: .continuous))
+            if !real, !Activities.shared.locked, l.line != nil, room > 40 { SungBit(room: room).frame(maxWidth: .infinity) } else { Spacer(minLength: 0) }
+            Wave(on: m.playing, tint: m.shade, style: style).padding(.trailing, model.hangs ? 0 : 6)
+        }.font(.system(size: 12, weight: .medium)).padding(.horizontal, real ? 6 : model.hangs ? 10 : 4).accessibilityElement(children: .ignore).accessibilityLabel("Playing \(m.track?.title ?? "")")
     }
 }
 /// A connected device and how full it is, small enough for the resting island.
@@ -279,17 +314,41 @@ struct Glow: View {
     private static var last: (NSImage, NSImage)?
     static func small(_ i: NSImage) -> NSImage { if let l = last, l.0 === i { return l.1 }; let n = i.soft(); last = (i, n); return n }
 }
-/// The open notch: the shelf, and the way into the app.
+/// The open notch: the player or the shelf, a tab for each, and the way into the app.
 struct OpenPanel: View {
-    let close: () -> Void
+    @ObservedObject var model: NotchModel
+    let space: Namespace.ID, lead: Bool, close: () -> Void
     var body: some View {
+        let tabs = NotchModel.Tab.shown, front = model.front
         VStack(spacing: Island.stripGap) {
-            ShelfTab().frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top) // a shelf that is too tall must never push the button out of place
-            Button { Haptic.tap(); close(); MainWindow.shared.show() } label: {
-                HStack(spacing: 7) { Image(systemName: "macwindow").font(.system(size: 12, weight: .semibold)); Text("Open Onset").font(.system(size: 12.5, weight: .semibold)) }
-                    .foregroundStyle(Theme.ink).frame(maxWidth: .infinity).frame(height: Island.strip).background(Theme.ink.opacity(0.15), in: Capsule()).overlay { Capsule().strokeBorder(Theme.ink.opacity(0.22), lineWidth: 0.8) }.contentShape(Capsule())
-            }.buttonStyle(Press()).help("Everything else is in the app")
+            ZStack(alignment: .top) {
+                if front == .now { NowTab(space: space, lead: lead).transition(Self.turn(-34)) } else { ShelfTab().transition(Self.turn(34)) }
+            }.frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top) // a page that is too tall must never push the buttons out of place
+            HStack(spacing: 8) {
+                if tabs.count > 1 { TabPair(tabs: tabs, front: front) { t in Haptic.tap(); model.pick(t) } }
+                Button { Haptic.tap(); close(); MainWindow.shared.show() } label: {
+                    HStack(spacing: 7) { Image(systemName: "macwindow").font(.system(size: 12, weight: .semibold)); Text("Open Onset").font(.system(size: 12.5, weight: .semibold)) }
+                        .foregroundStyle(Theme.ink).frame(maxWidth: .infinity).frame(height: Island.strip).background(Theme.ink.opacity(0.15), in: Capsule()).overlay { Capsule().strokeBorder(Theme.ink.opacity(0.22), lineWidth: 0.8) }.contentShape(Capsule())
+                }.buttonStyle(Press()).help("Everything else is in the app")
+            }
         }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+    /// The new page comes from its own side while the old one is already gone.
+    private static func turn(_ x: CGFloat) -> AnyTransition { .asymmetric(insertion: .offset(x: x).combined(with: .opacity), removal: .opacity.animation(.easeOut(duration: 0.1))) }
+}
+/// The player and the shelf side by side in one capsule. The one in front is white.
+struct TabPair: View {
+    let tabs: [NotchModel.Tab], front: NotchModel.Tab, pick: (NotchModel.Tab) -> Void
+    @Namespace private var spot
+    static let each: CGFloat = 46
+    var body: some View {
+        HStack(spacing: 0) { ForEach(tabs, id: \.self) { t in
+            let on = t == front, name = t == .now ? "Music" : t.title
+            Button { pick(t) } label: {
+                Image(systemName: t == .now ? "music.note" : on ? "tray.fill" : "tray").font(.system(size: 13, weight: .semibold)).foregroundStyle(on ? Theme.paper : Theme.ink)
+                    .frame(width: Self.each, height: Island.strip - 6).background { if on { Capsule().fill(Theme.ink).matchedGeometryEffect(id: "spot", in: spot) } }.contentShape(Rectangle())
+            }.buttonStyle(Press()).help(name).accessibilityLabel(name).accessibilityAddTraits(on ? .isSelected : [])
+        } }.padding(3).background(Theme.ink.opacity(0.15), in: Capsule()).overlay { Capsule().strokeBorder(Theme.ink.opacity(0.22), lineWidth: 0.8).allowsHitTesting(false) }
     }
 }
 

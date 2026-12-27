@@ -391,14 +391,14 @@ struct LauncherView: View {
                 if !l.picked.isEmpty { batch.frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, compact ? 34 : 64) }
                 if let id = l.folder, let f = l.layout.all.first(where: { $0.id == id }) { folderCard(f, icon, g.size) }
             }.clipShape(RoundedRectangle(cornerRadius: compact ? 26 : 0, style: .continuous))
-                .overlay { if compact { RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(.white.opacity(0.16), lineWidth: 1) } }
+                .overlay { if compact { RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(.white.opacity(0.16), lineWidth: 1).allowsHitTesting(false) } }
         }.ignoresSafeArea().foregroundStyle(.white).environment(\.colorScheme, .dark).onAppear { typing = true }
             .onChange(of: l.renaming) { _, r in if r == nil { typing = true } }
     }
     private func tapOutside() { if l.folder != nil { if NSEvent.modifierFlags.intersection([.shift, .option]).isEmpty { l.folder = nil } else { l.hide() } } else if !l.picked.isEmpty { l.picked = [] } else { l.hide() } }
     private var search: some View {
         HStack(spacing: 8) { Image(systemName: "magnifyingglass").foregroundStyle(.white.opacity(0.6)); TextField("Search apps", text: $l.query).textFieldStyle(.plain).focused($typing); if !l.query.isEmpty { Button { l.query = "" } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.plain).foregroundStyle(.white.opacity(0.6)).accessibilityLabel("Clear search") } }
-            .font(.system(size: 14)).padding(.horizontal, 12).frame(width: 270, height: 34).background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.white.opacity(0.14), lineWidth: 1))
+            .font(.system(size: 14)).padding(.horizontal, 12).frame(width: 270, height: 34).background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.white.opacity(0.14), lineWidth: 1).allowsHitTesting(false))
     }
     private var batch: some View {
         HStack(spacing: 12) { Text("\(l.picked.count) selected").font(.system(size: 12.5, weight: .semibold))
@@ -427,7 +427,7 @@ struct LauncherView: View {
                 NameField(id: f.id, name: f.name ?? "", size: 19) { n in l.edit { $0.rename(f.id, n) } }
                 if apps.isEmpty { Text("Hold Option and drag an app onto this folder to add it.").font(.system(size: 12.5)).foregroundStyle(.white.opacity(0.6)).frame(height: cell) }
                 ScrollView(showsIndicators: false) { LazyVGrid(columns: Array(repeating: GridItem(.fixed(cell), spacing: 0), count: cols), spacing: 8) { ForEach(Array(apps.enumerated()), id: \.element) { i, a in TileView(tile: .app(a), icon: icon, on: l.cursor == i, folder: f.id).frame(width: cell, height: cell) } } }.frame(height: min(size.height - 180, CGFloat((max(1, apps.count) + cols - 1) / cols) * (cell + 8)))
-            }.padding(22).frame(width: w).background(Color(white: 0.11).opacity(0.94), in: RoundedRectangle(cornerRadius: 26, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(.white.opacity(0.14), lineWidth: 1))
+            }.padding(22).frame(width: w).background(Color(white: 0.11).opacity(0.94), in: RoundedRectangle(cornerRadius: 26, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(.white.opacity(0.14), lineWidth: 1).allowsHitTesting(false))
         }.transition(.opacity)
     }
 }

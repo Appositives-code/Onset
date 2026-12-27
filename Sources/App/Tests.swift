@@ -3,7 +3,6 @@ import Carbon.HIToolbox
 import AVFoundation
 import MetalKit
 import PDFKit
-import SceneKit
 import SwiftUI
 import WebKit
 
@@ -49,9 +48,9 @@ enum SelfTest {
     /// All of it, or one part, so the parts can run side by side: `core`, `convert`, `living`, `beyond` or `edge`.
     static func run(_ part: String? = nil) {
         KeyTap.quiet = true // a check must never make macOS ask for something
-        if let part, ["convert", "living", "edge", "beyond", "mind", "sky", "film"].contains(part) {
+        if let part, ["convert", "living", "edge", "beyond", "mind", "sky", "film", "song"].contains(part) {
             let b = FileManager.default.temporaryDirectory.appendingPathComponent("onset-test-\(UUID().uuidString)"); try! FileManager.default.createDirectory(at: b, withIntermediateDirectories: true); defer { try? FileManager.default.removeItem(at: b) }
-            if part == "convert" { converting(b) } else if part == "edge" { edge(b) } else if part == "beyond" { beyond(b) } else if part == "mind" { mind() } else if part == "film" { films() } else if part == "sky" { let w = Skyfall.sheet(NSScreen.main!.frame, FallPrefs(kind: .snow, amount: 0.5, wind: 0.15)); w.orderFrontRegardless(); Snapshots.pump(16); w.orderOut(nil) } else { living(b) }
+            if part == "convert" { converting(b) } else if part == "edge" { edge(b) } else if part == "beyond" { beyond(b) } else if part == "mind" { mind() } else if part == "song" { songs() } else if part == "film" { films() } else if part == "sky" { let w = Skyfall.sheet(NSScreen.main!.frame, FallPrefs(kind: .snow, amount: 0.5, wind: 0.15)); w.orderFrontRegardless(); Snapshots.pump(16); w.orderOut(nil) } else { living(b) }
             print(failed == 0 ? "ALL PASSED" : "\(failed) FAILED"); return
         }
         let fm = FileManager.default, r = SMC.shared.read()
@@ -122,6 +121,18 @@ extension SelfTest {
         let i = Inbox(); let a = i.take(n).count, b = i.take(Inbox.parse(one)).count; _ = i.take([]); let c = i.take(n).count
         check("announces a banner once", a == 1 && b == 0 && c == 1)
         _ = i.take([]); check("ignores a flood of old notifications", i.take((0..<8).map { Note(app: "A", bundle: nil, title: "\($0)", body: "") }).isEmpty)
+        // Which of macOS's own banners go away.
+        func box(_ l: [ScreenNode]) -> ScreenNode { ScreenNode(children: [ScreenNode(children: [ScreenNode(children: l)])]) }
+        let sam = banner("Messages", "Sam", "Hi", "com.apple.MobileSMS"), ann = banner("Mail", "Ann", "Hello", "com.apple.mail"), ask = ScreenNode(subrole: "AXNotificationCenterAlert", describe: "Mail, Ann, Hello", children: [text("title", "Ann")]), edit = ScreenNode(ident: "widget-editor-button")
+        check("a banner the notch shows is taken off the screen", Banners.hides(box([sam]), muted: []) && Banners.hides(box([sam, ann, ScreenNode(ident: "widgets-overlay-view")]), muted: []))
+        check("alerts with buttons stay where they are", !Banners.hides(box([ask]), muted: []) && !Banners.hides(box([sam, ask]), muted: []))
+        check("apps you muted keep their banners", !Banners.hides(box([sam, ann]), muted: ["Mail"]) && !Banners.hides(box([banner("Onset", "Time's up", "x", "app.cove.Cove")]), muted: []))
+        check("Notification Center itself is never moved", !Banners.hides(box([ScreenNode(subrole: "AXNotificationListItems", children: [sam, ann]), edit]), muted: []) && !Banners.hides(box([sam, edit]), muted: []) && !Banners.hides(box([]), muted: []))
+        check("hiding the Mac's banners is on, and has a switch", Prefs.shared.flags["hideBanners"] != nil && Prefs.usual["hideBanners"] == true)
+        let sees = Herald.shared.seen, long = Note(app: "Messages", bundle: nil, title: "Sam", body: "See you at the station at six, and bring the tickets"); defer { Herald.shared.seen = sees; Herald.shared.pose(nil) }
+        Herald.shared.seen = { false }; Herald.shared.show(.message(long), for: 5); let none = Herald.shared.card == nil; Herald.shared.seen = { true }; Herald.shared.show(.message(long), for: 5); let some = Herald.shared.card != nil; Herald.shared.show(.lowBattery(9), for: 5)
+        check("a card shows only where a notch can be seen", none && some); check("only messages and devices get a card", Herald.shared.card?.kind == "message" && HeraldCard.tall(.message(long)) > HeraldCard.tall(.message(Note(app: "a", bundle: nil, title: "b", body: "c"))))
+        Herald.shared.away(); check("a card goes away when it is swiped", Herald.shared.card == nil)
         check("ignores unrelated screen content", Inbox.parse(ScreenNode(children: [text("title", "x")])).isEmpty)
 
         // Clipboard, on a private pasteboard
@@ -190,20 +201,16 @@ extension SelfTest {
 
 extension SelfTest {
     static func ears() {
-        // The greeting is on screen for a few seconds, so its model has to be there almost at once. A build made for testing is far slower, and isn't timed.
+        // One turn is drawn beforehand, so greeting headphones works nothing out in 3D.
         for k in EarKind.allCases {
-            let t = Date(), s = EarScene.scene(k, spin: false), took = Date().timeIntervalSince(t)
-            #if DEBUG
-            print("INFO \(k.rawValue) model made in \(Int(took * 1000)) ms")
-            #else
-            check("the \(k.rawValue) model is made in time", took < 0.6, "\(Int(took * 1000)) ms")
-            #endif
-            guard let gpu = MTLCreateSystemDefaultDevice() else { print("SKIP \(k.rawValue) model is drawn: no graphics device"); continue }
-            let r = SCNRenderer(device: gpu, options: nil); r.scene = s; r.pointOfView = s.rootNode.childNodes { n, _ in n.camera != nil }.first
-            let i = r.snapshot(atTime: 0, with: CGSize(width: 60, height: 60), antialiasingMode: .multisampling4X), b = i.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:))
-            let seen = b.map { b in (0..<b.pixelsHigh).reduce(0) { n, y in n + (0..<b.pixelsWide).filter { (b.colorAt(x: $0, y: y)?.alphaComponent ?? 0) > 0.5 }.count } } ?? 0, all = b.map { $0.pixelsHigh * $0.pixelsWide } ?? 1
-            check("the \(k.rawValue) model is drawn, and fits", seen > all / 12 && seen < all * 3 / 4, "\(seen * 100 / max(1, all))% of the picture")
+            let t = Date(), i = EarSpin.read(k), took = Date().timeIntervalSince(t), z = i.map { CGSize(width: $0.width / EarSpin.across, height: $0.height / EarSpin.down) } ?? .zero
+            check("the pictures of the \(k.title) are there, and square", z.width == z.height && z.width >= 120, "\(z)")
+            check("the \(k.title) are read in time", took < 0.6, "\(Int(took * 1000)) ms")
+            func seen(_ n: Int) -> Int { guard let i, let c = i.cropping(to: CGRect(x: CGFloat(n % EarSpin.across) * z.width, y: CGFloat(n / EarSpin.across) * z.height, width: z.width, height: z.height)) else { return 0 }; let b = NSBitmapImageRep(cgImage: c); return stride(from: 0, to: b.pixelsHigh, by: 4).reduce(0) { m, y in m + stride(from: 0, to: b.pixelsWide, by: 4).filter { (b.colorAt(x: $0, y: y)?.alphaComponent ?? 0) > 0.5 }.count } }
+            let l = (0..<EarSpin.across * EarSpin.down).filter { $0 % 7 == 0 }.map(seen), all = Int(z.width * z.height) / 16
+            check("every picture of the \(k.title) is drawn, and fits", l.allSatisfy { $0 > all / 16 && $0 < all * 3 / 4 } && Set(l).count > 4, "\(l)")
         }
+        check("the first picture is at the top left and the last at the bottom right", abs(EarSpin.part(0).minX) < 1e-9 && abs(EarSpin.part(0).maxY - 1) < 1e-9 && abs(EarSpin.part(89).maxX - 1) < 1e-9 && abs(EarSpin.part(89).minY) < 1e-9)
         check("AirPods are known by name and by number", EarKind.bluetooth(name: "Sam's AirPods Pro", major: 4, minor: 6) == .airPods && EarKind.bluetooth(name: "Blue", vendor: 0x4C, product: 0x2014, major: 4, minor: 6) == .airPods)
         check("everything else worn on the head is headphones", EarKind.bluetooth(name: "AirPods Max", major: 4, minor: 6) == .headphones && EarKind.bluetooth(name: "WH-1000XM5", major: 4, minor: 1) == .headphones && EarKind.bluetooth(name: "x", major: 4, minor: 6) == .headphones)
         check("speakers and mice aren't headphones", EarKind.bluetooth(name: "Kitchen speaker", major: 4, minor: 6) == nil && EarKind.bluetooth(name: "Boom", major: 4, minor: 5) == nil && EarKind.bluetooth(name: "Magic Mouse", major: 5, minor: 2) == nil)
@@ -214,14 +221,6 @@ extension SelfTest {
         func at(_ v: Int) -> [Gadget] { Gadget.read([["Mouse": ["device_address": "A", "device_batteryLevelMain": "\(v)%"]]]) { _ in "x" } }
         check("copied pictures share a limit", Budget.keep([30, 0, 20, 5, 0], most: 40) == [true, true, false, false, true] && Budget.keep([90, 10], most: 40) == [true, false] && Budget.keep([], most: 1) == [])
         var w = LowWatch(); check("low devices warn once at 20 and once at 10", [50, 20, 19, 10, 9, 60, 15].map { w.check(at($0)).count } == [0, 1, 0, 1, 0, 0, 1])
-        for k in EarKind.allCases { let l = EarModel.build(k); check("the \(k.title) model is whole", l.count > 3 && l.allSatisfy { m in !m.mesh.faces.isEmpty && m.mesh.points.count == m.mesh.normals.count && m.mesh.faces.allSatisfy { Int($0) < m.mesh.points.count } }) }
-        guard let gpu = MTLCreateSystemDefaultDevice() else { print("note  this Mac has no graphics device, so the 3D models weren't drawn"); return }
-        for k in EarKind.allCases {
-            let r = SCNRenderer(device: gpu, options: nil), s = EarScene.scene(k, spin: false), size = CGSize(width: 320, height: 320); r.scene = s; let turner = s.rootNode.childNodes[0]
-            func draw(_ a: CGFloat) -> Data? { turner.eulerAngles.y = a; return r.snapshot(atTime: 0, with: size, antialiasingMode: .multisampling4X).tiffRepresentation }
-            let a = draw(0.45), b = draw(1.6); check("the \(k.title) model draws and turns", a != nil && b != nil && a != b)
-            if let a, let png = NSBitmapImageRep(data: a)?.representation(using: .png, properties: [:]), let d = pictures { try? png.write(to: d.appendingPathComponent("ear-\(k.rawValue).png")) }
-        }
     }
     /// The island's own sizes, and that nothing inside asks for more.
     static func island() {
@@ -233,8 +232,8 @@ extension SelfTest {
         check("the notch is life-size on every display and shorter than the menu bar", abs(pro16.width - 193) <= 1 && pro16.height <= 26 && abs(air13.width - 186) <= 1 && air13.height <= 21 && desk.width > 150 && desk.width < 165 && desk.height < 25 && beam.width == 185 && beam.height < 25, "\(pro16) \(air13) \(desk) \(beam)")
         check("the cover colors nothing unless it is switched on", !NotchLook().coverGlow && !Saved.merge(Data(#"{"artGlow":true}"#.utf8), NotchLook()).coverGlow)
         check("open it is 345 wide", Island.openWidth == 345)
-        check("the shelf fits above its button", Island.page(.shelf) <= Island.full)
-        let m = NotchModel(notch: Island.restSize, real: false), tall = [m.height(Island.page(.shelf))]
+        check("the player and the shelf fit above the buttons, and are equally tall", Island.page(.now) <= Island.full && Island.page(.shelf) == 114)
+        let m = NotchModel(notch: Island.restSize, real: false), tall = NotchModel.Tab.inside.map { m.height(Island.page($0)) }
         check("the open notch is between 150 and 311 high", tall.allSatisfy { $0 >= 150 && $0 <= 311 }, "\(tall.map { Int($0) })")
         let steps: [Tour.Step] = [.hello, .look, .features, .permit(.sound), .swipe, .ready]
         check("so does every step of the first launch", steps.allSatisfy { m.height($0.height, bar: false) <= 311 && $0.height + Island.pad * 2 <= 311 }, "\(steps.map { Int(m.height($0.height, bar: false)) })")
@@ -253,17 +252,19 @@ extension SelfTest {
         check("words on glass turn dark over something bright, and don't flicker", NotchModel.bright(0.9, was: false) && !NotchModel.bright(0.57, was: false) && NotchModel.bright(0.57, was: true) && !NotchModel.bright(0.2, was: true))
         do {
             // White words over a white page, seen through the frost, the veil and the shade.
-            func alpha(_ g: Gradient, _ at: Double) -> Double { g.stops.first { abs($0.location - at) < 0.001 }.map { Double(NSColor($0.color).alphaComponent) } ?? 0 }
+            func alpha(_ g: Gradient, _ at: Double) -> Double { g.stops.min { abs($0.location - at) < abs($1.location - at) }.map { Double(NSColor($0.color).alphaComponent) } ?? 0 }
             func light(_ v: Double) -> Double { v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
-            func tone(_ g: Gradient, _ at: Double) -> Double { g.stops.first { abs($0.location - at) < 0.001 }.map { RGB($0.color).luminance } ?? 0 }
-            let over = NotchLook().melt(WallTint.tone(.white), bright: 1), worst = [(0.42, 0.55), (0.64, 0.55), (0.84, 1), (1, 1)].map { (at: Double, ink: Double) -> Double in let b = 0.97 * (1 - alpha(over, at)) + tone(over, at) * alpha(over, at), t = b + ink * (1 - b); return (light(t) + 0.05) / (light(b) + 0.05) }.min() ?? 0
+            func tone(_ g: Gradient, _ at: Double) -> Double { g.stops.min { abs($0.location - at) < abs($1.location - at) }.map { RGB($0.color).luminance } ?? 0 }
+            let over = NotchLook().melt(bright: 1), worst = [(0.42, 0.55), (0.64, 0.55), (0.84, 1), (1, 1)].map { (at: Double, ink: Double) -> Double in let b = 0.97 * (1 - alpha(over, at)) + tone(over, at) * alpha(over, at), t = b + ink * (1 - b); return (light(t) + 0.05) / (light(b) + 0.05) }.min() ?? 0
             check("quiet words on the glass stay readable over a white page", worst > 4, String(format: "%.1f to 1", worst))
         }
         check("a look survives saving", (try? JSONDecoder().decode(NotchLook.self, from: JSONEncoder().encode(w))) == w)
         w.skin = Skin.moonlight; check("moonlight survives saving", (try? JSONDecoder().decode(NotchLook.self, from: JSONEncoder().encode(w)))?.skin == Skin.moonlight && Set(Skin.presets.map(\.0)).count == Skin.presets.count)
         island()
         check("white text stays readable on pale colors", Skin(.solid, .white).scrim > 0.6 && Skin(.solid).scrim == 0 && Skin(.gradient, .black, .white).scrim > 0.6)
-        check("the notch holds the shelf and nothing else", NotchModel.Tab.shown(w) == [.shelf])
+        do { let p = Prefs.shared, had = p.showMedia, m = NotchModel(notch: Island.restSize, real: false); defer { p.showMedia = had }
+            p.showMedia = true; let both = NotchModel.Tab.shown; m.pick(.now); let one = m.front; m.pick(.shelf); let two = m.front; m.pick(.now); p.showMedia = false
+            check("the player and the shelf have a tab each, and without music only the shelf is left", both == [.now, .shelf] && one == .now && two == .shelf && NotchModel.Tab.shown == [.shelf] && m.front == .shelf) }
         let f = NSRect(x: 0, y: 0, width: 1440, height: 900)
         check("finds the menu bar", Backdrops.barFrame(f, visible: NSRect(x: 0, y: 60, width: 1440, height: 816), safeTop: 0, extra: 4) == NSRect(x: 0, y: 872, width: 1440, height: 28) && Backdrops.barFrame(f, visible: f, safeTop: 0, extra: 0) == nil)
 
@@ -428,10 +429,10 @@ enum Snapshots {
         func song(_ on: Bool) { Media.shared.apply(["title": "First Light", "artist": "Sample Artist", "album": "Sample", "track": "t", "duration": 214.0, "elapsedtime": 71.0, "playbackrate": 1.0, "playing": on, "art": b64]) }
         func notch(_ n: String, real: Bool = false, open: Bool = false, tab: NotchModel.Tab = .now) {
             let m = NotchModel(notch: real ? CGSize(width: 190, height: 32) : Island.restSize, real: real); m.open = open; m.tab = tab
-            shot(NotchView(model: m, close: {}).background(LinearGradient(colors: [.gray.opacity(0.4), .gray.opacity(0.5)], startPoint: .top, endPoint: .bottom)), CGSize(width: real && !open ? 520 : 400, height: open ? m.height(Island.page(tab)) + 36 : ["t-message", "t-arrived"].contains(n) ? 116 : 70), dir.appendingPathComponent(n + ".png"), dark: true)
+            shot(NotchView(model: m, close: {}).background(LinearGradient(colors: [.gray.opacity(0.4), .gray.opacity(0.5)], startPoint: .top, endPoint: .bottom)), CGSize(width: real && !open ? 520 : 400, height: open ? m.openHeight + 36 : ["t-message", "t-arrived"].contains(n) ? 116 : 70), dir.appendingPathComponent(n + ".png"), dark: true)
         }
         if want("island") { states(dir, song) }
-        if only == "lock" { lockPics({ dir.appendingPathComponent($0 + ".png") }, song) }
+        if only == "lock" { lockPics({ dir.appendingPathComponent($0 + ".png") }, song); depthPic({ dir.appendingPathComponent($0 + ".png") }) }
         if want("living") { living(dir, song) { notch($0, real: $1, open: $2, tab: $3) } }
         if want("notch") {
         notch("c0-idle"); song(true); notch("c1-music"); notch("c1-music-real", real: true)
@@ -478,7 +479,7 @@ enum Snapshots {
             a.pose([.init(who: .you, text: "Email Sam that I'm running ten minutes late"), .init(who: .does, text: "Writing “Running a little late”")], busy: true); panel("2-busy")
             a.pose([.init(who: .you, text: "Email Sam that I'm running ten minutes late"), .init(who: .does, text: "Writing “Running a little late”"), .init(who: .says, text: "The email is open and ready. Read it and press Send."), .init(who: .you, text: "And quit Music")], busy: true, question: "Quit Music?"); panel("3-ask")
             a.pose([.init(who: .you, text: "Open my notes"), .init(who: .wrong, text: "Gemini can't be reached. Check your internet connection.")]); panel("4-wrong")
-            a.pose([], words: "Set a timer for ten minutes", call: .listening, level: 0.7); panel("5-call-listen"); a.pose([.init(who: .says, text: "Your timer is running. I'll tell you when ten minutes are up.")], call: .speaking); panel("6-call-speak"); a.pose([.init(who: .you, text: "Quit Music")], busy: true, question: "Quit Music?", call: .speaking); panel("7-call-ask"); a.pose([])
+            a.pose([], call: .joining); panel("5-call-join"); a.pose([], words: "Set a timer for ten minutes", call: .listening, level: 0.7); panel("5-call-listen"); a.pose([.init(who: .says, text: "Your timer is running. I'll tell you when ten minutes are up.")], call: .speaking); panel("6-call-speak"); a.pose([.init(who: .you, text: "Quit Music")], busy: true, question: "Quit Music?", call: .speaking); panel("7-call-ask"); a.pose([])
             for (n, x) in [("notch", AppearancePage.Part.notch), ("bar", .bar), ("dock", .dock), ("window", .window)] { shot(AppearancePage(part: x).background(Color(white: 0.12)), CGSize(width: 860, height: n == "notch" ? 2500 : 900), dir.appendingPathComponent("m-look-\(n).png"), dark: true) }
             shot(LockPage().background(Color(white: 0.12)), CGSize(width: 860, height: 900), dir.appendingPathComponent("m-lock.png"), dark: true)
             t.fall.kind = .snow; shot(FallPanel().padding(20).background(Color(white: 0.12)), wait: 1.2, CGSize(width: 760, height: 900), dir.appendingPathComponent("m-fall.png"), dark: true)
@@ -491,7 +492,7 @@ enum Snapshots {
     private static func island(_ dir: URL, _ song: (Bool) -> Void) {
         let back = LinearGradient(colors: [Color(red: 0.2, green: 0.45, blue: 0.85), Color(red: 0.95, green: 0.65, blue: 0.5)], startPoint: .topLeading, endPoint: .bottomTrailing), had = Tools.shared.on
         Tools.shared.pose(had.union([.weather, .lyrics, .mixer])); defer { Tools.shared.pose(had) }
-        func pic(_ n: String, _ tab: NotchModel.Tab, open: Bool = true) { let m = NotchModel(notch: Island.restSize, real: false); m.open = open; m.tab = tab; shot(NotchView(model: m, close: {}).background(back), wait: 1.2, CGSize(width: 400, height: open ? m.height(Island.page(tab)) + 36 : 40), dir.appendingPathComponent(n + ".png"), dark: true) }
+        func pic(_ n: String, _ tab: NotchModel.Tab, open: Bool = true) { let m = NotchModel(notch: Island.restSize, real: false); m.open = open; m.tab = tab; shot(NotchView(model: m, close: {}).background(back), wait: 1.2, CGSize(width: 400, height: open ? m.openHeight + 36 : 40), dir.appendingPathComponent(n + ".png"), dark: true) }
         song(true); Lyrics.shared.preview([Lyric(at: Media.shared.position - 9, text: "Streetlights hum the same old song"), Lyric(at: Media.shared.position - 1.6, text: "And the light came over the hill"), Lyric(at: Media.shared.position + 3, text: "Slowly, then all at once")], 1); pic("a1-words", .now)
         Lyrics.shared.stop(); let own = Media.shared.track; Media.shared.track?.bundle = "com.apple.Music"; UpNext.shared.preview([.init(id: 4, title: "Harbor Lights", artist: "June Avenue"), .init(id: 5, title: "Paper Boats", artist: "The Low Tide"), .init(id: 6, title: "Second Summer", artist: "Marlowe")]); pic("a2-next", .now); UpNext.shared.preview([]); Media.shared.track = own; song(false)
         let now = Date(), codes: [Int] = [2, 0, 3, 61, 80, 2, 0, 1]; var hours: [Weather.Hour] = [], days: [Weather.Day] = []
@@ -530,7 +531,7 @@ enum Snapshots {
         shot(ToolForm(tool: Tool.all.first { $0.id == "rotate" }!, files: files, close: {}), wait: 1.2, CGSize(width: 480, height: 230), dir.appendingPathComponent("b2-rotate.png"), dark: false)
         let nav = Nav(), size = CGSize(width: 1000, height: 710); nav.page = .convert
         shot(Shell(nav: nav), size, dir.appendingPathComponent("c1-page.png"), dark: false); ConvertDesk.shared.files = files; shot(Shell(nav: nav), wait: 1.5, size, dir.appendingPathComponent("c2-page-files.png"), dark: true); shot(Shell(nav: nav), wait: 1.5, size, dir.appendingPathComponent("c3-page-files-light.png"), dark: false)
-        for (n, l) in [("d1-island", files), ("d2-island-sound", [wav])] { ConvertDesk.shared.files = l; let m = NotchModel(notch: Island.restSize, real: false); m.open = true; m.tab = .convert; shot(NotchView(model: m, close: {}).background(back), wait: 1.5, CGSize(width: 400, height: m.height(Island.page(.convert)) + 36), dir.appendingPathComponent(n + ".png"), dark: true) }
+        for (n, l) in [("d1-island", files), ("d2-island-sound", [wav])] { ConvertDesk.shared.files = l; let m = NotchModel(notch: Island.restSize, real: false); m.open = true; m.tab = .convert; shot(NotchView(model: m, close: {}).background(back), wait: 1.5, CGSize(width: 400, height: m.openHeight + 36), dir.appendingPathComponent(n + ".png"), dark: true) }
         ConvertDesk.shared.files = []
     }
     /// Runs the app for a while. Finished objects are let go after each step, as they are after each event in the running app.
@@ -542,7 +543,7 @@ enum Snapshots {
         guard let p = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else { return nil }
         return unsafeBitCast(p, to: F.self)(.null, CGWindowListOption.optionIncludingWindow.rawValue, UInt32(w.windowNumber), CGWindowImageOption([.boundsIgnoreFraming, .bestResolution]).rawValue)?.takeRetainedValue()
     }
-    fileprivate static let served: ((NSWindow, Double) -> CGImage?)? = {
+    static let served: ((NSWindow, Double) -> CGImage?)? = {
         typealias F = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
         guard ProcessInfo.processInfo.environment["ONSET_GLASS"] != nil, let p = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else { return nil }
         let f = unsafeBitCast(p, to: F.self); NSApp.setActivationPolicy(.accessory)
@@ -552,11 +553,6 @@ enum Snapshots {
         let w = NSWindow(contentRect: NSRect(origin: NSPoint(x: -5000, y: -5000), size: s), styleMask: .borderless, backing: .buffered, defer: false)
         w.isReleasedWhenClosed = false; w.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         let h = NSHostingView(rootView: v); h.sizingOptions = []; h.frame = NSRect(origin: .zero, size: s); w.contentView = h; w.layoutIfNeeded(); pump(wait)
-        // macOS draws no 3D while the display sleeps, so each model's own picture is laid inside its view. Anything covering the view still covers it.
-        if CGDisplayIsAsleep(CGMainDisplayID()) != 0 {
-            func fill(_ v: NSView) { if let s = v as? SCNView { let i = NSImageView(image: s.snapshot()); i.imageScaling = .scaleProportionallyUpOrDown; i.frame = s.bounds; s.addSubview(i) } else { v.subviews.forEach(fill) } }
-            fill(h); pump(0.3)
-        }
         if let f = served, let i = f(w, 1) { try? NSBitmapImageRep(cgImage: i).representation(using: .png, properties: [:])?.write(to: u); w.contentView = nil; w.close(); return }
         guard let r = h.bitmapImageRepForCachingDisplay(in: h.bounds) else { return }
         h.cacheDisplay(in: h.bounds, to: r); try? r.representation(using: .png, properties: [:])?.write(to: u); w.contentView = nil; w.close()
@@ -685,6 +681,31 @@ enum LiveCheck {
         let w = c.panel, pump = Snapshots.pump, room = Island.openWidth - Island.pad * 2
         let h = NSHostingController(rootView: ShelfTab()).sizeThatFits(in: CGSize(width: room, height: Island.page(.shelf))).height
         ck("the shelf fits above its button", h <= Island.page(.shelf) + 0.5, "\(Int(ceil(h))) of \(Int(Island.page(.shelf)))")
+        do {
+            // The player in the notch, playing, paused and switched off.
+            func shape() -> CGSize { c.model.shape }
+            func song(_ on: Bool?) { Media.shared.apply(on.map { ["title": "A song with a rather long name that has to be cut", "artist": "Test", "track": "t", "playing": $0, "duration": 100.0] } ?? [:]); pump(0.7) }
+            let had = Prefs.shared.showMedia; Prefs.shared.showMedia = true; defer { Prefs.shared.showMedia = had; song(nil) }
+            song(true); let tall = NSHostingController(rootView: NowTab()).sizeThatFits(in: CGSize(width: room, height: Island.page(.now))).height
+            ck("the player fits above the shelf", tall <= Island.page(.now) + 0.5, "\(Int(ceil(tall))) of \(Int(Island.page(.now)))")
+            // The tabs, pressed the way a mouse does. They sit left of the button.
+            func press(_ i: CGFloat) {
+                let at = NSPoint(x: w.frame.width / 2 - room / 2 + 3 + TabPair.each * (i + 0.5), y: w.frame.height - c.model.top - c.model.shape.height + Island.foot + Island.strip / 2), was = NotchController.pointer
+                NotchController.pointer = { NSPoint(x: w.frame.minX + at.x, y: w.frame.minY + at.y) }
+                for k in [NSEvent.EventType.leftMouseDown, .leftMouseUp] { if let e = NSEvent.mouseEvent(with: k, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: k == .leftMouseDown ? 1 : 0) { w.sendEvent(e) }; pump(0.06) }
+                pump(0.6); NotchController.pointer = was
+            }
+            press(0); let first = c.model.front, high = shape().height; press(1); let second = c.model.front
+            ck("a click on a tab turns to the player or the shelf, and the notch keeps its size", first == .now && second == .shelf && c.model.open && abs(high - shape().height) < 1, "\(first.rawValue), \(second.rawValue)")
+            // Closed: the cover and the bars while it plays, plain black when it doesn't.
+            let was = NotchController.pointer; NotchController.pointer = { NSPoint(x: -9999, y: -9999) }; c.setOpen(false); pump(0.8)
+            let plays = shape().width; song(false); let still = shape().width; song(true); Prefs.shared.showMedia = false; pump(0.7); let off = shape().width; Prefs.shared.showMedia = true
+            let room = c.model.real ? 80 : max(0, RestMusic.least - c.model.notch.width)
+            ck("the resting notch makes room for music only while it plays", abs(plays - still - room) < 1 && abs(off - still) < 1, "\(Int(still)) at rest, \(Int(plays)) playing")
+            c.model.settle(.shelf); song(true); c.setOpen(true, .shelf); pump(0.6); let asked = c.model.front; c.setOpen(false); pump(0.6)
+            ck("files open the shelf even while music plays", asked == .shelf, "")
+            song(nil); NotchController.pointer = was; c.open(); pump(0.8)
+        }
         let at = NSPoint(x: w.frame.width / 2, y: w.frame.height - c.model.top - c.model.shape.height + Island.foot + Island.strip / 2)
         // The pointer is where the button is, not on the closed notch, which would open it again.
         let was = NotchController.pointer, there = NSPoint(x: w.frame.minX + at.x, y: w.frame.minY + at.y); NotchController.pointer = { there }; defer { NotchController.pointer = was }
@@ -716,7 +737,9 @@ enum LiveCheck {
         Prefs.shared.openOnHover = true; c.mouseMoved(); pump(0.8); Prefs.shared.openOnHover = rests
         ck("hover opens it when that is switched on", c.model.open && !c.panel.ignoresMouseEvents, "\(c.model.shape)"); pic("live-open")
         presses(c, ck)
-        if LightMeter.ready { // a white sheet behind the open notch for a moment, then a black one
+        // Nothing can be photographed on a locked screen, and no notch counts as seen there.
+        let locked = (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool == true; if locked { print("SKIP the glass over a white page: the screen is locked") }
+        if LightMeter.ready, !locked { // a white sheet behind the open notch for a moment, then a black one
             let sheet = NSWindow(contentRect: NSRect(x: f.midX - 260, y: f.maxY - 330, width: 520, height: 330), styleMask: .borderless, backing: .buffered, defer: false)
             sheet.isReleasedWhenClosed = false; sheet.ignoresMouseEvents = true; sheet.level = NSWindow.Level(rawValue: c.panel.level.rawValue - 1); sheet.collectionBehavior = c.panel.collectionBehavior
             sheet.backgroundColor = .white; sheet.orderFrontRegardless(); pump(2.8); let white = c.model.bright; pic("live-white")
@@ -781,10 +804,11 @@ enum LiveCheck {
         Activities.shared.present(.message(Note(app: "P", bundle: nil, title: "P", body: "P"))); pump(0.2); ck("messages hidden while locked", Activities.shared.current?.kind != "message")
         print("INFO unlocking"); NotchManager.shared.unlocked(); pump(0.6)
         ck("returns after unlock", onscreen(NotchManager.shared.controllers[0].panel) && !Activities.shared.locked)
+        let sees = Herald.shared.seen; if (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool == true { Herald.shared.seen = { true } }; defer { Herald.shared.seen = sees }
         var missing: [String] = [], quiet = true; let shape = NotchManager.shared.controllers[0].model.shape
-        for (n, t) in Snapshots.alerts { print("INFO showing the \(n) alert"); Activities.shared.present(t, for: 2); pump(0.5); if Activities.shared.current?.kind != t.kind { missing.append(n) }; if NotchManager.shared.controllers[0].model.shape != shape { quiet = false } }
-        Activities.shared.dismiss(); pump(0.5)
-        ck("the notch stays quiet through every alert", quiet, ""); ck("every alert comes and goes", missing.isEmpty && Activities.shared.current == nil && onscreen(NotchManager.shared.controllers[0].panel), missing.joined(separator: " "))
+        for (n, t) in Snapshots.alerts { print("INFO showing the \(n) alert"); Herald.shared.away(); pump(0.4); Activities.shared.present(t, for: 2); pump(0.5); if Activities.shared.current?.kind != t.kind { missing.append(n) }; let same = NotchManager.shared.controllers[0].model.shape == shape; if same == Herald.fits(t) { quiet = false; print("INFO the \(n) alert has the wrong size") } }
+        Activities.shared.dismiss(); pump(2.4) // the last card goes by itself after its two seconds
+        ck("the notch shows messages and devices, and stays quiet through every other alert", quiet); ck("the card is gone afterwards", Herald.shared.card == nil && NotchManager.shared.controllers[0].model.shape == shape); ck("every alert comes and goes", missing.isEmpty && Activities.shared.current == nil && onscreen(NotchManager.shared.controllers[0].panel), missing.joined(separator: " "))
         // Several models drawing at once, replaced over and over, as when headphones reconnect.
         print("INFO spinning many models"); let stage = NSWindow(contentRect: NSRect(x: 40, y: 40, width: 400, height: 80), styleMask: .borderless, backing: .buffered, defer: false); stage.isReleasedWhenClosed = false; stage.orderFrontRegardless()
         for i in 0..<30 { stage.contentView = NSHostingView(rootView: HStack { ForEach(0..<4, id: \.self) { n in EarSpin(kind: EarKind.allCases[(i + n / 2) % EarKind.allCases.count]).frame(width: 66, height: 66) } }); pump(0.25) }
@@ -1089,7 +1113,7 @@ extension Snapshots {
         song(true); let screen = CGSize(width: 1512, height: 982), k = LockPlan.scale(screen.height), lock = Prefs.shared.lock
         Lyrics.shared.preview([Lyric(at: 64, text: "We waited by the water"), Lyric(at: 69, text: "And the light came over the hill"), Lyric(at: 73, text: "Slowly, then all at once"), Lyric(at: 78, text: "Every window turned to gold"), Lyric(at: 83, text: "And we were wide awake"), Lyric(at: 88, text: "Nobody said a word"), Lyric(at: 94, text: "The morning said it all")], 1)
         for f in ClockFace.allCases {
-            Prefs.shared.lock.face = f; let z: CGFloat = f == .wide ? 1 : 0.6, s = CGSize(width: screen.width * z, height: screen.height * z)
+            Prefs.shared.lock.face = f; let z: CGFloat = f == .tall ? 1 : 0.6, s = CGSize(width: screen.width * z, height: screen.height * z)
             shot(LockStage(screen: screen, k: k).scaleEffect(z).frame(width: s.width, height: s.height), s, out("n8-lock-\(f.rawValue)"), dark: true)
         }
         // The words under the cover, with a large one and a small one.
@@ -1107,26 +1131,43 @@ extension Snapshots {
         let had = Tools.shared.on, look = Prefs.shared.look, idle = (Prefs.shared.idleLeft, Prefs.shared.idleRight)
         Tools.shared.pose(had.union([.weather, .lyrics, .mixer])); Prefs.shared.look = NotchLook()
         defer { Tools.shared.pose(had); Prefs.shared.look = look; Prefs.shared.idleLeft = idle.0; Prefs.shared.idleRight = idle.1 }
-        if let u = Bundle.main.url(forResource: "Peak", withExtension: "jpg") { WallTint.shared.look(at: u); pump(0.6) }; defer { WallTint.shared.pose(nil) }
         /// ONSET_ONLY holds the first letters to draw, so copies can share the work.
         let only = ProcessInfo.processInfo.environment["ONSET_ONLY"]; func want(_ n: String) -> Bool { only.map { $0.contains(n.prefix(1)) } ?? true }
         func pic(_ n: String, open: Bool = false, tab: NotchModel.Tab = .now, desk: Int = 0, tall: CGFloat = 80) {
             guard want(n) else { return }
             let m = NotchModel(notch: Island.restSize, real: false); m.open = open; m.tab = tab; m.lit(desk == 1 ? 0.95 : 0.3)
-            shot(NotchView(model: m, close: {}).background { Desktop(kind: desk) }, wait: n.hasPrefix("b-ears") ? 2.4 : 0.6, CGSize(width: 420, height: open ? m.height(Island.page(tab)) + 30 : tall), dir.appendingPathComponent(n + ".png"), dark: true)
+            shot(NotchView(model: m, close: {}).background { Desktop(kind: desk) }, wait: n.hasPrefix("b-ears") ? 2.4 : 0.6, CGSize(width: 420, height: open ? m.openHeight + 30 : tall), dir.appendingPathComponent(n + ".png"), dark: true)
         }
         Prefs.shared.idleLeft = .nothing; Prefs.shared.idleRight = .nothing; pic("a1-rest"); Prefs.shared.idleLeft = .temperature; Prefs.shared.idleRight = .battery; pic("a2-rest-readings"); song(true); pic("a3-music")
         Countdown.shared.start(1500); pic("a4-two"); song(false); pic("a5-timer"); Countdown.shared.cancel()
         for (n, t) in alerts where want("b") { Activities.shared.present(t, for: 9); pump(0.5); pic("b-" + n, tall: n == "message" ? 116 : 80) }
+        if want("h") {
+            // What the resting notch says for a moment, with a real notch and without one.
+            let long = Transient.message(Note(app: "Messages", bundle: "com.apple.MobileSMS", title: "Sample Friend", body: "Are we still on for lunch tomorrow? I booked the table by the window for one o'clock."))
+            for (n, t) in alerts.filter({ Herald.fits($0.1) }) + [("long", long)] { for real in [true, false] { let m = NotchModel(notch: real ? CGSize(width: 200, height: 37) : Island.restSize, real: real); Herald.shared.pose(t); shot(NotchView(model: m, close: {}).background { Desktop() }, wait: 1.4, CGSize(width: 460, height: 130), dir.appendingPathComponent("h-\(n)\(real ? "" : "-plain").png"), dark: true) } }
+            Herald.shared.pose(nil)
+        }
         for h in HUDStyle.allCases where want("b") { Prefs.shared.look.hud = h; Activities.shared.present(.level(.volume, 0.62, muted: false), for: 9); pump(0.4); pic("b-volume-\(h.rawValue)") }; Prefs.shared.look.hud = .sides
         Prefs.shared.look.ears = .card; Activities.shared.present(.ears(name: "AirPods Pro", .airPods, EarPower(["device_batteryLevelLeft": "84%", "device_batteryLevelRight": "79%", "device_batteryLevelCase": "60%"]), connected: true), for: 9); pump(0.4); pic("b-ears-card", tall: 130); Prefs.shared.look.ears = .mini
         Activities.shared.dismiss(); pump(0.5); song(true)
-        pic("c-shelf", open: true, tab: .shelf); if want("c") { let l = Shelf.shared.files; Shelf.shared.pose(["Calendar", "Notes", "Music"].map { URL(fileURLWithPath: "/System/Applications/\($0).app") }); pic("c-shelf-files", open: true, tab: .shelf); Shelf.shared.pose(l) }
+        pic("c-player", open: true, tab: .now); pic("c-shelf", open: true, tab: .shelf); if want("c") { let l = Shelf.shared.files; Shelf.shared.pose(["Calendar", "Notes", "Music"].map { URL(fileURLWithPath: "/System/Applications/\($0).app") }); pic("c-shelf-files", open: true, tab: .shelf); Shelf.shared.pose(l) }
         for s in IslandStyle.plain { Prefs.shared.look.style = s; for d in 0..<3 { pic("d-\(s.rawValue)-\(d)", open: true, tab: .shelf, desk: d) } }; Prefs.shared.look = NotchLook()
+        // The open notch over another window, put together by macOS the way it is on the screen.
+        if want("g"), served != nil {
+            let s = CGSize(width: 420, height: 230), at = NSRect(origin: NSPoint(x: -5000, y: -5000), size: s)
+            func sheet<V: View>(_ v: V) -> NSWindow { let w = NSWindow(contentRect: at, styleMask: .borderless, backing: .buffered, defer: false); w.isReleasedWhenClosed = false; w.isOpaque = false; w.backgroundColor = .clear; w.hasShadow = false; let h = NSHostingView(rootView: v); h.sizingOptions = []; h.frame = NSRect(origin: .zero, size: s); w.contentView = h; return w }
+            for (n, white) in [("page", true), ("photo", false)] {
+                let m = NotchModel(notch: CGSize(width: 193, height: 26), real: false, hangs: true); m.open = true; m.tab = .now; m.lit(white ? 0.95 : 0.3)
+                let under = sheet(ZStack { if white { Color.white; VStack(alignment: .leading, spacing: 7) { ForEach(0..<13, id: \.self) { i in Text("Another window, with words and a picture in it, line \(i)").font(.system(size: 12, weight: i % 4 == 0 ? .bold : .regular)).foregroundStyle(i % 3 == 0 ? Color.red : .black) } } } else { Desktop(); HStack(spacing: 24) { ForEach([Color.red, .yellow, .green, .white], id: \.self) { Circle().fill($0).frame(width: 60) } }.offset(y: 40) } }), over = sheet(NotchView(model: m, close: {}))
+                under.orderFrontRegardless(); over.orderFrontRegardless(); over.order(.above, relativeTo: under.windowNumber); pump(1.4)
+                if let i = CGImage(windowListFromArrayScreenBounds: .null, windowArray: [over.windowNumber, under.windowNumber].map { UnsafeRawPointer(bitPattern: $0) }.withUnsafeBufferPointer { b in CFArrayCreate(nil, UnsafeMutablePointer(mutating: b.baseAddress!), b.count, nil) }!, imageOption: [.boundsIgnoreFraming, .bestResolution]) { try? NSBitmapImageRep(cgImage: i).representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent("g-\(n).png")) }
+                for w in [over, under] { w.contentView = nil; w.close() }
+            }
+        }
         // A Mac with a camera notch, closed and open.
         for (n, on) in [("d-notch-closed", false), ("d-notch-open", true)] where want("d") {
-            let m = NotchModel(notch: CGSize(width: 185, height: 32), real: true); m.open = on
-            shot(NotchView(model: m, close: {}).background { Desktop() }, CGSize(width: 420, height: on ? m.height(Island.page(.now)) + 30 : 80), dir.appendingPathComponent(n + ".png"), dark: true)
+            let m = NotchModel(notch: CGSize(width: 185, height: 32), real: true); m.open = on; m.tab = .now
+            shot(NotchView(model: m, close: {}).background { Desktop() }, CGSize(width: 420, height: on ? m.openHeight + 30 : 80), dir.appendingPathComponent(n + ".png"), dark: true)
         }
         PermitBook.shared.pretend = [:]; Tour.shared.needed = { Permit.allCases }
         while want("e") {
@@ -1151,7 +1192,7 @@ extension Snapshots {
             }
             d.pose([], out: false)
         }
-        Media.shared.apply([:]); do { let m = NotchModel(notch: CGSize(width: 193, height: 26), real: false, hangs: true); m.open = true; shot(NotchView(model: m, close: {}).background { Desktop() }, CGSize(width: 420, height: 210), dir.appendingPathComponent("f-player-0-empty.png"), dark: true); _ = m }
+        Media.shared.apply([:]); do { let m = NotchModel(notch: CGSize(width: 193, height: 26), real: false, hangs: true); m.open = true; shot(NotchView(model: m, close: {}).background { Desktop() }, CGSize(width: 420, height: m.openHeight + 30), dir.appendingPathComponent("f-player-0-empty.png"), dark: true); _ = m }
         // Opened and closed once first, so the film shows the movement and not the first drawing.
         func turn(_ m: NotchModel, _ on: Bool) { withAnimation(Theme.spring) { m.open = on } }
         let still: (NotchModel) -> Void = { m in turn(m, true); pump(1); turn(m, false); pump(1.2) }

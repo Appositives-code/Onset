@@ -49,8 +49,7 @@ final class MainWindow: NSObject, NSWindowDelegate {
             w.contentMinSize = NSSize(width: 900, height: 560); [.closeButton, .miniaturizeButton, .zoomButton].forEach { w.standardWindowButton($0)?.isHidden = true }; w.isMovableByWindowBackground = false; w.delegate = self; w.contentView = NSHostingView(rootView: Shell(nav: nav)); w.center(); win = w; restyle()
         }
         if let w = win, !(w.contentView is NSHostingView<Shell>) { w.contentView = NSHostingView(rootView: Shell(nav: nav)) }
-        if !counted { counted = true; Stats.shared.watchers += 1 } // a window in the Dock isn't visible but was counted already
-        NSApp.setActivationPolicy(.regular); win?.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true)
+        NSApp.setActivationPolicy(.regular); win?.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true); count(true)
     }
     /// The window is always dark enough for white words.
     func restyle() {
@@ -58,7 +57,10 @@ final class MainWindow: NSObject, NSWindowDelegate {
         w.isOpaque = !glass; w.backgroundColor = glass ? .clear : .windowBackgroundColor
         w.appearance = NSAppearance(named: .darkAqua)
     }
-    func windowWillClose(_ n: Notification) { if counted { counted = false; Stats.shared.watchers -= 1 }; NSApp.setActivationPolicy(.accessory); closedAt = Date()
+    /// Readings are taken for the window only while some of it can be seen.
+    private func count(_ on: Bool) { guard on != counted else { return }; counted = on; Stats.shared.watchers += on ? 1 : -1 }
+    func windowDidChangeOcclusionState(_ n: Notification) { guard let w = win else { return }; count(w.isVisible && w.occlusionState.contains(.visible)) }
+    func windowWillClose(_ n: Notification) { count(false); NSApp.setActivationPolicy(.accessory); closedAt = Date()
         DispatchQueue.main.asyncAfter(deadline: .now() + 60) { [weak self] in guard let self, Date().timeIntervalSince(self.closedAt) > 55 else { return }; self.letGo(); Footprint.trim() }
     }
     var visible: Bool { win?.isVisible == true }
@@ -141,11 +143,13 @@ enum SettingsFile {
 enum News {
     static let items: [(String, String, String)] = [
         ("leaf", "Only the essentials", "18 tools in place of 75. Face Unlock and every mouse and keyboard tool are gone, and games are left alone."),
-        ("speedometer", "A simpler notch", "Your shelf and one button that opens the app. Everything else moved to the Today page, so the notch does no work of its own."),
+        ("play.circle", "Music in the notch", "The player for songs and videos on one tab, your shelf on the other, and one button that opens the app. Everything else is on the Today page."),
+        ("bell.badge", "Notifications in the notch", "They come out of the notch, and the Mac's own banners stay away. Click one to open it, or swipe it up."),
         ("lock", "Three Lock Screens", "The cover with lyrics under it, a dark stage with lyrics beside it, or the album photo across the screen."),
+        ("square.3.layers.3d", "Depth on the Lock Screen", "Whoever stands out in your live wallpaper stands in front of the clock, and the lyrics come exactly in time."),
         ("dot.radiowaves.left.and.right", "AirDrop at the edge", "The whole side of the screen opens for a file, and light plays when you send and when something arrives."),
         ("cloud.sun", "Weather at a glance", "The next hours in one row, or the whole day with wind, rain and the sun's path."),
-        ("sparkles", "An assistant", "Connect Gemini or Ollama, press a key, and tell it what to do. The work happens online, so your Mac stays quick."),
+        ("sparkles", "An assistant you talk to", "With Gemini it listens the moment you open it, answers aloud, and you can talk over it. The work happens online, so your Mac stays quick."),
         ("photo.fill", "Live wallpapers", "Real mountains, oceans and stars moving on your desktop, or a video of your own."),
         ("snowflake", "Snow on your desktop", "Snow, rain, autumn leaves and more, over your wallpaper."),
         ("macwindow", "New settings", "A mountain at dusk, the time behind its peak, and everything a tab away on clear glass.")]
@@ -176,15 +180,16 @@ struct SettingsPage: View {
             Toggle("Charging and low battery", isOn: $p.showPower); Toggle("Remind me to unplug at 80%", isOn: $p.unplugReminder); Toggle("Overheating alert", isOn: $p.heatAlerts)
             Toggle(isOn: $p.showInput) { label("Keyboard language", "Says which one you are typing in when it changes") }
             Toggle(isOn: $p.awayAlerts) { label("Use macOS notifications in full screen", "For timers and Onset's own alerts") }
-            Text("These show for a moment near the bottom of the screen. The notch stays quiet.").font(.system(size: 12)).foregroundStyle(.secondary)
+            Text("These show for a moment near the bottom of the screen.").font(.system(size: 12)).foregroundStyle(.secondary)
         }.toggleStyle(Trailing())
         Panel {
-            Group2("On the Today page")
+            Group2("In the notch")
             Toggle("Music and video", isOn: $p.showMedia)
-            Toggle(isOn: $p.showMessages) { label("Messages, mail and other notifications", "Needs Accessibility access") }; if p.showMessages { Toggle("Show message text", isOn: $p.messagePreviews) }
+            Toggle(isOn: $p.showMessages) { label("Messages, mail and other notifications", "Click one to open it, or swipe it up. Needs Accessibility access") }
+            if p.showMessages { Toggle(isOn: $p.hideBanners) { label("Hide the Mac's own banners", "The notch shows them instead. Ones with buttons to answer, and muted apps, still appear at the top right") }; Toggle("Show message text", isOn: $p.messagePreviews) }
             if !p.mutedApps.isEmpty { HStack { label("Muted apps", p.mutedApps.joined(separator: ", ")); Spacer(); Button("Unmute all") { p.mutedApps = [] }.controlSize(.small) } }
             Divider()
-            Toggle(isOn: $p.showDevices) { label("Headphones and Bluetooth devices", "Their battery, next to the Mac's own") }
+            Toggle(isOn: $p.showDevices) { label("Headphones and Bluetooth devices", "When they connect, and how full they are") }
         }.toggleStyle(Trailing())
         Panel { Toggle(isOn: $p.lockScreen) { label("Lock Screen", "Shows what is playing there") } }.toggleStyle(Trailing())
     }

@@ -93,7 +93,7 @@ struct IslandStage<C: View>: View {
     var tall: CGFloat = 150
     @ViewBuilder let words: C
     var body: some View {
-        let h = m.open ? max(tall, m.height(Island.page(m.tab)) + 34) : tall
+        let h = m.open ? max(tall, m.openHeight + 34) : tall
         ZStack(alignment: .top) {
             PeakPhoto()
             VStack { Spacer(); HStack(alignment: .bottom) { words; Spacer(); if !m.open { Text("Click the notch").font(.system(size: 11.5, weight: .medium)).opacity(0.75) } } }.padding(18).foregroundStyle(.white).shadow(color: .black.opacity(0.35), radius: 6, y: 1).opacity(m.open ? 0 : 1)

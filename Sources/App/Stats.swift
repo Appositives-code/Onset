@@ -3,6 +3,11 @@ import Darwin
 import IOKit
 import SwiftUI
 
+extension View {
+    /// For a page that lists the busiest apps or every sensor.
+    func readsClosely() -> some View { onAppear { Stats.shared.lookers += 1 }.onDisappear { Stats.shared.lookers = max(0, Stats.shared.lookers - 1) } }
+}
+
 struct Proc: Identifiable, Equatable { let id: Int32, name: String, cpu: Double, memory: Int64, mine: Bool }
 
 final class Stats: ObservableObject {
@@ -30,6 +35,9 @@ final class Stats: ObservableObject {
     let memTotal = Int64(ProcessInfo.processInfo.physicalMemory)
     /// Views that show detail raise this, so the app does little work otherwise.
     var watchers = 0 { didSet { if oldValue == 0, watchers > 0, let t = timer { t.schedule(deadline: .now() + 0.6, repeating: 2, leeway: .milliseconds(300)) } } } // once the island has finished opening
+    /// Raised by the pages that list the busiest apps or every sensor. Both take real work, so nobody else gets them.
+    var lookers = 0
+    private var diskAt = Date.distantPast, procsAt = Date.distantPast
     private let q = DispatchQueue(label: "app.cove.stats", qos: .utility)
     private var timer: DispatchSourceTimer?
     private var prev: [[UInt32]] = [], prevNet: (UInt64, UInt64, Date)?
@@ -42,17 +50,18 @@ final class Stats: ObservableObject {
         t.resume(); timer = t
     }
     func sample() {
-        let detail = watchers > 0; tickCount += 1
+        let detail = watchers > 0, close = lookers > 0 && detail, now = Date(); tickCount += 1
         guard detail || tickCount % 2 == 1 else { return }
-        let full = detail || tickCount == 1, c = readCPU(), s = SMC.shared.read(all: full), g = readGPU(), m = readMemory(), n = readNet()
-        let p = detail ? readProcs() : nil
-        let vals = try? URL(fileURLWithPath: NSHomeDirectory()).resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeTotalCapacityKey])
+        let full = close || tickCount == 1, c = readCPU(), s = SMC.shared.read(all: full), g = readGPU(), m = readMemory(), n = readNet()
+        var p: [Proc]?; if close, now.timeIntervalSince(procsAt) > 5 { procsAt = now; p = readProcs() }
+        // macOS goes through every cache on the disk to answer this, so it is asked rarely.
+        var vals: URLResourceValues?; if now.timeIntervalSince(diskAt) > (detail ? 600 : 7200) { diskAt = now; vals = try? URL(fileURLWithPath: NSHomeDirectory()).resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeTotalCapacityKey]) }
         let limit = readLimit()
         DispatchQueue.main.async { [self] in
             cpu = c.0; cores = c.1; gpu = g; memUsed = m.0; memPressure = m.1; netIn = n.0; netOut = n.1
             if !s.sensors.isEmpty { sensors = s.sensors }; cpuTemp = s.cpu; gpuTemp = s.gpu; fans = s.fans; watts = s.watts
             if let p { procs = p }
-            diskFree = vals?.volumeAvailableCapacityForImportantUsage ?? 0; diskTotal = Int64(vals?.volumeTotalCapacity ?? 0)
+            if let v = vals { diskFree = v.volumeAvailableCapacityForImportantUsage ?? 0; diskTotal = Int64(v.volumeTotalCapacity ?? 0) }
             speedLimit = limit
             cpuHistory = Array((cpuHistory + [c.0]).suffix(60))
             if let t = s.cpu { tempHistory = Array((tempHistory + [t]).suffix(60)); heat(t) }

@@ -3,11 +3,13 @@ import ApplicationServices
 import SwiftUI
 
 /// A plain copy of the bits of an on-screen element Onset looks at, so the reading rules can be tested.
-struct ScreenNode { var subrole = "", describe = "", ident = "", value = "", stacking = "", children: [ScreenNode] = [] }
+struct ScreenNode { var subrole = "", describe = "", ident = "", value = "", stacking = "", children: [ScreenNode] = [], element: AXUIElement? }
 
 struct Note: Identifiable, Equatable {
     let id = UUID()
     var app: String, bundle: String?, title: String, body: String, date = Date()
+    /// macOS's own banner, while it is there. Pressing it opens the very message.
+    var element: AXUIElement?
     var key: String { [app, title, body].joined(separator: "\u{1}") }
     static func == (a: Note, b: Note) -> Bool { a.id == b.id }
 }
@@ -28,16 +30,13 @@ final class Inbox: ObservableObject {
 
     func start() {
         let t = DispatchSource.makeTimerSource(queue: q)
-        t.schedule(deadline: .now() + 1, repeating: 0.7, leeway: .milliseconds(150)); t.setEventHandler { [weak self] in self?.poll() }; t.resume(); timer = t
+        t.schedule(deadline: .now() + 1, repeating: 5, leeway: .seconds(1)); t.setEventHandler { [weak self] in self?.poll() }; t.resume(); timer = t
     }
     private func poll() {
         guard AXIsProcessTrusted() else { return }
-        ticks += 1
-        if Prefs.shared.showMessages, let nc = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.notificationcenterui").first {
-            let fresh = take(Self.parse(Self.copy(AXUIElementCreateApplication(nc.processIdentifier), depth: 0)))
-            if !fresh.isEmpty { DispatchQueue.main.async { fresh.forEach(self.deliver) } }
-        }
-        if ticks % 6 == 1 {
+        ticks += 1; Banners.shared.ensure()
+        // Banners announce themselves. Only the numbers on the Dock have to be looked at, and rarely while nobody sees them.
+        if ticks % 6 == 1 || DispatchQueue.main.sync(execute: { Stats.shared.watchers > 0 }) {
             let b = Self.dockBadges()
             DispatchQueue.main.async { if b != self.badges { self.badges = b } }
         }
@@ -54,6 +53,9 @@ final class Inbox: ObservableObject {
         Activities.shared.present(.message(n), for: 5)
     }
     func open(_ n: Note) {
+        if let e = n.element { DispatchQueue.global(qos: .userInitiated).async { if AXUIElementPerformAction(e, kAXPressAction as CFString) != .success { DispatchQueue.main.async { self.launch(n) } } } } else { launch(n) }
+    }
+    private func launch(_ n: Note) {
         if let b = n.bundle, let u = NSWorkspace.shared.urlForApplication(withBundleIdentifier: b) { NSWorkspace.shared.openApplication(at: u, configuration: .init()) }
     }
 
@@ -77,15 +79,15 @@ final class Inbox: ObservableObject {
         let body = [named["subtitle"], named["body"] ?? (named.isEmpty && loose.count > 1 ? loose[1] : nil)].compactMap { $0 }.joined(separator: ": ")
         guard !title.isEmpty || !body.isEmpty else { return nil }
         if bundle?.isEmpty != false { bundle = NSWorkspace.shared.runningApplications.first { $0.localizedName == app }?.bundleIdentifier }
-        return Note(app: app, bundle: bundle, title: title.isEmpty ? app : title, body: body)
+        return Note(app: app, bundle: bundle, title: title.isEmpty ? app : title, body: body, element: n.element)
     }
 
     private static func attr(_ e: AXUIElement, _ k: String) -> CFTypeRef? { var v: CFTypeRef?; return AXUIElementCopyAttributeValue(e, k as CFString, &v) == .success ? v : nil }
-    private static func copy(_ e: AXUIElement, depth: Int) -> ScreenNode {
+    static func copy(_ e: AXUIElement, depth: Int) -> ScreenNode {
         if depth == 0 { AXUIElementSetMessagingTimeout(e, 0.4) }
         func s(_ k: String) -> String { attr(e, k) as? String ?? "" }
         var n = ScreenNode(subrole: s(kAXSubroleAttribute))
-        if n.subrole.hasPrefix("AXNotificationCenter") { n.describe = s(kAXDescriptionAttribute); n.stacking = s("AXStackingIdentifier") }
+        if n.subrole.hasPrefix("AXNotificationCenter") { n.describe = s(kAXDescriptionAttribute); n.stacking = s("AXStackingIdentifier"); n.element = e }
         else if depth > 3 { n.ident = s(kAXIdentifierAttribute); n.value = s(kAXValueAttribute) }
         guard depth < 12 else { return n }
         n.children = (attr(e, depth == 0 ? kAXWindowsAttribute : kAXChildrenAttribute) as? [AXUIElement] ?? []).prefix(40).map { copy($0, depth: depth + 1) }

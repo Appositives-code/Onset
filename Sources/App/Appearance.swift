@@ -46,7 +46,6 @@ struct AppearancePage: View {
         Panel {
             HStack { Text("Style").font(.headline); Spacer(); Segments("Style", $p.look.style.animation(Theme.spring), IslandStyle.allCases.map { ($0, $0.title) }) }
             if p.look.liquid { slide("Depth", $p.look.depth, 0...1, "\(Int(p.look.depth * 100))%"); Text(p.look.style == .light ? "Lower is clearer. Higher is whiter, and easier to read on a busy wallpaper." : "Lower is clearer. Higher is darker, and easier to read on a busy wallpaper.").font(.system(size: 11.5)).foregroundStyle(.secondary)
-                if p.look.style == .glass, !p.look.bend { Toggle(isOn: $p.look.tinted) { label("Wallpaper's color", "The open notch runs from black at the top into the color of your wallpaper") } }
                 if Lens.ready { Toggle(isOn: $p.look.bend) { label("Clear, bending glass", "Uses a kind of macOS glass that Apple hasn't opened to apps. Off, or if macOS ever drops it, the notch uses the standard glass") } }
                 if p.look.style == .glass, !p.look.bend, LightMeter.ready { Toggle(isOn: $p.look.adapts) { label("Darker over bright windows", "Keeps words readable over a white page. Uses a part of macOS that Apple hasn't opened to apps") } } }
             if p.look.style == .custom { SkinEditor(skin: $p.look.skin, finishes: [.solid, .gradient, .moonlight, .clear, .frosted]) }

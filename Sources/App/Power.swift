@@ -28,7 +28,8 @@ final class Power: ObservableObject {
     @Published var awake = false
     @Published var busy = false
     @Published var message: String?
-    private var assertion: IOPMAssertionID = 0
+    /// One keeps the display on, the other keeps the Mac working should the display go dark anyway, such as at the Lock Screen.
+    private var assertion: IOPMAssertionID = 0, still: IOPMAssertionID = 0
     private var beat: Timer?
     private let q = DispatchQueue(label: "app.cove.power")
     static let sock = "/var/run/app.cove.helper.sock"
@@ -165,7 +166,8 @@ final class Power: ObservableObject {
     func setAwake(_ on: Bool) {
         if on, assertion == 0 {
             awake = IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleDisplaySleep as CFString, IOPMAssertionLevel(kIOPMAssertionLevelOn), "Onset is keeping this Mac awake" as CFString, &assertion) == kIOReturnSuccess
-        } else if !on, assertion != 0 { IOPMAssertionRelease(assertion); assertion = 0; awake = false; Awake.shared.ended() }
+            if awake { IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleSystemSleep as CFString, IOPMAssertionLevel(kIOPMAssertionLevelOn), "Onset is keeping this Mac awake" as CFString, &still) }
+        } else if !on, assertion != 0 { IOPMAssertionRelease(assertion); assertion = 0; if still != 0 { IOPMAssertionRelease(still); still = 0 }; awake = false; Awake.shared.ended() }
     }
     func shutdown() { if fanPercent != nil || keep.on { _ = Self.ask("fan auto") }; setAwake(false) }
 

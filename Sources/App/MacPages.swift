@@ -7,6 +7,9 @@ struct ActivityPage: View {
     @ObservedObject var b = Battery.shared
     @Environment(\.hue) private var hue
     var body: some View {
+        page.readsClosely()
+    }
+    private var page: some View {
         Scroll {
             Head(t: "Activity")
             HStack(spacing: 0) {
@@ -60,7 +63,8 @@ struct ActivityPage: View {
 struct TemperaturePage: View {
     @ObservedObject var s = Stats.shared
     @ObservedObject var p = Prefs.shared
-    var body: some View {
+    var body: some View { page.readsClosely() }
+    private var page: some View {
         Scroll {
             Head(t: "Temperature", d: "From \(s.sensors.count) sensors inside this Mac, every 2 seconds")
             HStack(alignment: .top, spacing: 14) {

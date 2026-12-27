@@ -56,9 +56,13 @@ enum Permit: String, CaseIterable, Identifiable {
         case .location: switch Locator.shared.status { case .authorizedAlways, .authorized: return .on; case .notDetermined: return .unasked; default: return .off }
         case .notifications: return PermitBook.shared.notes
         case .disk: return SettingsPage.fullDisk ? .on : .off
-        case .login: return SMAppService.mainApp.status == .enabled ? .on : .off
+        case .login: return Self.opens ? .on : .off
         }
     }
+    /// macOS goes through every login item to answer this, so one answer counts for a while.
+    private static var loginAt = Date.distantPast, loginOn = false
+    static func loginChanged() { loginAt = .distantPast }
+    private static var opens: Bool { if Date().timeIntervalSince(loginAt) > 12 { loginAt = Date(); loginOn = SMAppService.mainApp.status == .enabled }; return loginOn }
     /// macOS has no public way to ask about system audio without starting to listen, so this looks the answer up. Where that doesn't work it counts as not asked.
     private static func audio() -> State {
         typealias F = @convention(c) (CFString, CFDictionary?) -> Int32
@@ -79,7 +83,7 @@ enum Permit: String, CaseIterable, Identifiable {
         case .location: if was == .off { settings() } else { Locator.shared.ask() }
         case .notifications: PermitBook.shared.askNotes()
         case .disk: settings()
-        case .login: if (try? SMAppService.mainApp.register()) == nil || SMAppService.mainApp.status == .requiresApproval { SMAppService.openSystemSettingsLoginItems() }
+        case .login: Self.loginChanged(); if (try? SMAppService.mainApp.register()) == nil || SMAppService.mainApp.status == .requiresApproval { SMAppService.openSystemSettingsLoginItems() }
         }
     }
     func settings() {

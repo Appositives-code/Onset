@@ -49,7 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let end = { if !told { told = true; s.reply(toApplicationShouldTerminate: true) } }, go = { left -= 1; if left <= 0 { end() } }
         if film { Recorder.shared.stop(quitting: go) }; if sound { SoundTake.shared.stop(quitting: go) }; DispatchQueue.main.asyncAfter(deadline: .now() + 8, execute: end); return .terminateLater
     }
-    func applicationWillTerminate(_ n: Notification) { Tools.shared.end(); MicMute.shared.release(); Awake.shared.end(); Power.shared.shutdown(); Media.shared.stop() }
+    func applicationWillTerminate(_ n: Notification) { Banners.shared.release(); Tools.shared.end(); MicMute.shared.release(); Awake.shared.end(); Power.shared.shutdown(); Media.shared.stop() }
     @objc private func notch() { NotchManager.shared.toggle() }
     @objc private func tour() { Tour.shared.begin() }
     @objc private func launcher() { Launcher.shared.show() }

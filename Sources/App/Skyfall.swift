@@ -6,7 +6,7 @@ struct FallPrefs: Codable, Equatable { var kind = Fall.none, amount = 0.5, wind 
 /// Snow, rain and the rest, over the wallpaper of every display. It lets every click through and rests while nobody can see it.
 final class Skyfall {
     static let shared = Skyfall()
-    private var sheets: [NSWindow] = [], away: Set<String> = [], soon: DispatchWorkItem?, watching = false
+    private var sheets: [NSWindow] = [], front = false, away: Set<String> = [], soon: DispatchWorkItem?, watching = false
     var on: Bool { !sheets.isEmpty }
     func start() {
         guard !KeyTap.quiet, !watching else { return }; watching = true
@@ -26,7 +26,10 @@ final class Skyfall {
     /// A slider changes many times a second, and one new sky at the end is enough.
     func later() { soon?.cancel(); let w = DispatchWorkItem { [weak self] in self?.refresh() }; soon = w; DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: w) }
     func refresh() {
-        let f = Tools.shared.fall; clear(); Sight.shared.changed(); guard watching, f.kind != .none, away.subtracting(f.front ? ["covered"] : ["game"]).isEmpty, !ProcessInfo.processInfo.isLowPowerModeEnabled else { return }
+        let f = Tools.shared.fall; Sight.shared.changed(); guard watching, f.kind != .none, away.subtracting(f.front ? ["covered"] : ["game"]).isEmpty, !ProcessInfo.processInfo.isLowPowerModeEnabled else { clear(); return }
+        // The same windows stay when only the weather changes. Making new ones costs far more than what falls in them.
+        let l = NSScreen.screens; if front == f.front, sheets.map(\.frame) == l.map(\.frame), !sheets.isEmpty { for (w, s) in zip(sheets, l) { guard let v = w.contentView as? FallView else { continue }; v.f = f; let r = f.front ? nil : LiveWall.room(s); if v.room != r { v.room = r } }; return }
+        clear(); front = f.front
         sheets = NSScreen.screens.map { s in let w = Self.sheet(s.frame, f); if !f.front { (w.contentView as? FallView)?.room = LiveWall.room(s) }; return w }; sheets.forEach { $0.orderFrontRegardless() }
     }
     func clear() { sheets.forEach { $0.orderOut(nil); $0.contentView = nil }; sheets = [] }
@@ -40,7 +43,9 @@ final class Skyfall {
     }
 }
 final class FallView: NSView {
-    private var shown: (FallPrefs, CGSize)?
+    private var shown: (FallPrefs, CGSize)?, rest: DispatchWorkItem?
+    /// For a preview: it moves this long, and then rests, so it never runs beside the real one for long.
+    var brief: Double? { didSet { settle() } }
     /// Where it falls. Behind the Dock and the menu bar nothing moves, because macOS would have to blur it again and again.
     var room: CGRect? { didSet { shown = nil; fill() } }
     var f: FallPrefs { didSet { fill() } }
@@ -48,12 +53,16 @@ final class FallView: NSView {
     required init?(coder: NSCoder) { nil }
     override func hitTest(_ p: NSPoint) -> NSView? { nil }
     override func layout() { super.layout(); fill() }
-    private func fill() { guard shown?.0 != f || shown?.1 != bounds.size else { return }; shown = (f, bounds.size); layer?.sublayers?.forEach { $0.removeFromSuperlayer() }; if let l = f.kind.layer(bounds.size, amount: f.amount, wind: f.wind) { if let r = room { l.bounds = r; l.frame = r }; layer?.addSublayer(l) } }
+    private func fill() { guard shown?.0 != f || shown?.1 != bounds.size else { return }; shown = (f, bounds.size); layer?.sublayers?.forEach { $0.removeFromSuperlayer() }; if let l = f.kind.layer(bounds.size, amount: f.amount, wind: f.wind) { if let r = room { l.bounds = r; l.frame = r }; layer?.addSublayer(l); let a = CABasicAnimation(keyPath: "opacity"); a.fromValue = 0; a.duration = 0.9; l.add(a, forKey: "in") }; settle() }
+    private func settle() {
+        rest?.cancel(); guard let s = brief, let l = layer else { return }; l.speed = 1; l.timeOffset = 0; l.beginTime = 0
+        let w = DispatchWorkItem { [weak l] in guard let l else { return }; let t = l.convertTime(CACurrentMediaTime(), from: nil); l.speed = 0; l.timeOffset = t }; rest = w; DispatchQueue.main.asyncAfter(deadline: .now() + s, execute: w)
+    }
 }
 /// The same sky, small, for the settings.
 struct FallStage: NSViewRepresentable {
     let f: FallPrefs
-    func makeNSView(context: Context) -> FallView { FallView(frame: .zero, f) }
+    func makeNSView(context: Context) -> FallView { let v = FallView(frame: .zero, f); v.brief = 4; return v }
     func updateNSView(_ v: FallView, context: Context) { if v.f != f { v.f = f } }
 }
 struct FallPanel: View {

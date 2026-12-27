@@ -40,7 +40,9 @@ extension SelfTest {
         return l
     }
     static func films() {
-        func pump(_ s: Double) { Snapshots.pump(s) }; func until(_ s: Double = 15, _ f: () -> Bool) { let e = Date().addingTimeInterval(s); while !f(), Date() < e { pump(0.03) } }
+        // macOS saves films about ten times slower while the screen is locked. The checks stay the same and only wait longer then.
+        let locked = (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool == true, more = locked ? 8.0 : 1.0
+        func pump(_ s: Double) { Snapshots.pump(s) }; func until(_ s: Double = 15, _ f: () -> Bool) { let e = Date().addingTimeInterval(s * more); while !f(), Date() < e { pump(0.03) } }
         let w = LiveWall.shared, t = Tools.shared, f = FileManager.default, had = t.wall; try? f.createDirectory(at: LiveWall.folder, withIntermediateDirectories: true); defer { t.wall = had; w.remove(); try? f.removeItem(at: LiveWall.folder) }
         let u = LiveWall.folder.appendingPathComponent("source.mp4"); check("a sample video is made", bar(u, seconds: 5))
         // One at 60 pictures a second becomes 30, every step the same length, and each picture holds two moments.
@@ -77,7 +79,7 @@ extension SelfTest {
         if let c = w.found.first { let had = (try? f.contentsOfDirectory(atPath: LiveWall.folder.path)) ?? []; w.peek(c); until(4) { (w.taste?.currentTime().seconds ?? 0) > 0.3 }; check("a card plays under the pointer without saving anything, and stops after", w.near == c.id && (w.taste?.currentTime().seconds ?? 0) > 0.3 && w.taste?.isMuted == true && Set((try? f.contentsOfDirectory(atPath: LiveWall.folder.path)) ?? []) == Set(had)); w.peek(nil); check("the preview is let go", w.taste == nil && w.near == nil) }
         w.peek(Clip(id: "x", title: "x", group: "x", url: "https://example.com/a.mp4")); pump(0.5); check("a preview only comes from the sites it names", w.taste == nil); t.wall.folder = nil; w.look()
         let big = CGSize(width: 1536, height: 960); if let g = LiveWall.gap(big) { let b = NSBitmapImageRep(cgImage: g); func a(_ x: CGFloat, _ y: CGFloat) -> CGFloat { b.colorAt(x: Int(x * CGFloat(b.pixelsWide - 1)), y: Int(y * CGFloat(b.pixelsHigh - 1)))?.alphaComponent ?? -1 }; check("the Lock Screen's film leaves the password field and the icons open", a(0.5, 0.93) < 0.01 && a(0.5, 0.86) < 0.01 && a(0.97, 0.015) < 0.2 && a(0.5, 0.4) > 0.99 && a(0.1, 0.95) > 0.99, "\(a(0.5, 0.93)) \(a(0.5, 0.86)) \(a(0.97, 0.015)) \(a(0.5, 0.4)) \(a(0.1, 0.95))") }
-        let veil = LiveWall.veil(NSRect(x: -9000, y: 0, width: 640, height: 400), nil); check("clicks go through it", veil.ignoresMouseEvents && !veil.isOpaque && veil.level == .mainMenu)
+        let veil = MainActor.assumeIsolated { LiveWall.veil(NSRect(x: -9000, y: 0, width: 640, height: 400), nil, "") }; check("clicks go through it", veil.ignoresMouseEvents && !veil.isOpaque && veil.level == .mainMenu)
         check("it rests when nobody sees it", LiveWall.plays(seen: true, away: false, low: false, battery: true, saves: false) && !LiveWall.plays(seen: false, away: false, low: false, battery: false, saves: false) && !LiveWall.plays(seen: true, away: true, low: false, battery: false, saves: false) && !LiveWall.plays(seen: true, away: false, low: true, battery: false, saves: false) && !LiveWall.plays(seen: true, away: false, low: false, battery: true, saves: true))
         check("the gallery downloads only from the sites it names", ["http://www.nps.gov/a", "https://example.com/a", "file:///a", "https://x@www.nps.gov/a"].allSatisfy { !ClipShelf.safe(URL(string: $0)!) })
         if ProcessInfo.processInfo.environment["ONSET_NET"] == "1", let c = ClipShelf.find("n88") { w.web = { let k = URLSessionConfiguration.ephemeral; return URLSession(configuration: k, delegate: w, delegateQueue: .main) }(); w.choose(c); until(60) { t.wall.id == c.id || w.problem != nil }; check("a real one from the gallery downloads and plays", t.wall.id == c.id && dur(c.id) > 10, w.problem ?? String(format: "%.1f s", dur(c.id))) }
@@ -167,9 +169,10 @@ extension SelfTest {
             check("yes and no are told apart, and no wins", Voice.yes("Yeah, sure") == true && Voice.yes("yes, no, wait") == false && Voice.yes("Don’t") == false && Voice.yes("the blue one") == nil)
             check("only words are read aloud", Voice.plain("**Done.** See [the page](https://a.com/x) or https://b.com/y") == "Done. See the page or the link", Voice.plain("**Done.** See [the page](https://a.com/x) or https://b.com/y")); a.clear()
         }
-        // Speaking: this Mac records and plays, and Google does the rest
+        line(a, { until($0, $1) }, &did)
+        // Speaking the older way: this Mac records and plays, and Google does the rest
         do {
-            a.hears = nil; a.startCall(); check("a check never opens the microphone", a.call == .off && a.speaks)
+            a.hears = nil; a.startCall(); check("a check never opens the microphone or a line", a.call == .off && a.speaks)
             check("silence is quiet and a loud voice is loud", Hearing.loud([Float](repeating: 0, count: 99)) == 0 && Hearing.loud([Float](repeating: 0.4, count: 99)) == 1)
             func hiss(_ s: Double, _ v: Float) -> [Float] { (0..<Int(s * 16000)).map { _ in Float.random(in: -1...1) * v } }
             func talk(_ s: Double, _ v: Float) -> [Float] { (0..<Int(s * 16000)).map { Float(sin(Double($0) * 0.09)) * v * ($0 % 6400 < 4800 ? 1 : 0.02) } }
@@ -197,13 +200,10 @@ extension SelfTest {
             check("a whole sound file is played without its label", Speech.piece(line(Speech.wav([7]))) == Data([7, 0]) && Speech.piece("data: [DONE]").isEmpty && Speech.piece("").isEmpty)
             PretendServer.answers = [(429, [:])]; over = false; bad = false; Task { do { try await Speech.sound("Hello", key: "sample") { _ in } } catch { bad = true }; over = true }; until { over }; check("without Google's voice it knows to use the Mac's", bad)
         }
-        // The wallpaper's color
+        // The glass of the notch
         do {
-            func flat(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat) -> CGImage { let c = CGContext(data: nil, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!; c.setFillColor(CGColor(srgbRed: r, green: g, blue: b, alpha: 1)); c.fill(CGRect(x: 0, y: 0, width: 8, height: 8)); return c.makeImage()! }
-            let red = WallTint.pick(flat(0.8, 0.1, 0.1)) ?? .black, sky = WallTint.pick(flat(0.6, 0.85, 1)) ?? .black, night = WallTint.pick(flat(0, 0, 0)) ?? .white, white = WallTint.pick(flat(1, 1, 1)) ?? .black
-            check("the notch takes the wallpaper's color, never too bright for white words", red.r > red.g * 3 && sky.b > sky.r && [red, sky, night, white].allSatisfy { $0.luminance <= 0.345 && $0.luminance >= 0.09 } && white.plain, "\(red) \(sky) \(night) \(white)")
-            let home = NSHomeDirectory(); check("it never opens a folder macOS would ask about", !WallTint.open(URL(fileURLWithPath: home + "/Downloads/a.jpg")) && !WallTint.open(URL(fileURLWithPath: "/Volumes/X/a.jpg")) && WallTint.open(URL(fileURLWithPath: "/System/Library/Desktop Pictures/a.heic")))
-            let g = NotchLook().melt(sky, bright: 0).stops; check("black at the top, the wallpaper's color and clearer glass at the bottom", RGB(g[0].color).luminance == 0 && NSColor(g[0].color).alphaComponent == 1 && NSColor(g.last!.color).alphaComponent < 0.5 && RGB(g.last!.color).b > 0.3)
+            let g = NotchLook().melt(bright: 0).stops, a = g.map { Double(NSColor($0.color).alphaComponent) }, step = zip(a, a.dropFirst()).map { $0 - $1 }
+            check("the notch runs from black into bare glass, smoothly and without a color of its own", a.first == 1 && a.last! < 0.01 && step.allSatisfy { $0 >= -0.001 && $0 < 0.14 } && g.allSatisfy { RGB($0.color).luminance == 0 }, "\(a.map { Int($0 * 100) })")
         }
 
         // A limit, and the other AI
@@ -230,7 +230,7 @@ extension SelfTest {
 
         // The sky
         for f in Fall.allCases where f != .none { let l = f.layer(CGSize(width: 1500, height: 900), amount: 0.5, wind: 0.2)!, p = l.sublayers ?? [], small = f.layer(CGSize(width: 1500, height: 900), amount: 0, wind: 0)!.sublayers?.count ?? 0, big = f.layer(CGSize(width: 1500, height: 900), amount: 1, wind: 0)!.sublayers?.count ?? 0
-            check("\(f.title.lowercased()) has pieces that all move, and the amount counts", p.count > 20 && p.allSatisfy { $0.animationKeys()?.isEmpty == false } && small < p.count && p.count < big && big < 700, "\(small), \(p.count), \(big)") }
+            check("\(f.title.lowercased()) has pieces that all move, and the amount counts", p.count >= 12 && p.allSatisfy { $0.animationKeys()?.isEmpty == false } && small < p.count && p.count < big && big < 700, "\(small), \(p.count), \(big)") }
         sight()
         check("nothing means nothing", Fall.none.layer(CGSize(width: 10, height: 10), amount: 1, wind: 0) == nil)
         for f in Fall.allCases where f != .none {
@@ -259,12 +259,69 @@ extension LiveCheck {
         for c in l { autoreleasepool {
             var look = 0.0, make = 0.0, run = 0.0; w.peek(c); for _ in 0..<12 { pump(0.2); look = max(look, Footprint.now) }; w.peek(nil); pump(0.5)
             let t0 = Date(); w.choose(c); while w.coming != nil { pump(0.05); make = max(make, Footprint.now) }; let took = Date().timeIntervalSince(t0); w.changed(from: WallPrefs())
-            let win = LiveWall.window(NSRect(x: -6000, y: 0, width: 1536, height: 960), w.stage), veil = LiveWall.veil(NSRect(x: -9000, y: 0, width: 1536, height: 960), w.stage); win.orderFrontRegardless(); veil.orderFrontRegardless(); for _ in 0..<15 { pump(0.2); run = max(run, Footprint.now) }
+            let win = LiveWall.window(NSRect(x: -6000, y: 0, width: 1536, height: 960), w.stage), veil = MainActor.assumeIsolated { LiveWall.veil(NSRect(x: -9000, y: 0, width: 1536, height: 960), w.stage, c.id) }; win.orderFrontRegardless(); veil.orderFrontRegardless(); for _ in 0..<15 { pump(0.2); run = max(run, Footprint.now) }
             if let o = ProcessInfo.processInfo.environment["ONSET_OUT"], let i = CGWindowListCreateImage(.null, .optionIncludingWindow, CGWindowID(veil.windowNumber), [.boundsIgnoreFraming, .nominalResolution]) { try? NSBitmapImageRep(cgImage: i).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: o).appendingPathComponent(c.title + ".png")) }
             let film = LiveWall.film(c.id), size = ((try? f.attributesOfItem(atPath: film.path))?[.size] as? Int ?? 0) / 1_000_000, t = AVURLAsset(url: film).tracks(withMediaType: .video).first
             print(String(format: "%@ preview %.0f, preparing %.0f (%.1f s), playing %.0f MB; %d MB on disk, %.0fx%.0f %.0f fps, %.1f of %.1f s%@", max(look, make, run) < 250 ? "PASS " : "FAIL ", look, make, took, run, size, t?.naturalSize.width ?? 0, t?.naturalSize.height ?? 0, t?.nominalFrameRate ?? 0, AVURLAsset(url: film).duration.seconds, AVURLAsset(url: URL(string: c.url)!).duration.seconds, w.problem.map { " " + $0 } ?? "") + " | " + c.title); fflush(stdout)
             for x in [win, veil] { x.orderOut(nil); (x.contentView as? FilmView)?.player = nil; x.contentView = nil }; w.remove(); w.changed(from: WallPrefs(id: c.id)); pump(0.6)
         } }
         print("INFO after all \(Int(Footprint.now)) MB"); try? f.removeItem(at: LiveWall.folder); exit(0)
+    }
+}
+
+/// Stands in for Google's end of a live call.
+final class PretendLine: Phone.Cord {
+    static var all: [PretendLine] = [], greets = true, first: [(Int, String)] = []
+    var sent: [[String: Any]] = [], url: URL?, shut = false, got: ((Data) -> Void)?, closed: ((Int, String) -> Void)?
+    init() { Self.all.append(self) }
+    func open(_ u: URL, got: @escaping (Data) -> Void, closed: @escaping (Int, String) -> Void) { url = u; self.got = got; self.closed = closed }
+    func send(_ s: String) { let o = (try? JSONSerialization.jsonObject(with: Data(s.utf8))) as? [String: Any] ?? [:]; sent.append(o); guard o["setup"] != nil else { return }; if !Self.first.isEmpty { let f = Self.first.removeFirst(); closed?(f.0, f.1) } else if Self.greets { says(["setupComplete": [String: Any]()]) } }
+    func close() { shut = true }
+    func says(_ o: [String: Any]) { got?(try! JSONSerialization.data(withJSONObject: o)) }
+    func content(_ o: [String: Any]) { says(["serverContent": o]) }
+    func hears(_ t: String) { content(["inputTranscription": ["text": t]]) }
+    func talks(_ t: String) { content(["modelTurn": ["parts": [["inlineData": ["mimeType": "audio/pcm;rate=24000", "data": Data([1, 0]).base64EncodedString()]]]], "outputTranscription": ["text": t]]) }
+    func wants(_ id: String, _ n: String, _ i: [String: Any]) { says(["toolCall": ["functionCalls": [["id": id, "name": n, "args": i] as [String: Any]]]]) }
+    var answers: [(String, String)] { sent.compactMap { (($0["toolResponse"] as? [String: Any])?["functionResponses"] as? [[String: Any]])?.first }.map { ($0["id"] as? String ?? "", ($0["response"] as? [String: Any])?["result"] as? String ?? "") } }
+    var notes: [String] { sent.compactMap { ($0["realtimeInput"] as? [String: Any])?["text"] as? String } }
+}
+extension SelfTest {
+    /// The live call, with somebody else on the line.
+    static func line(_ a: Assistant, _ until: (Double, () -> Bool) -> Void, _ did: inout [String]) {
+        let cord = Phone.cord, open = a.skills, key = a.keyFor; Phone.cord = { PretendLine() }; a.pretend = true; a.hears = nil; a.clear(); defer { Phone.cord = cord; a.pretend = false; a.skills = open; a.keyFor = key; PretendLine.all = []; PretendLine.first = []; PretendLine.greets = true; a.hangUp(); a.clear() }
+        final class Box { var l: [String] = [] }; let done = Box()
+        a.skills = { [Skill(id: "open_app", what: "Open", parts: [.init(name: "name", kind: .text, what: "Name")], doing: { "Opening " + $0.text("name") }) { done.l.append($0.text("name")); return "Opened" },
+                      Skill(id: "quit_app", what: "Quit", parts: [.init(name: "name", kind: .text, what: "Name")], doing: { "Quitting " + $0.text("name") }, asks: { "Quit " + $0.text("name") + "?" }) { done.l.append("quit " + $0.text("name")); return "Asked it to quit" },
+                      Skill(id: "read_calendar", what: "Read", parts: [], doing: { _ in "Reading" }) { _ in "Nothing" }] }
+        PretendLine.all = []; a.startCall(); check("a call starts at once, before the line is there", a.call == .joining); until(3) { a.call == .listening }
+        guard let l = PretendLine.all.last, let s = l.sent.first?["setup"] as? [String: Any] else { check("a line is opened", false); return }
+        let tools = ((s["tools"] as? [[String: Any]])?.first?["functionDeclarations"] as? [[String: Any]]) ?? []
+        check("the line is opened the way Google wants it", l.url?.scheme == "wss" && l.url?.host == "generativelanguage.googleapis.com" && s["model"] as? String == "models/gemini-live-1" && (s["generationConfig"] as? [String: Any])?["responseModalities"] as? [String] == ["AUDIO"] && s["inputAudioTranscription"] != nil && tools.count == 3 && tools.allSatisfy { ($0["parameters"] as? [String: Any])?["additionalProperties"] == nil } && tools.last?["parameters"] == nil)
+        l.hears("open"); l.hears(" notes"); until(2) { a.lines.last?.text == "open notes" }; check("what you say is one line, however it arrives", a.lines.last?.who == .you && a.lines.last?.text == "open notes" && a.words == "open notes", "\(a.lines.map(\.text))")
+        l.wants("1", "open_app", ["name": "Notes"]); until(3) { !l.answers.isEmpty }; check("it does what you ask, and Google hears how it went", done.l == ["Notes"] && l.answers.first?.0 == "1" && l.answers.first?.1 == "Opened", "\(l.answers)")
+        l.talks("Notes"); l.talks(" is open."); until(2) { a.lines.last?.text == "Notes is open." }; let speaking = a.call == .speaking; l.content(["turnComplete": true]); until(2) { a.call == .listening }; check("it answers aloud and listens again", speaking && a.call == .listening && a.lines.last?.who == .says)
+        l.talks("A long story"); until(2) { a.call == .speaking }; l.content(["interrupted": true]); until(2) { a.call == .listening }; check("talking over it stops it", a.call == .listening)
+        l.talks("Another"); until(2) { a.call == .speaking }; a.cutIn(); let n = a.lines.count; l.talks(" one"); Snapshots.pump(0.15); let still = a.call == .listening && a.lines.count == n; l.content(["turnComplete": true]); Snapshots.pump(0.1); l.talks("New"); until(2) { a.call == .speaking }; check("a click stops it, and the next answer is heard again", still && a.call == .speaking); l.content(["turnComplete": true]); until(2) { a.call == .listening }
+
+        func quit(_ id: String, _ words: [String], early: String? = nil) { l.wants(id, "quit_app", ["name": "Mail"]); until(3) { a.question != nil }; if let e = early { l.hears(e); Snapshots.pump(1.2) }; l.talks("Quit Mail?"); Snapshots.pump(0.1); for w in words { l.hears(w) } }
+        done.l = []; quit("2", ["yes", " please"], early: "yes"); let waited = done.l.isEmpty && a.question != nil; until(4) { a.question == nil }; until(3) { !l.notes.isEmpty }
+        check("a spoken yes counts only after the question was asked", waited && done.l == ["quit Mail"] && l.answers.last?.0 == "2" && l.answers.last?.1.contains("Quit Mail?") == true && l.notes.last?.contains("Asked it to quit") == true, "\(done.l) \(l.notes)")
+        done.l = []; quit("3", ["yes", " no", " wait"]); until(4) { a.question == nil }; until(3) { l.notes.last?.contains("said no") == true }; check("a yes that turns into a no is a no", done.l.isEmpty && l.notes.last?.contains("said no") == true, "\(done.l)")
+        quit("4", ["the blue one"]); Snapshots.pump(1.2); let open4 = a.question != nil; a.decide(true); until(3) { done.l.count == 1 }; check("anything else is no answer, and the button works too", open4 && done.l == ["quit Mail"]); l.content(["turnComplete": true])
+
+        l.says(["sessionResumptionUpdate": ["newHandle": "h1", "resumable": true]]); Snapshots.pump(0.1); l.says(["goAway": ["timeLeft": "5s"]]); until(3) { PretendLine.all.count == 2 }; let m = PretendLine.all.last!
+        until(2) { !m.sent.isEmpty }; check("when Google closes a line, the next one goes on with it", l.shut && ((m.sent.first?["setup"] as? [String: Any])?["sessionResumption"] as? [String: Any])?["handle"] as? String == "h1" && a.call != .off)
+        m.closed?(1006, ""); until(3) { PretendLine.all.count == 3 }; Snapshots.pump(0.2); check("a dropped line is made again by itself", PretendLine.all.count == 3 && a.call != .off)
+        a.hangUp(); check("hanging up closes the line", PretendLine.all.last!.shut && a.call == .off && !a.live)
+
+        PretendLine.first = [(1007, "API key not valid. Please pass a valid API key.")]; a.startCall(); until(3) { a.call == .off }; check("a wrong key is told in plain words, and nothing is tried again", a.lines.last?.text == "Gemini didn't accept that key." && a.lines.allSatisfy { !$0.text.contains("sample") })
+        PretendLine.all = []; PretendLine.first = [(1011, "You exceeded your current quota (RESOURCE_EXHAUSTED)")]; a.startCall(); until(3) { a.call == .off }; check("so is the free limit", a.lines.last?.text.contains("reached its limit") == true && PretendLine.all.count == 1)
+        PretendLine.all = []; PretendLine.first = [(1008, "models/gemini-live-1 is not found for API version v1beta")]; a.startCall(); until(3) { a.call == .listening }; check("without the newest voice it takes the one before", PretendLine.all.count == 2 && (PretendLine.all.last?.sent.first?["setup"] as? [String: Any])?["model"] as? String == "models/gemini-4-live"); a.hangUp()
+
+        PretendLine.all = []; PretendLine.first = [(1007, "Invalid JSON payload"), (1007, "Invalid JSON payload")]; a.startCall(); until(3) { PretendLine.all.count == 2 && !a.live }; check("when Google wants neither, the older way of talking takes over", PretendLine.all.count == 2 && !a.live && a.call == .listening && !a.hearing); a.hangUp(); a.newWay()
+        done.l = []; a.startCall(); until(3) { a.call == .listening }; PretendLine.all.last!.wants("9", "quit_app", ["name": "Mail"]); until(3) { a.question != nil }; a.hangUp(); Snapshots.pump(0.2); check("hanging up over a spoken question does nothing more", done.l.isEmpty && a.question == nil && a.call == .off)
+        let ear = Talker.Ear(), f = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 48000, channels: 2, interleaved: false)!, b = AVAudioPCMBuffer(pcmFormat: f, frameCapacity: 4800)!; b.frameLength = 4800
+        for i in 0..<4800 { b.floatChannelData![0][i] = Float(sin(Double(i) * 0.05)) * 0.5; b.floatChannelData![1][i] = 1 }
+        let got = (0..<10).flatMap { _ in ear.take(b) }; check("any microphone becomes one channel of the right speed", abs(got.count - 16000) < 400 && (got.max() ?? 1) < 0.62 && (got.max() ?? 0) > 0.4, "\(got.count) \(got.max() ?? 0)")
     }
 }

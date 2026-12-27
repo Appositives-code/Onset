@@ -139,7 +139,7 @@ final class KeyPanel: NSPanel {
 /// The shared look of Onset's floating panels.
 struct PanelBack: ViewModifier {
     @ObservedObject var prefs = Prefs.shared; var corner: CGFloat = 20
-    func body(content: Content) -> some View { content.foregroundStyle(.white).tint(Theme.accent).background { SkinFill(skin: prefs.launch.skin, corner: corner) }.clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous)).overlay { if !(prefs.launch.skin.finish.glass && Glass.native != nil) { RoundedRectangle(cornerRadius: corner, style: .continuous).strokeBorder(.white.opacity(0.12)) } } }
+    func body(content: Content) -> some View { content.foregroundStyle(.white).tint(Theme.accent).background { SkinFill(skin: prefs.launch.skin, corner: corner) }.clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous)).overlay { if !(prefs.launch.skin.finish.glass && Glass.native != nil) { RoundedRectangle(cornerRadius: corner, style: .continuous).strokeBorder(.white.opacity(0.12)).allowsHitTesting(false) } } }
 }
 final class ClipWindow: ObservableObject {
     static let shared = ClipWindow()

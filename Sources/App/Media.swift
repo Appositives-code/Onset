@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 final class Media: ObservableObject {
@@ -11,8 +12,10 @@ final class Media: ObservableObject {
     @Published var tint = Theme.accent
     /// What the waves and the song line are drawn in: the accent, or the color of the cover for those who switched that on.
     var shade: Color { Prefs.shared.look.coverGlow ? tint : Theme.accent }
-    private var elapsed = 0.0, stamp = Date(), speed = 0.0
-    private var proc: Process?, buffer = Data(), stopping = false, failures = 0
+    /// The song jumped, stopped or started, so anything that runs in time with it has to look again.
+    let moved = PassthroughSubject<Void, Never>()
+    private var elapsed = 0.0, stamp = Date(), speed = 0.0, told: (Double?, Double?)?
+    private var proc: Process?, buffer = Data(), stopping = false, failures = 0, late: DispatchWorkItem?
 
     var position: Double {
         let p = elapsed + (playing ? Date().timeIntervalSince(stamp) * (speed == 0 ? 1 : speed) : 0)
@@ -60,29 +63,34 @@ final class Media: ObservableObject {
     func apply(_ o: [String: Any]) {
         last = o
         guard let title = o["title"] as? String, !title.isEmpty, Self.follows(o["bundle"] as? String ?? "", only: Prefs.shared.mediaFrom) else {
-            withAnimation(Theme.spring) { track = nil; playing = false; art = nil }
+            late?.cancel(); late = nil; withAnimation(Theme.spring) { track = nil; playing = false; art = nil }
             return
         }
         let t = Track(key: o["track"] as? String ?? title, title: title, artist: o["artist"] as? String ?? "",
                       album: o["album"] as? String ?? "", bundle: o["bundle"] as? String ?? "")
         let changed = t.key != track?.key
-        elapsed = o["elapsedtime"] as? Double ?? 0
-        stamp = (o["timestamp"] as? Double).map { Date(timeIntervalSince1970: $0) } ?? Date()
+        let before = position, went = playing, says = (o["elapsedtime"] as? Double, o["timestamp"] as? Double), isOn = o["playing"] as? Bool ?? false
         speed = o["playbackrate"] as? Double ?? 1
-        duration = o["duration"] as? Double ?? 0
-        let isOn = o["playing"] as? Bool ?? false
+        if duration != o["duration"] as? Double ?? 0 { duration = o["duration"] as? Double ?? 0 }
+        // Some players say nothing new about the time when they pause or go on. The song then simply stands still, or goes on from where it was.
+        if !changed, let t = told, t == says { elapsed = before; stamp = Date() } else { elapsed = says.0 ?? 0; stamp = says.1.map { min(Date(), Date(timeIntervalSince1970: $0)) } ?? Date() }
+        told = says; defer { if changed || went != isOn || abs(position - before) > 0.06 { moved.send() } }
         withAnimation(Theme.spring) {
             if t != track { track = t }
             if isOn != playing { playing = isOn }
             if let b = o["art"] as? String, let data = Data(base64Encoded: b), let img = NSImage(data: data) {
                 art = img.compact(800); tint = img.vividColor() ?? Theme.accent
-            } else if changed { art = nil; tint = Theme.accent }
+                late?.cancel(); late = nil
+            } else if changed {
+                // A player often names the next song before it has its cover. The old cover waits for it, so nothing flashes.
+                late?.cancel(); let w = DispatchWorkItem { [weak self] in withAnimation(Theme.spring) { self?.art = nil; self?.tint = Theme.accent } }; late = w; DispatchQueue.main.asyncAfter(deadline: .now() + (art == nil ? 0 : 1.2), execute: w)
+            }
         }
     }
     enum Command: Int32 { case toggle = 2, next = 4, previous = 5, shuffle = 6, repeats = 7, back15 = 12, ahead15 = 13 }
     func send(_ c: Command) { guard !Hush.on else { return }; _ = onset_media_command(c.rawValue) }
     func openPlayer() { if let b = track?.bundle, let u = NSWorkspace.shared.urlForApplication(withBundleIdentifier: b) { NSWorkspace.shared.openApplication(at: u, configuration: .init()) } }
-    func seek(_ s: Double) { elapsed = s; stamp = Date(); if !Hush.on { onset_media_seek(s) }; objectWillChange.send() }
+    func seek(_ s: Double) { elapsed = s; stamp = Date(); if !Hush.on { onset_media_seek(s) }; objectWillChange.send(); moved.send() }
 }
 
 extension NSImage {

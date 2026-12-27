@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import CoreAudio
 import SwiftUI
 import UniformTypeIdentifiers
@@ -11,29 +12,34 @@ final class Lyrics: ObservableObject {
     @Published private(set) var now: Int?
     /// The words came from a file of yours.
     @Published private(set) var own = false
-    private var timer: Timer?, key = "", saved: [String: [Lyric]] = [:]
+    /// The words of a song that just began are still on their way.
+    @Published private(set) var looking = false
+    private var timer: Timer?, soon: DispatchSourceTimer?, watch: AnyCancellable?, key = "", saved: [String: [Lyric]] = [:]
     var line: String? { now.flatMap { lines.indices.contains($0) ? lines[$0].text : nil }.flatMap { $0.isEmpty ? nil : $0 } }
     /// Seconds the words are moved for this song. More means sooner.
     var shift: Double { Tools.shared.monitor.lyricShift[key] ?? 0 }
     /// Where the song is, as far as its words are concerned.
     var position: Double { Media.shared.position + 0.15 + shift }
-    func start() { guard timer == nil else { return }; timer = Timer.scheduledTimer(withTimeInterval: 0.35, repeats: true) { [weak self] _ in self?.tick() }; timer?.tolerance = 0.08 }
-    func stop() { timer?.invalidate(); timer = nil; lines = []; now = nil; key = ""; own = false }
-    func preview(_ l: [Lyric], _ i: Int) { lines = l; now = i }
-    func nudge(_ by: Double) { guard !key.isEmpty else { return }; var m = Tools.shared.monitor.lyricShift; if m.count > 300 { m = [:] }; let v = ((m[key] ?? 0) + by) * 100; m[key] = v.rounded() == 0 ? nil : v.rounded() / 100; Tools.shared.monitor.lyricShift = m; objectWillChange.send() }
+    func start() { guard timer == nil else { return }; timer = Timer.scheduledTimer(withTimeInterval: 0.35, repeats: true) { [weak self] _ in self?.tick() }; timer?.tolerance = 0.08; watch = Media.shared.moved.receive(on: DispatchQueue.main).sink { [weak self] in self?.tick() } }
+    func stop() { timer?.invalidate(); timer = nil; soon?.cancel(); soon = nil; watch = nil; looking = false; lines = []; now = nil; key = ""; own = false }
+    func preview(_ l: [Lyric], _ i: Int?) { key = Media.shared.track.map { $0.title + "\n" + $0.artist } ?? ""; looking = false; lines = l; now = i; if timer != nil { tick() } }
+    func nudge(_ by: Double) { guard !key.isEmpty else { return }; var m = Tools.shared.monitor.lyricShift; if m.count > 300 { m = [:] }; let v = ((m[key] ?? 0) + by) * 100; m[key] = v.rounded() == 0 ? nil : v.rounded() / 100; Tools.shared.monitor.lyricShift = m; objectWillChange.send(); Media.shared.moved.send() }
     /// Looks again, after a file was added.
     func again() { saved[key] = nil; key = "" }
     private func tick() {
-        let m = Media.shared; guard let t = m.track, !t.title.isEmpty else { if !lines.isEmpty { lines = []; now = nil }; key = ""; return }
+        let m = Media.shared; guard let t = m.track, !t.title.isEmpty else { if !lines.isEmpty { lines = []; now = nil }; if looking { looking = false }; key = ""; return }
         let k = t.title + "\n" + t.artist
         if k != key {
-            key = k; lines = []; now = nil; own = false; let length = m.duration
+            key = k; lines = []; now = nil; own = false; looking = true; let length = m.duration
             DispatchQueue.global(qos: .utility).async { let mine = LyricFiles.find(t); DispatchQueue.main.async {
                 guard self.key == k else { return }
-                if let mine { self.lines = mine; self.own = true } else if let l = self.saved[k] { self.lines = l } else if !t.artist.isEmpty { self.find(t, length, k) }
+                if let mine { self.lines = mine; self.own = true } else if let l = self.saved[k] { self.lines = l } else if !t.artist.isEmpty, Tools.shared.monitor.lyricsOnline { self.find(t, length, k); return }; self.looking = false; self.tick()
             } }
         }
-        guard !lines.isEmpty else { return }; let i = Lyric.index(lines, at: position); if i != now { withAnimation(.easeOut(duration: 0.25)) { now = i } }
+        soon?.cancel(); soon = nil; guard !lines.isEmpty else { return }; let at = position, i = Lyric.index(lines, at: at); if i != now { withAnimation(.easeOut(duration: 0.25)) { now = i } }
+        // The next line comes at its own moment, not at the next look.
+        let n = (i ?? -1) + 1; guard m.playing, lines.indices.contains(n), lines[n].at - at < 0.5 else { return }
+        let s = DispatchSource.makeTimerSource(flags: .strict, queue: .main); s.schedule(deadline: .now() + max(0.001, lines[n].at - at + 0.002), leeway: .milliseconds(2)); s.setEventHandler { [weak self] in self?.tick() }; soon = s; s.resume()
     }
     /// LRCLIB is a free, open lyrics library. It is sent the title, artist, album and length, and nothing about you.
     private func find(_ t: Media.Track, _ length: Double, _ k: String) {
@@ -42,8 +48,8 @@ final class Lyrics: ObservableObject {
         var r = URLRequest(url: u, timeoutInterval: 12); r.setValue("Onset (Mac app)", forHTTPHeaderField: "User-Agent")
         URLSession.shared.dataTask(with: r) { d, p, _ in
             let code = (p as? HTTPURLResponse)?.statusCode, s = d.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }?["syncedLyrics"] as? String ?? "", l = Lyric.parse(s)
-            DispatchQueue.main.async { guard code == 200 || code == 404 else { DispatchQueue.main.asyncAfter(deadline: .now() + 20) { if self.key == k { self.key = "" } }; return } // no answer, so ask again soon
-                if self.saved.count > 60 { self.saved = [:] }; self.saved[k] = l; if self.key == k { self.lines = l } }
+            DispatchQueue.main.async { guard code == 200 || code == 404 else { if self.key == k { self.looking = false }; DispatchQueue.main.asyncAfter(deadline: .now() + 20) { if self.key == k { self.key = "" } }; return } // no answer, so ask again soon
+                if self.saved.count > 60 { self.saved = [:] }; self.saved[k] = l; if self.key == k { self.lines = l; self.looking = false; self.tick() } }
         }.resume()
     }
 }
@@ -95,8 +101,9 @@ struct SungText: View {
     let l: Lyric, next: Double?, size: CGFloat
     @ObservedObject var m = Media.shared
     var body: some View {
-        TimelineView(.periodic(from: .now, by: m.playing ? 0.1 : 60)) { _ in
-            let n = l.sung(Lyrics.shared.position, next: next), i = l.text.index(l.text.startIndex, offsetBy: n)
+        TimelineView(.periodic(from: .now, by: m.playing && !l.words.isEmpty ? 0.1 : 60)) { _ in
+            // Without a time for each word the whole line lights up. A guess would be out of time.
+            let n = l.words.isEmpty ? l.text.count : l.sung(Lyrics.shared.position, next: next), i = l.text.index(l.text.startIndex, offsetBy: n)
             (Text(l.text[..<i]).foregroundColor(Theme.ink) + Text(l.text[i...]).foregroundColor(Theme.ink.opacity(0.45))).font(.system(size: size, weight: .bold))
         }.accessibilityElement(children: .ignore).accessibilityLabel(l.text)
     }
@@ -135,7 +142,7 @@ struct LyricsView: View {
                 else { Text(x.text.isEmpty ? "♪" : x.text).font(.system(size: 13, weight: i == l.now ? .bold : .medium)).foregroundStyle(Theme.ink.opacity(i == l.now ? 1 : 0.4)) }
             }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle()).onTapGesture { Media.shared.seek(x.at - l.shift) }.id(i)
         } }.padding(.vertical, 40) }.onChange(of: l.now) { _, i in if let i { withAnimation(.easeOut(duration: 0.3)) { r.scrollTo(i, anchor: .center) } } }.onAppear { if let i = l.now { r.scrollTo(i, anchor: .center) } } }
-            .contextMenu { Button("Words sooner") { l.nudge(0.25) }; Button("Words later") { l.nudge(-0.25) }; Divider(); Button("Use my own file…") { LyricFiles.choose() } } }
+            .contextMenu { Button("Words sooner") { l.nudge(0.1) }; Button("Words later") { l.nudge(-0.1) }; Divider(); Button("Use my own file…") { LyricFiles.choose() } } }
     }
 }
 

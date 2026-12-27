@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Press the shortcut, say or type what you want, and it happens.
+/// Press the shortcut, say what you want, and it happens. With Gemini it is a spoken conversation from the start. Ollama can't listen or speak, so there you type.
 final class Assistant: ObservableObject {
     static let shared = Assistant()
     struct Line: Identifiable, Equatable { enum Who { case you, does, says, wrong }; let id = UUID(); let who: Who; var text: String }
@@ -15,12 +15,17 @@ final class Assistant: ObservableObject {
     private var talk: [[String: Any]] = [], system = "", with = ("", ""), looked = false, key: (Maker, String)?
     private let ear = Hearing.shared
     /// Where a call stands. Off, the assistant only answers in writing.
-    enum Call { case off, listening, thinking, speaking }
+    enum Call { case off, joining, listening, thinking, speaking }
     @Published private(set) var call = Call.off
     @Published private(set) var muted = false
     /// How loud you are, from 0 to 1, for the light.
     @Published private(set) var level: CGFloat = 0
     private var heardAt = Date(); private let voice = Voice()
+    // The live call: one open line, and one engine for the microphone and the speaker.
+    private var phone: Phone?, talker: Talker?, yours: UUID?, theirs: UUID?, spoke = "", asked = false, whole = true, drop = false, steps: Task<Void, Never>?, withdrawn: Set<String> = [], judge: DispatchWorkItem?, pause: DispatchWorkItem?, watch: Timer?, last: String?, asking: ((String) -> Void)?, oldWay = false
+    var live: Bool { phone != nil }
+    /// For checks: a live call without a microphone or a speaker.
+    var pretend = false
     init() { let k: () async -> String? = { [weak self] in await self?.secret(.gemini) }; ear.key = k; voice.key = k }
     /// Speaking needs Google, which does the listening and the talking.
     var speaks: Bool { prefs.ready && (prefs.maker.speaks || hears != nil) }
@@ -36,15 +41,15 @@ final class Assistant: ObservableObject {
     func toggle() { panel == nil ? show() : hide() }
     func show() {
         guard panel == nil else { return }; if Date().timeIntervalSince(closed) > 300, !busy { clear() }
-        let p = KeyPanel.make(Self.size, AssistantView()); p.hasShadow = false; p.onClose = { [weak self] in if self?.call == .off { self?.hide() } }; p.onKey = { [weak self] e in guard let self else { return false }; if self.call != .off { if e.keyCode == 53 { self.hangUp(); return true }; if e.keyCode == 49 { self.cutIn(); return true }; return false }; guard e.keyCode == 53 else { return false }; if self.question != nil { self.decide(false) } else if self.busy { self.stop() } else { self.hide() }; return true }
-        panel = p; p.makeKeyAndOrderFront(nil)
+        let p = KeyPanel.make(Self.size, AssistantView()); p.hasShadow = false; p.onClose = { [weak self] in if self?.call == .off { self?.hide() } }; p.onKey = { [weak self] e in guard let self else { return false }; if self.call != .off { if e.keyCode == 53 { self.hangUp(); return true }; if e.keyCode == 49 { self.cutIn(); return true }; return false }; if self.speaks, [36, 49].contains(e.keyCode) { self.startCall(); return true }; guard e.keyCode == 53 else { return false }; if self.question != nil { self.decide(false) } else if self.busy { self.stop() } else { self.hide() }; return true }
+        panel = p; p.makeKeyAndOrderFront(nil); if speaks { startCall() }
     }
-    func hide() { let p = panel; panel = nil; p?.onClose = nil; p?.orderOut(nil); closed = Date(); listen(false); endCall() }
+    func hide() { let p = panel; panel = nil; p?.onClose = nil; p?.orderOut(nil); closed = Date(); endCall() }
     /// Makes room for the app the assistant is about to type in. A call comes back by itself.
     func stepAside() { guard call != .off, let p = panel else { hide(); return }; p.orderOut(nil); DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in if let self, self.panel === p, self.call != .off { p.orderFrontRegardless() } } }
-    func clear() { stop(); lines = []; talk = []; looked = false; words = "" }
+    func clear() { stop(); lines = []; talk = []; looked = false; words = ""; last = nil }
     func stop() { decide(false); work?.cancel(); work = nil; busy = false }
-    func decide(_ yes: Bool) { if question != nil, call == .speaking || call == .listening { voice.stop(); ear.stop(); hearing = false; level = 0; words = ""; call = .thinking }; let a = answer; answer = nil; question = nil; a?.resume(returning: yes) }
+    func decide(_ yes: Bool) { judge?.cancel(); if question != nil, call == .speaking || call == .listening { quiet(); voice.stop(); ear.stop(); hearing = false; level = 0; words = ""; call = .thinking }; let a = answer; answer = nil; question = nil; a?.resume(returning: yes) }
 
     // MARK: Connecting
 
@@ -79,7 +84,7 @@ final class Assistant: ObservableObject {
     }
     func send(_ s: String? = nil) {
         let q = (s ?? words).trimmingCharacters(in: .whitespacesAndNewlines); guard !q.isEmpty, !busy, prefs.ready else { return }
-        listen(false); words = ""; lines.append(Line(who: .you, text: q)); busy = true
+        words = ""; lines.append(Line(who: .you, text: q)); busy = true
         work = Task { @MainActor [weak self] in await self?.turn(q) }
     }
     @MainActor private func turn(_ q: String) async {
@@ -105,7 +110,7 @@ final class Assistant: ObservableObject {
         do {
             let i = try s.check(c.input)
             // Words from a calendar or a file name may come from a stranger, so after reading them a website opens only with your yes.
-            if let q = s.asks(i) ?? (looked && ["open_website", "search_web"].contains(s.id) ? s.doing(i) + "?" : nil) { if panel == nil, !KeyTap.quiet { show() }; guard await withCheckedContinuation({ answer = $0; question = q; tell(q) }) else { lines.append(Line(who: .does, text: "Not done: " + s.doing(i))); return ("The person said no", true) } }
+            if let q = s.asks(i) ?? (looked && ["open_website", "search_web"].contains(s.id) ? s.doing(i) + "?" : nil) { if panel == nil, !KeyTap.quiet { show() }; guard await withCheckedContinuation({ answer = $0; question = q; spoke = ""; asked = false; tell(q) }) else { lines.append(Line(who: .does, text: "Not done: " + s.doing(i))); return ("The person said no", true) } }
             lines.append(Line(who: .does, text: s.doing(i))); let out = try await s.run(i); if ["read_calendar", "find_files"].contains(s.id) { looked = true }; return (out, false)
         } catch { let w = (error as? Skill.Wrong)?.said ?? error.localizedDescription; lines.append(Line(who: .wrong, text: w)); return (w, true) }
     }
@@ -114,17 +119,17 @@ final class Assistant: ObservableObject {
     // MARK: A call
 
     func startCall() {
-        guard call == .off, speaks, !KeyTap.quiet || hears != nil else { return }; if panel == nil, !KeyTap.quiet { show() }
-        listen(false); muted = false; words = ""; heardAt = Date(); call = busy ? .thinking : .listening; if call == .listening { hear() }
+        guard call == .off, speaks, !KeyTap.quiet || hears != nil || pretend else { return }; if panel == nil, !KeyTap.quiet { show(); return }
+        muted = false; words = ""; heardAt = Date(); if hears == nil, !oldWay { join(); return }; call = busy ? .thinking : .listening; if call == .listening { hear() }
     }
     /// Hangs up. The conversation can stay on show as text.
     func hangUp(keep: Bool = false) { if question != nil || busy, !keep { stop() }; endCall(); if !keep { hide() } }
-    private func endCall() { guard call != .off else { return }; call = .off; level = 0; words = ""; hearing = false; ear.stop(); voice.stop() }
-    func mute() { guard call != .off else { return }; muted.toggle(); if muted { ear.stop(); hearing = false; level = 0; words = "" } else { heardAt = Date(); if call == .listening { hear() } } }
+    private func endCall() { guard call != .off else { return }; leave(); call = .off; level = 0; words = ""; hearing = false; ear.stop(); voice.stop() }
+    func mute() { guard call != .off else { return }; muted.toggle(); if live { heardAt = Date(); if muted { level = 0; phone?.silent() }; return }; if muted { ear.stop(); hearing = false; level = 0; words = "" } else { heardAt = Date(); if call == .listening { hear() } } }
     /// A click on the light, or the space bar, stops the voice and listens.
-    func cutIn() { guard call == .speaking else { return }; voice.stop(); heardAt = Date(); call = .listening; hear() }
+    func cutIn() { guard call == .speaking else { return }; if live { quiet(); heardAt = Date(); call = .listening; return }; voice.stop(); heardAt = Date(); call = .listening; hear() }
     private func hear() {
-        guard call == .listening, !muted else { return }; words = ""
+        guard call == .listening, !muted, !live, !KeyTap.quiet || hears != nil else { return }; words = ""
         if let h = hears { h { [weak self] t in self?.caught(t) }; return }
         ear.start(heard: { [weak self] t in self?.words = t; self?.heardAt = Date() }, done: { [weak self] why in
             guard let self, self.call == .listening else { return }; self.hearing = false; self.level = 0
@@ -142,16 +147,69 @@ final class Assistant: ObservableObject {
         call = .thinking; send(q)
     }
     private func tell(_ t: String) {
-        guard call != .off else { return }; call = .speaking
+        if live { asking?(t); return }; guard call != .off else { return }; call = .speaking
         let after: () -> Void = { [weak self] in guard let self, self.call == .speaking else { return }; self.heardAt = Date(); self.call = .listening; DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { self.hear() } }
         if let s = says { s(t, after) } else { voice.say(t, then: after) }
     }
 
-    // MARK: Listening
+    // MARK: The live call
 
-    func listen(_ on: Bool) {
-        guard on != hearing else { return }; if !on { hearing = false; ear.stop(); return }; guard !KeyTap.quiet, speaks else { return }
-        ear.start(heard: { [weak self] in self?.words = $0 }, done: { [weak self] why in guard let self else { return }; self.hearing = false; if let w = why { self.lines.append(Line(who: .wrong, text: w)) } else { self.send() } }, began: { [weak self] in self?.hearing = true })
+    private static let spoken = """
+
+        This is a live spoken conversation, so talk the way people do: a sentence or two, warm, calm and precise, with a soft British accent when you speak English. Answer in the language they speak. Never read out links, symbols or lists.
+        When they ask for something to be done, do it at once and say in a few words that it is done. Don't announce what you are about to do.
+        """
+    private func join() {
+        call = .joining; whole = true; drop = false; withdrawn = []; yours = nil; theirs = nil; let l = skills(), p = Phone { [weak self] in self?.on($0) }; phone = p
+        if !pretend {
+            let t = Talker(); talker = t
+            // The microphone opens while the line is still being made, so nothing you say is missed.
+            t.heard = { [weak self, weak t] s, v in
+                guard let self, let t, self.talker === t, !self.muted, t.over || !t.playing else { return }; self.phone?.sound(s)
+                let v = self.call == .listening ? v : 0; if abs(v - self.level) > 0.03 || v == 0 && self.level != 0 { self.level = v }
+            }
+            t.began = { [weak self] in self?.hearing = true }; t.silent = { [weak self] in if let self, self.whole, self.call == .speaking { self.rest() } }
+            t.trouble = { [weak self] w in self?.fail(w) }; t.start()
+            let w = Timer(timeInterval: 10, repeats: true) { [weak self] _ in guard let self, self.live, self.call == .listening, Date().timeIntervalSince(self.heardAt) > 120 else { return }; self.fail(nil) }; w.tolerance = 3; RunLoop.main.add(w, forMode: .common); watch = w
+        }
+        Task { @MainActor [weak self] in guard let self else { return }; let k = await secret(.gemini); guard phone === p else { return }; guard let k else { fail("Your key is missing. Connect Gemini again."); return }; p.open(key: k, system: Self.intro() + Self.spoken, skills: l, handle: last) }
+    }
+    /// For checks: as if Google had never turned the live voice down.
+    func newWay() { oldWay = false }
+    /// Ends the call and says why. An open microphone shouldn't be forgotten, so silence ends it too.
+    private func fail(_ why: String?) { stop(); endCall(); lines.append(why.map { Line(who: .wrong, text: $0) } ?? Line(who: .does, text: "The call ended after two quiet minutes")) }
+    private func leave() { guard let p = phone else { return }; last = p.handle ?? last; phone = nil; p.close(); talker?.stop(); talker = nil; steps?.cancel(); steps = nil; judge?.cancel(); pause?.cancel(); watch?.invalidate(); watch = nil; asking = nil; if question != nil { decide(false) } }
+    /// Stops the voice. What still comes of the same answer isn't played.
+    private func quiet() { guard live else { return }; talker?.hush(); if !whole { drop = true } }
+    private func rest() { heardAt = Date(); words = ""; call = .listening }
+    private func write(_ t: String, _ who: Line.Who, _ id: inout UUID?) { if let i = id, let n = lines.lastIndex(where: { $0.id == i }) { lines[n].text += t } else { let l = Line(who: who, text: String(t.drop { $0 == " " })); id = l.id; lines.append(l) } }
+    private func on(_ e: Phone.Event) {
+        guard live else { return }
+        switch e {
+        case .ready: if call == .joining { rest() }
+        case .heard(let t):
+            heardAt = Date(); theirs = nil; write(t, .you, &yours); words = lines.last { $0.id == yours }?.text ?? t; if call == .thinking, steps == nil { call = .listening }
+            // Only what you say after the question was asked can answer it, and only once you have finished: "yes, no, wait" is a no.
+            if question != nil, asked { spoke += t; judge?.cancel(); let w = DispatchWorkItem { [weak self] in guard let self, self.question != nil else { return }; let s = self.spoke; if let y = Voice.yes(s) { self.decide(y) } }; judge = w; DispatchQueue.main.asyncAfter(deadline: .now() + 0.9, execute: w) }
+            else { pause?.cancel(); let w = DispatchWorkItem { [weak self] in guard let self, self.live, self.call == .listening else { return }; self.call = .thinking; self.level = 0; let w = DispatchWorkItem { [weak self] in if let self, self.live, self.call == .thinking, self.steps == nil { self.rest() } }; self.pause = w; DispatchQueue.main.asyncAfter(deadline: .now() + 9, execute: w) }; pause = w; DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: w) }
+        case .sound(let d): guard !drop else { return }; pause?.cancel(); whole = false; yours = nil; if question != nil { asked = true }; if call != .speaking { level = 0; call = .speaking }; talker?.play(d)
+        case .says(let t): if !drop { whole = false; yours = nil; write(t, .says, &theirs) }
+        case .cut: talker?.hush(); drop = false; whole = true; theirs = nil; if call == .speaking { rest() }
+        case .over: drop = false; whole = true; theirs = nil; yours = nil; if talker?.playing != true, call == .speaking || call == .thinking && steps == nil { rest() }
+        case .wants(let l):
+            drop = false; pause?.cancel(); yours = nil; theirs = nil; if question == nil { call = .thinking }; let all = skills(), before = steps
+            steps = Task { @MainActor [weak self] in await before?.value; for c in l { guard !Task.isCancelled, let self, self.live else { return }; await self.act(c, all) }; if !Task.isCancelled, let self, self.live { self.steps = nil } }
+        case .withdrew(let l): withdrawn.formUnion(l)
+        case .ended(let why): fail(why)
+        // Google offers no live voice to this account, so each question goes there on its own.
+        case .useOldWay: leave(); oldWay = true; rest(); hear()
+        }
+    }
+    @MainActor private func act(_ c: Wire.Call, _ l: [Skill]) async {
+        guard !withdrawn.contains(c.id), let p = phone else { return }; var early = false
+        asking = { [weak p] q in early = true; p?.answer(c, "Nothing has been done yet. Ask them exactly this, and nothing else: “\(q)” Onset itself listens for the yes or no and then tells you what happened, so don't use a tool for it again.") }
+        let (t, bad) = await perform(c, l); asking = nil; guard phone === p, !Task.isCancelled else { return }
+        if early { call = .thinking; p.note("Onset says: \(t). Tell them in a few words.") } else { p.answer(c, (bad ? "Failed: " : "") + t) }
     }
     /// Sample words for pictures and checks. Nothing is asked.
     func pose(_ l: [Line], busy b: Bool = false, question q: String? = nil, words w: String = "", call c: Call = .off, level v: CGFloat = 0) { lines = l; busy = b; question = q; words = w; call = c; level = v }
@@ -181,12 +239,13 @@ struct AssistantView: View {
             else { VStack(spacing: 0) {
                 HStack(spacing: 13) {
                     Orb(busy: a.busy || a.hearing)
-                    TextField("", text: $a.words, prompt: Text(a.hearing ? "Listening…" : a.lines.isEmpty ? "What should I do?" : "Anything else?").foregroundStyle(.white.opacity(0.6))).textFieldStyle(.plain).font(.system(size: 20, weight: .medium)).focused($typing).onSubmit { a.send() }.accessibilityLabel("What should I do?")
-                    if t.mind.ready { model }
-                    if a.speaks { button(a.hearing ? "waveform" : "mic.fill", a.hearing ? "Stop listening" : "Speak", a.hearing) { a.listen(!a.hearing) }; button("phone.fill", "Start a call", false) { a.startCall() } }
+                    if a.speaks { Text(a.lines.isEmpty ? "Talk to it" : "Call ended").font(.system(size: 20, weight: .medium)); Spacer(minLength: 0) }
+                    else { TextField("", text: $a.words, prompt: Text(a.lines.isEmpty ? "What should I do?" : "Anything else?").foregroundStyle(.white.opacity(0.6))).textFieldStyle(.plain).font(.system(size: 20, weight: .medium)).focused($typing).onSubmit { a.send() }.accessibilityLabel("What should I do?") }
+                    if t.mind.ready, !a.speaks { model }
+                    if a.speaks { button("gearshape", "Assistant settings", false) { a.hide(); MainWindow.shared.show(.assistant) }; button("mic.fill", "Talk", true) { a.startCall() } }
                     if a.busy { button("stop.fill", "Stop", false) { a.stop() } }
                 }.padding(.horizontal, 18).frame(height: 64)
-                if !t.mind.ready { line; connect } else if a.lines.isEmpty { line; ideas } else { line; list }
+                if !t.mind.ready { line; connect } else if !a.lines.isEmpty { line; list } else if !a.speaks { line; ideas }
                 if let q = a.question { ask(q) }
             }.background { GlassSheet(corner: 32, pool: 0.42) }.clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous)).shadow(color: .black.opacity(0.35), radius: 16, y: 8) }
             Spacer(minLength: 0)
@@ -225,12 +284,12 @@ struct AssistantPage: View {
     var body: some View {
         let m = t.mind
         Scroll {
-            Head(t: "Assistant", d: "Press a key, say what you want, and it happens.") { if m.ready { HStack(spacing: 8) { Button("Try it") { Assistant.shared.show() }; if m.maker.speaks { Button("Call") { Assistant.shared.startCall() }.buttonStyle(MainButton()) } } } }
+            Head(t: "Assistant", d: "Press a key, say what you want, and it happens.") { if m.ready { Button(m.maker.speaks ? "Talk" : "Try it") { Assistant.shared.show() }.buttonStyle(MainButton()) } }
             HStack(spacing: 12) { ForEach(Maker.real) { x in GlassTile(symbol: x.symbol, title: x.title, note: m.maker == x && m.ready ? "Connected" : x.note, on: m.maker == x && m.ready || pick == x) { pick = x; key = ""; said = nil } } }
             if pick != .none, pick != m.maker || !m.ready { join(pick) }
             if m.ready {
                 Panel {
-                    HStack { label("Model", "Larger ones understand more. Smaller ones are faster and cheaper."); Spacer(); Picker("Model", selection: $t.mind.model) { ForEach(m.models) { Text($0.name).tag($0.id) } }.labelsHidden().frame(maxWidth: 230) }
+                    HStack { label("Model", m.maker.speaks ? "Google's live voice answers by itself. This one steps in when that isn't offered to your account." : "Larger ones understand more. Smaller ones are faster and cheaper."); Spacer(); Picker("Model", selection: $t.mind.model) { ForEach(m.models) { Text($0.name).tag($0.id) } }.labelsHidden().frame(maxWidth: 230) }
                     Divider()
                     Toggle(isOn: Binding(get: { t.has(.assistant) }, set: { t.set(.assistant, $0) })) { label("Shortcut", "Opens the assistant from anywhere") }
                     if t.has(.assistant) { HStack { Text("Keys").font(.system(size: 13)); Spacer(); ShortcutField(value: Binding(get: { t.shortcuts["assistant.open"] }, set: { t.shortcuts["assistant.open"] = $0 })) } }
@@ -241,12 +300,12 @@ struct AssistantPage: View {
             Panel {
                 Group2("What it can do")
                 Text("Write emails and open them ready to send, write text where your cursor is, open and quit apps, websites and files, add events and read your calendar, save notes, set timers, control music, volume and dark mode, and run every Onset tool you have on.").font(.system(size: 13)).fixedSize(horizontal: false, vertical: true)
-                Divider(); Group2("Calls")
-                Text("Calls work with Gemini. Press the phone button to talk hands-free. It listens, does what you ask, answers aloud and listens again. Click the light or press Space to interrupt, and Escape to hang up. If Google's voice can't be reached, or its free limit is used up, macOS reads the answer.").font(.system(size: 13)).fixedSize(horizontal: false, vertical: true)
+                Divider(); Group2("Talking")
+                Text("With Gemini you only speak. It opens listening, answers as soon as you stop, and you can talk over it. Click the light or press Space to stop its voice, and Escape to hang up. Ollama can't listen or speak, so there you type.").font(.system(size: 13)).fixedSize(horizontal: false, vertical: true)
                 Divider(); Group2("Light on your Mac")
-                Text("Gemini and Ollama do the thinking, listening and speaking on their own computers. Onset only sends your question and does what comes back, so there is nothing to download, and it does nothing until you ask.").font(.system(size: 13)).fixedSize(horizontal: false, vertical: true)
+                Text("Gemini and Ollama do the thinking, listening and speaking on their own computers. Onset only passes the sound on and does what comes back, so there is nothing to download, and it does nothing until you ask.").font(.system(size: 13)).fixedSize(horizontal: false, vertical: true)
                 Divider(); Group2("Your privacy")
-                Text("It never sends an email, and asks before it quits an app or changes your calendar. What you ask, and what it looks up to answer, goes to the AI you chose, and only when you ask. When you speak, the recording goes to Google to be turned into words, and the answer goes there to be read aloud. Silence isn't sent, and Onset keeps no recordings. In a call the microphone listens until you hang up, and it hangs up by itself after two quiet minutes.").font(.system(size: 13)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text("It never sends an email, and asks before it quits an app or changes your calendar. What you ask, and what it looks up to answer, goes to the AI you chose. While you talk with Gemini, everything the microphone hears goes to Google, until you hang up or mute it, and it hangs up by itself after two quiet minutes. Onset keeps no recordings.").font(.system(size: 13)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }.onAppear { if !m.ready, t.mind.maker != .none { pick = t.mind.maker } }
     }

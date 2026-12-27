@@ -106,7 +106,7 @@ private struct SelectBar: View {
         VStack { Spacer(); HStack(spacing: 4) {
             ForEach(Capture.Mode.allCases, id: \.self) { m in Button { c.mode = m } label: { Label(m.title, systemImage: m.symbol).font(.system(size: 12, weight: c.mode == m ? .semibold : .regular)).padding(.horizontal, 10).padding(.vertical, 7).background(c.mode == m ? Theme.accent.opacity(0.35) : .clear, in: Capsule()).contentShape(Capsule()) }.buttonStyle(.plain) }
             Button { c.cancel() } label: { Image(systemName: "xmark").padding(8) }.buttonStyle(.plain).accessibilityLabel("Cancel")
-        }.foregroundStyle(.white).padding(5).background(Color(white: 0.07).opacity(0.94), in: Capsule()).overlay(Capsule().strokeBorder(.white.opacity(0.14))).padding(.bottom, 34) }.frame(maxWidth: .infinity, maxHeight: .infinity).environment(\.colorScheme, .dark)
+        }.foregroundStyle(.white).padding(5).background(Color(white: 0.07).opacity(0.94), in: Capsule()).overlay(Capsule().strokeBorder(.white.opacity(0.14)).allowsHitTesting(false)).padding(.bottom, 34) }.frame(maxWidth: .infinity, maxHeight: .infinity).environment(\.colorScheme, .dark)
     }
 }
 /// Draws the still picture, the chosen area and a magnifier.

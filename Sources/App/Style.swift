@@ -248,7 +248,7 @@ struct NotchLook: Codable, Equatable {
     var bend = false
     /// Turns the softer glass darker over something bright. How bright that is comes from a part of macOS that Apple hasn't opened to apps.
     var adapts = true
-    /// The lower part takes the wallpaper's color.
+    /// Not used any more. It tells settings from 3.0.7 and later from older ones, see `saved`.
     var tinted = true
     /// The hairline of light along the lower edge.
     var horizon = false
@@ -334,6 +334,6 @@ extension View {
     @ViewBuilder func onGlass(_ on: Bool) -> some View {
         if !on || Prefs.shared.look.face.finish.glass { self }
         else if !Effects.plain, #available(macOS 26.0, *) { glassEffect(.clear.interactive(), in: .capsule) }
-        else { background(Theme.ink.opacity(0.14), in: Capsule()).overlay(Capsule().strokeBorder(Theme.ink.opacity(0.16), lineWidth: 0.8)) }
+        else { background(Theme.ink.opacity(0.14), in: Capsule()).overlay(Capsule().strokeBorder(Theme.ink.opacity(0.16), lineWidth: 0.8).allowsHitTesting(false)) }
     }
 }

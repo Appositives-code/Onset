@@ -43,7 +43,7 @@ struct EventRow: View {
 
 struct LockPrefs: Codable, Equatable {
     /// The song on the Lock Screen: the time, the cover, the player and the words. Nothing else goes there.
-    var on = true, face = ClockFace.wide, words = true
+    var on = true, face = ClockFace.tall, words = true
     /// How the song stands there.
     var mode = LockMode.cover
     /// A person or thing on the cover stands in front of the clock, when the cover is the background.

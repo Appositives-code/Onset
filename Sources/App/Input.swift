@@ -86,7 +86,7 @@ private struct BannerView: View {
         VStack(spacing: 7) {
             Label(b.text, systemImage: b.symbol).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(.white)
             if b.fill > 0 { Capsule().fill(.white.opacity(0.15)).frame(width: 170, height: 4).overlay(alignment: .leading) { Capsule().fill(Theme.accent).frame(width: full ? 170 : 0, height: 4) }.id(b.text) }
-        }.padding(.horizontal, 20).padding(.vertical, 13).background(Color(white: 0.07).opacity(0.94), in: RoundedRectangle(cornerRadius: 16, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.white.opacity(0.12)))
+        }.padding(.horizontal, 20).padding(.vertical, 13).background(Color(white: 0.07).opacity(0.94), in: RoundedRectangle(cornerRadius: 16, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.white.opacity(0.12)).allowsHitTesting(false))
             .frame(width: 360, height: 90).onChange(of: b.text + "\(b.fill)", initial: true) { _, _ in full = false; if b.fill > 0 { withAnimation(.linear(duration: b.fill)) { full = true } } }
     }
 }

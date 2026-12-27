@@ -37,7 +37,7 @@ struct MusicPage: View {
             if m.track != nil { NotchStage { NowTab(space: space).frame(height: Island.page(.now)) } }
             Panel {
                 Text("Player").font(.headline)
-                Toggle("Follow music and video", isOn: $p.showMedia)
+                Toggle("Show music and video in the notch", isOn: $p.showMedia)
                 choice("Follow", $p.mediaFrom) { ForEach(players, id: \.0) { Text($0.1).tag($0.0) } }
                 Toggle("Color from the cover behind the player", isOn: $p.look.coverGlow)
                 if p.look.coverGlow, p.look.style == .custom { choice("Color", $p.look.player) { ForEach(PlayerLook.allCases) { Text($0.title).tag($0) } } }
@@ -58,6 +58,8 @@ struct MusicPage: View {
 
 struct LockPage: View {
     @ObservedObject var p = Prefs.shared
+    /// Onset draws the clock itself over a live wallpaper.
+    private var films: Bool { !Tools.shared.wall.id.isEmpty && Tools.shared.wall.lock }
     var body: some View {
         Scroll {
             Head(t: "Lock Screen")
@@ -77,13 +79,13 @@ struct LockPage: View {
                 Panel {
                     Group {
                         if p.lock.mode != .stage { Toggle(isOn: $p.lock.big) { label("Large cover", "A click on the cover does the same on the Lock Screen") } }
-                        if p.lock.mode == .photo {
-                            Toggle(isOn: $p.lock.depth) { label("Let the cover stand in front of the clock", "A person or thing on the cover overlaps the time a little. Skipped when it would hide it") }
+                        if p.lock.mode == .photo || films {
+                            Toggle(isOn: $p.lock.depth) { label("Depth", "Whoever or whatever stands out in the wallpaper or on the cover stands in front of the clock. Skipped when it would hide the time") }
                             HStack { Text("Clock").font(.system(size: 13)); Spacer(); ForEach(ClockFace.allCases) { f in
                                 Button { p.lock.face = f } label: { Text("9:41").font(f.font(17)).frame(width: 66, height: 34).background(Color.primary.opacity(p.lock.face == f ? 0.14 : 0.05), in: RoundedRectangle(cornerRadius: 9, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(p.lock.face == f ? Theme.accentDeep : .clear, lineWidth: 1.5)).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityLabel(f.title).accessibilityAddTraits(p.lock.face == f ? .isSelected : [])
                             } }
                         }
-                        Toggle(isOn: $p.lock.words) { label("Sing along", Tools.shared.has(.lyrics) ? "The line being sung fills in as it goes" : "Turn on Lyrics on the Music page first") }
+                        Toggle(isOn: $p.lock.words) { label("Sing along", Tools.shared.has(.lyrics) ? "The words move with the song" : "Turn on Lyrics on the Music page first") }
                     }
                 }.toggleStyle(Trailing())
                 Panel { HStack { label("Glass", p.lock.glass == .frosted ? "A deep blur with a thin bright rim" : Lens.ready ? "Uses a kind of macOS glass that Apple hasn't opened to apps. If macOS drops it, plain clear glass takes over" : "Needs macOS 26 to bend at the edges"); Spacer(); Segments("Glass", $p.lock.glass, CardGlass.allCases.map { ($0, $0.title) }) } }

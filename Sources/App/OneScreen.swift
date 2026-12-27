@@ -161,7 +161,7 @@ struct KeepOffCard: View {
             }
             Spacer(minLength: 0)
         }.padding(.horizontal, 18).frame(maxWidth: .infinity, maxHeight: .infinity).foregroundStyle(.white)
-            .background { ZStack { Glass(clear: false, corner: 24); Color.black.opacity(0.5) }.clipShape(shape) }.overlay(shape.strokeBorder(.white.opacity(0.18), lineWidth: 1)).environment(\.colorScheme, .dark)
+            .background { ZStack { Glass(clear: false, corner: 24); Color.black.opacity(0.5) }.clipShape(shape) }.overlay(shape.strokeBorder(.white.opacity(0.18), lineWidth: 1).allowsHitTesting(false)).environment(\.colorScheme, .dark)
     }
 }
 /// The row under each display in the display controls.
