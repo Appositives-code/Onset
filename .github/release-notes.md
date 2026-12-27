@@ -1,19 +1,18 @@
-Onset 3.1.0 puts the time behind whoever is in your wallpaper, gives you an assistant that can work in your apps, and keeps the notch in sight on every desktop. For the Mac app; the Windows app has not changed.
+Onset 3.2.0 gives the assistant a name, Orson, and lets it carry whole jobs through in your apps. For the Mac app; the Windows app has not changed.
 
 ## What's new
 
-- **Words behind your wallpaper.** The day and the time stand on your wallpaper and your Lock Screen by themselves, with the character, car or mountain in front of them. Ten styles to pick from, or make your own. One switch under Wallpapers turns it off
-- **An assistant that does things.** A small glass pill that can read a window, click, type, use menus and handle files. It says exactly what it will do and waits for your yes before each task, and never touches password fields. "Write an email" now writes one instead of only opening Mail
-- **The notch stays.** It is on every desktop and over full-screen apps, and music is its first tab
-- **Notifications only in the notch.** The Mac's own banners stay away in full screen too
-- **Your wallpaper everywhere.** Onset's window always shows it, and the Dock and menu bar can take a color that fits it
-- **Lock Screen.** With the cover on the left and the lyrics on the right, the cover also fills the background, blurred
+- **Whole jobs after one yes.** Say "open YouTube, scroll a little and play any video". Orson says what it will do, waits for your yes, and goes on until it is done. Say "stop" and it stops
+- **It sees web pages.** In Chrome and browsers like it, the assistant saw only the toolbar. Now it reads the whole page
+- **More apps.** It works in Finder, Notes, Spotify, Obsidian and others, and opens a window by itself when an app has none. It can look at apps that don't describe themselves, and click, drag, right-click and scroll in them
+- **Installing apps.** It gets an app from its maker and puts it into Applications after macOS has checked it. Apps Apple hasn't checked are refused, and only you type your password
+- **It still asks again** before it sends, buys, deletes, accepts or installs anything, and before every step in System Settings and Terminal. It never touches password fields
 
-All of this costs about the same as 3.0.9: 0.35% of one processor core at rest, and as much of the graphics chip as before. Memory is about 105 MB after use and 150 to 170 MB at its highest, where 3.0.9 reached 130 to 140 MB. Measured on a 16-inch MacBook Pro with an Intel chip.
+Memory is the same as in 3.1.0, measured on a 16-inch MacBook Pro with an Intel chip.
 
-When you let the assistant work in an app, the words in that app's window go to Google or Ollama, whichever you connected.
+When you let Orson work in an app, the words in that app's window go to Google or Ollama, whichever you connected, and a picture of that window when it has to look. The rest of your screen is never in the picture.
 
-The assistant's work in apps passed its own checks, but has not been tried with a real key yet. This version has not been run on an Apple silicon Mac yet.
+Reading, clicking, typing and scrolling were tested in real apps, YouTube included, but by a script: Orson has not been tried with a real key yet, and neither have its pictures of windows. This version has not been run on an Apple silicon Mac yet.
 
 Everything else is in [CHANGELOG.md](https://github.com/Appositives-code/Onset/blob/main/CHANGELOG.md).
 
