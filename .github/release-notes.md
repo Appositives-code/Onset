@@ -1,15 +1,19 @@
-Onset 3.0.9 is much lighter on your Mac, puts text on your wallpaper, and makes the notch shorter. For the Mac app; the Windows app has not changed.
+Onset 3.1.0 puts the time behind whoever is in your wallpaper, gives you an assistant that can work in your apps, and keeps the notch in sight on every desktop. For the Mac app; the Windows app has not changed.
 
 ## What's new
 
-- **Much lighter.** Onset's window over a live wallpaper went from 70 to 80% of the graphics chip to about 2%, and the Lock Screen with a live wallpaper, the player and lyrics from about 65% to about 11%. It looks the same. Measured on a 16-inch MacBook Pro with an Intel chip
-- **Text on your wallpaper.** The day, the time or your own words, on the desktop and the Lock Screen, in any font on your Mac and in clear glass, with whoever stands out in the picture in front of them. Turn it on under Wallpapers
-- **A shorter notch.** The tabs moved up beside the title. Right-click the notch to open Onset or quit it, and it closes the moment the pointer leaves
-- **No more jump** in the size of the notch and the Lock Screen as they appear
+- **Words behind your wallpaper.** The day and the time stand on your wallpaper and your Lock Screen by themselves, with the character, car or mountain in front of them. Ten styles to pick from, or make your own. One switch under Wallpapers turns it off
+- **An assistant that does things.** A small glass pill that can read a window, click, type, use menus and handle files. It says exactly what it will do and waits for your yes before each task, and never touches password fields. "Write an email" now writes one instead of only opening Mail
+- **The notch stays.** It is on every desktop and over full-screen apps, and music is its first tab
+- **Notifications only in the notch.** The Mac's own banners stay away in full screen too
+- **Your wallpaper everywhere.** Onset's window always shows it, and the Dock and menu bar can take a color that fits it
+- **Lock Screen.** With the cover on the left and the lyrics on the right, the cover also fills the background, blurred
 
-The live conversation follows Google's documentation, and its checks ran against a stand-in for Google. It has not been tried with a real key yet.
+All of this costs about the same as 3.0.9: 0.35% of one processor core at rest, and as much of the graphics chip as before. Memory is about 105 MB after use and 150 to 170 MB at its highest, where 3.0.9 reached 130 to 140 MB. Measured on a 16-inch MacBook Pro with an Intel chip.
 
-This version has not been run on an Apple silicon Mac yet.
+When you let the assistant work in an app, the words in that app's window go to Google or Ollama, whichever you connected.
+
+The assistant's work in apps passed its own checks, but has not been tried with a real key yet. This version has not been run on an Apple silicon Mac yet.
 
 Everything else is in [CHANGELOG.md](https://github.com/Appositives-code/Onset/blob/main/CHANGELOG.md).
 
