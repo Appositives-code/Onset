@@ -1,17 +1,11 @@
-Onset 3.0.8 brings music back to the notch, shows your notifications there, and turns the assistant into a real spoken conversation. For the Mac app; the Windows app has not changed.
+Onset 3.0.9 is much lighter on your Mac, puts text on your wallpaper, and makes the notch shorter. For the Mac app; the Windows app has not changed.
 
 ## What's new
 
-- **Music in the notch.** The player and the shelf each have a tab, and one button opens Onset
-- **Notifications in the notch.** They come out of the notch, and the Mac's own banners stay away. Click one to open it, or swipe it up. Those with buttons to answer still appear at the top right
-- **An assistant you talk to.** With Gemini, it listens the moment you open it, answers right away, and you can talk over it. Ollama can't listen or speak, so there you type
-- **Clearer glass.** The open notch melts from black into bare glass, with whatever lies under it showing through
-- **Headphones in 3D.** They turn in the notch again when they connect, drawn beforehand so they cost your Mac next to nothing
-- **Depth on the Lock Screen.** Whoever stands out in your live wallpaper stands in front of the clock, as on a phone
-- **Lyrics in time.** Each line comes at its own moment and glides, and nothing jumps between two songs
-- **A new Lock Screen clock** in tall, narrow numbers, with thin, round and serif ones to choose from
-- **Lighter.** Snow and rain have far fewer moving parts, and Onset takes most of its readings only while you look at them
-- **Keep Awake** also works while the Mac is locked, with the lid open
+- **Much lighter.** Onset's window over a live wallpaper went from 70 to 80% of the graphics chip to about 2%, and the Lock Screen with a live wallpaper, the player and lyrics from about 65% to about 11%. It looks the same. Measured on a 16-inch MacBook Pro with an Intel chip
+- **Text on your wallpaper.** The day, the time or your own words, on the desktop and the Lock Screen, in any font on your Mac and in clear glass, with whoever stands out in the picture in front of them. Turn it on under Wallpapers
+- **A shorter notch.** The tabs moved up beside the title. Right-click the notch to open Onset or quit it, and it closes the moment the pointer leaves
+- **No more jump** in the size of the notch and the Lock Screen as they appear
 
 The live conversation follows Google's documentation, and its checks ran against a stand-in for Google. It has not been tried with a real key yet.
 
