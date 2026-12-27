@@ -140,8 +140,8 @@ final class ScreenSwitch: ObservableObject {
     }
     private func showCard() {
         guard asking != nil, let s = NSScreen.screens.first(where: { x in (x.deviceDescription[.init("NSScreenNumber")] as? CGDirectDisplayID).map { d in !off.contains { $0.id == d } } ?? false }) else { return }
-        let z = NSSize(width: 356, height: 124), p = card ?? { let p = NotchPanel(contentRect: NSRect(origin: .zero, size: z), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false); p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = true; p.isReleasedWhenClosed = false; p.hidesOnDeactivate = false; p.level = .statusBar; p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]; p.contentView = NotchHost(rootView: KeepOffCard()); return p }()
-        card = p; p.setFrame(NSRect(x: s.frame.midX - z.width / 2, y: s.frame.midY - z.height / 2, width: z.width, height: z.height), display: true); p.orderFrontRegardless()
+        let z = NSSize(width: 356, height: 124), p = card ?? { let p = NotchPanel(contentRect: NSRect(origin: .zero, size: z), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false); p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = false; p.isReleasedWhenClosed = false; p.hidesOnDeactivate = false; p.level = .statusBar; p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]; p.contentView = NotchHost(rootView: KeepOffCard()); return p }()
+        card = p; p.setFrame(NSRect(x: s.frame.midX - z.width / 2, y: s.frame.midY - z.height / 2, width: z.width, height: z.height), display: true); p.orderFrontRegardless(); Halo.give(p, corner: 24)
     }
     /// For pictures only.
     func pose(_ l: [Off], _ n: Int) { off = l; asking = n > 0 ? l.last : nil; left = n }

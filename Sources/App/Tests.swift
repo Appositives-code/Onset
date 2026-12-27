@@ -48,9 +48,9 @@ enum SelfTest {
     /// All of it, or one part, so the parts can run side by side: `core`, `convert`, `living`, `beyond` or `edge`.
     static func run(_ part: String? = nil) {
         KeyTap.quiet = true // a check must never make macOS ask for something
-        if let part, ["convert", "living", "edge", "beyond", "mind", "sky", "film", "song"].contains(part) {
+        if let part, ["convert", "living", "edge", "beyond", "mind", "sky", "film", "song", "words"].contains(part) {
             let b = FileManager.default.temporaryDirectory.appendingPathComponent("onset-test-\(UUID().uuidString)"); try! FileManager.default.createDirectory(at: b, withIntermediateDirectories: true); defer { try? FileManager.default.removeItem(at: b) }
-            if part == "convert" { converting(b) } else if part == "edge" { edge(b) } else if part == "beyond" { beyond(b) } else if part == "mind" { mind() } else if part == "song" { songs() } else if part == "film" { films() } else if part == "sky" { let w = Skyfall.sheet(NSScreen.main!.frame, FallPrefs(kind: .snow, amount: 0.5, wind: 0.15)); w.orderFrontRegardless(); Snapshots.pump(16); w.orderOut(nil) } else { living(b) }
+            if part == "convert" { converting(b) } else if part == "edge" { edge(b) } else if part == "beyond" { beyond(b) } else if part == "mind" { mind() } else if part == "words" { words() } else if part == "song" { songs() } else if part == "film" { films() } else if part == "sky" { let w = Skyfall.sheet(NSScreen.main!.frame, FallPrefs(kind: .snow, amount: 0.5, wind: 0.15)); w.orderFrontRegardless(); Snapshots.pump(16); w.orderOut(nil) } else { living(b) }
             print(failed == 0 ? "ALL PASSED" : "\(failed) FAILED"); return
         }
         let fm = FileManager.default, r = SMC.shared.read()
@@ -232,9 +232,9 @@ extension SelfTest {
         check("the notch is life-size on every display and shorter than the menu bar", abs(pro16.width - 193) <= 1 && pro16.height <= 26 && abs(air13.width - 186) <= 1 && air13.height <= 21 && desk.width > 150 && desk.width < 165 && desk.height < 25 && beam.width == 185 && beam.height < 25, "\(pro16) \(air13) \(desk) \(beam)")
         check("the cover colors nothing unless it is switched on", !NotchLook().coverGlow && !Saved.merge(Data(#"{"artGlow":true}"#.utf8), NotchLook()).coverGlow)
         check("open it is 345 wide", Island.openWidth == 345)
-        check("the player and the shelf fit above the buttons, and are equally tall", Island.page(.now) <= Island.full && Island.page(.shelf) == 114)
+        check("the player and the shelf fit, and are equally tall", Island.page(.now) <= Island.full && Island.page(.shelf) == 114)
         let m = NotchModel(notch: Island.restSize, real: false), tall = NotchModel.Tab.inside.map { m.height(Island.page($0)) }
-        check("the open notch is between 150 and 311 high", tall.allSatisfy { $0 >= 150 && $0 <= 311 }, "\(tall.map { Int($0) })")
+        check("the open notch is short: 142 high, and 236 at most with the words", tall.allSatisfy { $0 >= 142 && $0 <= 236 }, "\(tall.map { Int($0) })")
         let steps: [Tour.Step] = [.hello, .look, .features, .permit(.sound), .swipe, .ready]
         check("so does every step of the first launch", steps.allSatisfy { m.height($0.height, bar: false) <= 311 && $0.height + Island.pad * 2 <= 311 }, "\(steps.map { Int(m.height($0.height, bar: false)) })")
         for h in HUDStyle.allCases { Prefs.shared.look.hud = h; for (n, a) in Snapshots.alerts { let w = a.brief(Prefs.shared.look, real: false).floating; check("the \(n) alert fits, \(h.rawValue)", w <= 351, "\(Int(w))") } }
@@ -433,6 +433,12 @@ enum Snapshots {
         }
         if want("island") { states(dir, song) }
         if only == "lock" { lockPics({ dir.appendingPathComponent($0 + ".png") }, song); depthPic({ dir.appendingPathComponent($0 + ".png") }) }
+        if only == "words" { // the designer, and its letters on the Lock Screen
+            var t = WallText(); t.on = true; t.lock = true; Tools.shared.text = t; song(true); shot(WordsEditor().padding(24).background(Color(white: 0.16)), CGSize(width: 860, height: 1560), dir.appendingPathComponent("w-editor.png"), dark: true)
+            let z = CGSize(width: 1512, height: 982); for (n, f, g) in [("cut", "cut", WallText.Finish.glass), ("didot", "Didot", .solid), ("slim", "sf-slim", .fade)] { t.font = f; t.finish = g; if f != "cut" { t.big = .time; t.small = .date; t.space = 0.02 }; Tools.shared.text = t; shot(LockStage(screen: z, k: LockPlan.scale(z.height)), z, dir.appendingPathComponent("w-lock-\(n).png"), dark: true) }
+            t = WallText(); t.on = true; t.lock = true; t.finish = .solid; for (n, f) in [("depth-cut", "cut"), ("depth-slim", "sf-slim")] { t.font = f; if f != "cut" { t.big = .time; t.small = .date; t.space = 0.02 }; Tools.shared.text = t; if let u = ProcessInfo.processInfo.environment["ONSET_PHOTO"], let i = NSImage(contentsOfFile: u) { shot(DepthStage(size: z, picture: i).frame(width: z.width, height: z.height), z, dir.appendingPathComponent("w-\(n).png"), dark: true) } }
+            Tools.shared.text = WallText()
+        }
         if want("living") { living(dir, song) { notch($0, real: $1, open: $2, tab: $3) } }
         if want("notch") {
         notch("c0-idle"); song(true); notch("c1-music"); notch("c1-music-real", real: true)
@@ -679,18 +685,18 @@ enum LiveCheck {
     /// Presses the button in the open notch, the way a mouse does.
     static func presses(_ c: NotchController, _ ck: (String, Bool, String) -> Void) {
         let w = c.panel, pump = Snapshots.pump, room = Island.openWidth - Island.pad * 2
-        let h = NSHostingController(rootView: ShelfTab()).sizeThatFits(in: CGSize(width: room, height: Island.page(.shelf))).height
-        ck("the shelf fits above its button", h <= Island.page(.shelf) + 0.5, "\(Int(ceil(h))) of \(Int(Island.page(.shelf)))")
+        let h = NSHostingController(rootView: ShelfTab(room: TabPair.wide, notch: true)).sizeThatFits(in: CGSize(width: room, height: Island.page(.shelf))).height
+        ck("the shelf fits in the notch", h <= Island.page(.shelf) + 0.5, "\(Int(ceil(h))) of \(Int(Island.page(.shelf)))")
         do {
             // The player in the notch, playing, paused and switched off.
             func shape() -> CGSize { c.model.shape }
             func song(_ on: Bool?) { Media.shared.apply(on.map { ["title": "A song with a rather long name that has to be cut", "artist": "Test", "track": "t", "playing": $0, "duration": 100.0] } ?? [:]); pump(0.7) }
             let had = Prefs.shared.showMedia; Prefs.shared.showMedia = true; defer { Prefs.shared.showMedia = had; song(nil) }
-            song(true); let tall = NSHostingController(rootView: NowTab()).sizeThatFits(in: CGSize(width: room, height: Island.page(.now))).height
-            ck("the player fits above the shelf", tall <= Island.page(.now) + 0.5, "\(Int(ceil(tall))) of \(Int(Island.page(.now)))")
-            // The tabs, pressed the way a mouse does. They sit left of the button.
+            song(true); let tall = NSHostingController(rootView: NowTab(room: TabPair.wide)).sizeThatFits(in: CGSize(width: room, height: Island.page(.now))).height
+            ck("the player fits in the notch", tall <= Island.page(.now) + 0.5, "\(Int(ceil(tall))) of \(Int(Island.page(.now)))")
+            // The tabs, pressed the way a mouse does. They sit at the top right.
             func press(_ i: CGFloat) {
-                let at = NSPoint(x: w.frame.width / 2 - room / 2 + 3 + TabPair.each * (i + 0.5), y: w.frame.height - c.model.top - c.model.shape.height + Island.foot + Island.strip / 2), was = NotchController.pointer
+                let at = NSPoint(x: w.frame.width / 2 + room / 2 - TabPair.wide + 3 + TabPair.each * (i + 0.5), y: w.frame.height - c.model.top - (c.model.real ? c.model.notch.height + 6 : Island.head) - Island.stripTop - Island.strip / 2), was = NotchController.pointer
                 NotchController.pointer = { NSPoint(x: w.frame.minX + at.x, y: w.frame.minY + at.y) }
                 for k in [NSEvent.EventType.leftMouseDown, .leftMouseUp] { if let e = NSEvent.mouseEvent(with: k, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: k == .leftMouseDown ? 1 : 0) { w.sendEvent(e) }; pump(0.06) }
                 pump(0.6); NotchController.pointer = was
@@ -706,11 +712,11 @@ enum LiveCheck {
             ck("files open the shelf even while music plays", asked == .shelf, "")
             song(nil); NotchController.pointer = was; c.open(); pump(0.8)
         }
-        let at = NSPoint(x: w.frame.width / 2, y: w.frame.height - c.model.top - c.model.shape.height + Island.foot + Island.strip / 2)
-        // The pointer is where the button is, not on the closed notch, which would open it again.
-        let was = NotchController.pointer, there = NSPoint(x: w.frame.minX + at.x, y: w.frame.minY + at.y); NotchController.pointer = { there }; defer { NotchController.pointer = was }
-        for k in [NSEvent.EventType.leftMouseDown, .leftMouseUp] { if let e = NSEvent.mouseEvent(with: k, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: k == .leftMouseDown ? 1 : 0) { w.sendEvent(e) }; pump(0.06) }
-        pump(0.8); let up = MainWindow.shared.visible; ck("the button in the notch opens the app and closes the notch", up && !c.model.open, "window \(up), notch open \(c.model.open)")
+        // A right click, on the notch itself and not on anything in it that has a menu of its own.
+        let was = NotchController.pointer, there = NSPoint(x: w.frame.width / 2, y: w.frame.height - c.model.top - c.model.shape.height + 5); NotchController.pointer = { NSPoint(x: w.frame.minX + there.x, y: w.frame.minY + there.y) }; defer { NotchController.pointer = was }
+        let e = NSEvent.mouseEvent(with: .rightMouseDown, location: there, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!, m = w.contentView?.menu(for: e)
+        ck("a right click on the notch offers to open Onset or quit it", m?.items.map(\.title) == ["Open Onset", "Quit Onset"] && m?.items.allSatisfy { $0.target === c && $0.action.map(c.responds(to:)) == true } == true, "\(m?.items.map(\.title) ?? [])")
+        m?.performActionForItem(at: 0); pump(0.8); let up = MainWindow.shared.visible; ck("opening the app closes the notch", up && !c.model.open, "window \(up), notch open \(c.model.open)")
         MainWindow.shared.close(); pump(0.5); c.open(); pump(0.7); c.open(.timer); pump(0.8); ck("anything else opens on the Today page", MainWindow.shared.visible && MainWindow.shared.nav.page == .today && !c.model.open, ""); MainWindow.shared.close(); NSApp.setActivationPolicy(.accessory); pump(0.4); c.open(); pump(0.7); NotchController.pointer = was; c.mouseMoved(); pump(0.3)
     }
     static func run() -> Never {
@@ -804,7 +810,9 @@ enum LiveCheck {
         Activities.shared.present(.message(Note(app: "P", bundle: nil, title: "P", body: "P"))); pump(0.2); ck("messages hidden while locked", Activities.shared.current?.kind != "message")
         print("INFO unlocking"); NotchManager.shared.unlocked(); pump(0.6)
         ck("returns after unlock", onscreen(NotchManager.shared.controllers[0].panel) && !Activities.shared.locked)
-        let sees = Herald.shared.seen; if (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool == true { Herald.shared.seen = { true } }; defer { Herald.shared.seen = sees }
+        let sees = Herald.shared.seen; let under = { !NotchManager.shared.controllers[0].panel.occlusionState.contains(.visible) }, usual = Herald.shared.seen
+        // On a locked screen, or right under the notch of the Onset that is installed, this one can't be seen, and then it rightly says nothing.
+        print("INFO this notch is covered by another window: \(under())"); Herald.shared.seen = { if under() { return true }; return usual() }; defer { Herald.shared.seen = sees }
         var missing: [String] = [], quiet = true; let shape = NotchManager.shared.controllers[0].model.shape
         for (n, t) in Snapshots.alerts { print("INFO showing the \(n) alert"); Herald.shared.away(); pump(0.4); Activities.shared.present(t, for: 2); pump(0.5); if Activities.shared.current?.kind != t.kind { missing.append(n) }; let same = NotchManager.shared.controllers[0].model.shape == shape; if same == Herald.fits(t) { quiet = false; print("INFO the \(n) alert has the wrong size") } }
         Activities.shared.dismiss(); pump(2.4) // the last card goes by itself after its two seconds

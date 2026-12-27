@@ -40,7 +40,7 @@ extension SelfTest {
     }
 }
 /// The clock over a real film's picture, for looking at the depth. ONSET_DEPTH names the film.
-private struct DepthStage: NSViewRepresentable {
+struct DepthStage: NSViewRepresentable {
     let size: CGSize, picture: NSImage
     func makeNSView(context: Context) -> NSView { let v = NSView(frame: NSRect(origin: .zero, size: size)); v.wantsLayer = true; v.layer?.contents = picture; v.layer?.contentsGravity = .resizeAspectFill; v.layer?.masksToBounds = true; v.addSubview(MainActor.assumeIsolated { Depth.clock(size, "depth-check") }); return v }
     func updateNSView(_ v: NSView, context: Context) {}

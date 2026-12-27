@@ -10,13 +10,13 @@ enum Island {
     /// Space between the top of the screen and the island.
     static let gap: CGFloat = 3
     /// Open: one width, and a height that fits what is inside.
-    static let wide: CGFloat = 345, low: CGFloat = 150, tall: CGFloat = 311
+    static let wide: CGFloat = 345, low: CGFloat = 142, tall: CGFloat = 311
     /// Space around the contents and the corner that goes with it. What sits inside is rounded by the difference, so the corners nest.
     static let pad: CGFloat = 16, corner: CGFloat = 36, inner: CGFloat = corner - pad
-    /// The button along the bottom of the open island, the space over it, and the space above and below everything.
-    static let strip: CGFloat = 32, stripGap: CGFloat = 10, head: CGFloat = 14, foot: CGFloat = 10
-    /// The most a page can take, with the row under it.
-    static let full: CGFloat = tall - head - foot - strip - stripGap
+    /// How tall the two tabs at the top right are, how far down they sit, and the space above and below everything.
+    static let strip: CGFloat = 30, stripTop: CGFloat = 4, head: CGFloat = 14, foot: CGFloat = 14
+    /// The most a page can take.
+    static let full: CGFloat = 245
     /// How close two pieces of glass come before they run together.
     static let merge: CGFloat = 16
     /// How far the size slider goes.
@@ -41,8 +41,8 @@ enum Island {
     static var restSize: CGSize { CGSize(width: (rest.width * scale).rounded(), height: (rest.height * scale).rounded()) }
     /// Smaller settings shrink the resting island only, because the pages need their room.
     static var openWidth: CGFloat { (wide * max(1, scale)).rounded() }
-    /// How tall the island gets for contents of this height, with or without the row of pages.
-    static func open(_ content: CGFloat, bar: Bool = true) -> CGFloat { min(max(tall, tall * scale), max(low, content + (bar ? head + foot + strip + stripGap : pad * 2))) }
+    /// How tall the island gets for contents of this height, for a page or for a step of the tour.
+    static func open(_ content: CGFloat, bar: Bool = true) -> CGFloat { min(max(tall, tall * scale), max(low, content + (bar ? head + foot : pad * 2))) }
 
     /// How much room each page wants for its contents.
     static func page(_ t: NotchModel.Tab) -> CGFloat {
@@ -305,7 +305,7 @@ struct IslandBody<C: View, O: View>: View, Animatable {
                 }
                 else { SkinFill(skin: look.style == .light ? Skin(.solid, RGB(hex: 0xf5f5f5), light: true) : look.style == .glass ? Skin(.solid) : look.face).clipShape(shape) }
             }.frame(width: w, height: h).transition(.identity) }
-            shape.fill(.black).frame(width: w, height: h).opacity(grown ? 0 : 1).animation(Island.calm ? nil : grown ? .easeOut(duration: 0.34) : .easeIn(duration: 0.18), value: grown)
+            shape.fill(.black).frame(width: w, height: h).opacity(grown ? 0 : 1).animation(Island.calm ? nil : grown ? .easeOut(duration: 0.34) : .easeOut(duration: 0.12), value: grown)
             Still(mark: mark, content: content).equatable().frame(width: Self.room.width, height: Self.room.height, alignment: .top)
             // It lies over everything, so without this it would take every click.
             edge(shape).frame(width: w, height: h).allowsHitTesting(false)

@@ -45,6 +45,8 @@ struct NowTab: View {
     @ObservedObject var next = UpNext.shared
     @ObservedObject var m = Media.shared
     var space: Namespace.ID?, lead = true
+    /// Kept free at the top right for the tabs of the notch. The moving bars go beside the name then.
+    var room: CGFloat = 0
     var body: some View {
         let t = m.track
         VStack(spacing: 9) {
@@ -54,10 +56,10 @@ struct NowTab: View {
                 }.buttonStyle(.plain).disabled(t == nil).help("Open the player").accessibilityLabel("Open the player")
                 VStack(alignment: .leading, spacing: 1) {
                     Text(t?.title ?? "Not Playing").font(.system(size: 14, weight: .semibold)).foregroundStyle(t == nil ? Theme.dim : Theme.ink).lineLimit(1)
-                    if let t { Text(t.artist.isEmpty ? t.album : t.artist).font(.system(size: 12.5)).foregroundStyle(Theme.dim).lineLimit(1) }
+                    if let t { HStack(spacing: 8) { Text(t.artist.isEmpty ? t.album : t.artist).font(.system(size: 12.5)).foregroundStyle(Theme.dim).lineLimit(1); if room > 0 { Wave(on: m.playing, tint: Theme.tone(m.shade)).scaleEffect(0.8) } } }
                 }
                 Spacer(minLength: 4)
-                if t == nil { HStack(spacing: 2.2) { ForEach(0..<6, id: \.self) { _ in Circle().fill(Theme.dim).frame(width: 2, height: 2) } }.accessibilityHidden(true) } else { Wave(on: m.playing, tint: Theme.tone(m.shade)) }
+                if room > 0 { Color.clear.frame(width: room - 6, height: 1) } else if t == nil { HStack(spacing: 2.2) { ForEach(0..<6, id: \.self) { _ in Circle().fill(Theme.dim).frame(width: 2, height: 2) } }.accessibilityHidden(true) } else { Wave(on: m.playing, tint: Theme.tone(m.shade)) }
             }.frame(height: 46).padding(.horizontal, 6)
             if t != nil { if next.open { UpNextView().frame(height: 85) } else if !words.lines.isEmpty { LyricsView().frame(height: 85).mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.24), .init(color: .black, location: 0.76), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)) } }
             Scrubber(inline: true).padding(.horizontal, 6).disabled(t == nil)
@@ -131,19 +133,23 @@ struct InboxTab: View {
 
 struct ShelfTab: View {
     @ObservedObject var s = Shelf.shared
+    /// In the notch, the tabs stand at the top right, and everything is a little lower.
+    var room: CGFloat = 0, notch = false
+    @ViewBuilder private var acts: some View {
+        if s.files.isEmpty { Word("Add files") { s.choose() } }
+        else { Word("AirDrop") { s.airDrop() }; Word(s.zipping ? "Zipping…" : "Zip") { s.zip() }; Word("Clear") { s.clear() } }
+    }
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            PageHead("Shelf") {
-                if s.files.isEmpty { Word("Add files") { s.choose() } }
-                else { Word("AirDrop") { s.airDrop() }; Word(s.zipping ? "Zipping…" : "Zip") { s.zip() }; Word("Clear") { s.clear() } }
-            }
-            if s.files.isEmpty { DropArea(symbol: "tray.and.arrow.down", t: "Drop files here to keep them handy").frame(height: 86) }
+        let tall: CGFloat = notch ? 74 : 86
+        VStack(alignment: .leading, spacing: notch ? 6 : 8) {
+            if notch { HStack(spacing: 14) { Text("Shelf").font(.system(size: 14, weight: .semibold)); acts; Spacer(minLength: room) }.lineLimit(1).frame(height: Island.strip).padding(.top, Island.stripTop) } else { PageHead("Shelf") { acts } }
+            if s.files.isEmpty { DropArea(symbol: "tray.and.arrow.down", t: "Drop files here to keep them handy").frame(height: tall) }
             else { ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 8) { ForEach(s.files, id: \.self) { f in
                 VStack(spacing: 3) { Image(nsImage: NSWorkspace.shared.icon(forFile: f.path)).resizable().frame(width: 46, height: 46); Text(f.lastPathComponent).font(.system(size: 10.5)).lineLimit(1).truncationMode(.middle) }
-                    .padding(.horizontal, 6).frame(width: 82, height: 86).tile()
+                    .padding(.horizontal, 6).frame(width: 82, height: tall).tile()
                     .onDrag { NSItemProvider(contentsOf: f) ?? NSItemProvider() }.onTapGesture(count: 2) { NSWorkspace.shared.open(f) }
                     .contextMenu { Button("Open") { NSWorkspace.shared.open(f) }; Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([f]) }; Button("Remove from Shelf") { s.remove(f) } }
-            } } }.frame(height: 86) }
+            } } }.frame(height: tall) }
         }
     }
 }

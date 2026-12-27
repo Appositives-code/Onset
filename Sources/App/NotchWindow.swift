@@ -54,6 +54,8 @@ final class NotchModel: ObservableObject {
 }
 
 final class NotchPanel: NSPanel {
+    // macOS grows a panel from nine tenths of its size as it appears. For something that belongs to the edge of the screen, that is a jump.
+    override var animationBehavior: NSWindow.AnimationBehavior { get { .none } set {} }
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
     override func constrainFrameRect(_ r: NSRect, to screen: NSScreen?) -> NSRect { r }
@@ -63,13 +65,18 @@ final class NotchHost<V: View>: NSHostingView<V> {
     required init(rootView: V) { super.init(rootView: rootView); sizingOptions = [] }
     @MainActor @preconcurrency required dynamic init?(coder: NSCoder) { nil }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    /// The menu for a right click where nothing else has one.
+    var usual: (() -> NSMenu?)?
+    override func menu(for event: NSEvent) -> NSMenu? { super.menu(for: event) ?? usual?() }
     override var safeAreaInsets: NSEdgeInsets { NSEdgeInsets() }
 }
 
-final class NotchController {
+final class NotchController: NSObject, NSMenuDelegate {
     /// Replaced only by the live check, so it never moves the real pointer.
     static var showEverywhere = false
     static var pointer: () -> NSPoint = { NSEvent.mouseLocation }
+    /// How far off the open notch the pointer still counts as on it.
+    static let edge: CGFloat = 10
     let model: NotchModel, panel: NotchPanel, screen: NSScreen
     private var openWork: DispatchWorkItem?, closeWork: DispatchWorkItem?, cool: DispatchWorkItem?
     private var drag = CGSize.zero, spent = false, listing = false
@@ -88,12 +95,26 @@ final class NotchController {
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
         panel.collectionBehavior.insert(Prefs.shared.hideFullscreen && !Self.showEverywhere ? .fullScreenNone : .fullScreenAuxiliary)
         panel.isMovable = false; panel.hidesOnDeactivate = false; panel.becomesKeyOnlyIfNeeded = true
-        panel.isReleasedWhenClosed = false; panel.ignoresMouseEvents = true; panel.acceptsMouseMovedEvents = true
-        panel.contentView = NotchHost(rootView: NotchView(model: model, close: { [weak self] in self?.setOpen(false) }))
+        panel.isReleasedWhenClosed = false; panel.ignoresMouseEvents = true; panel.acceptsMouseMovedEvents = true; super.init()
+        let host = NotchHost(rootView: NotchView(model: model, close: { [weak self] in self?.setOpen(false) })); host.usual = { [weak self] in self?.menu() }; panel.contentView = host
         panel.setFrame(NSRect(x: f.midX - c.width / 2, y: f.maxY - c.height, width: c.width, height: c.height), display: true)
         panel.orderFrontRegardless()
     }
     func close() { openWork?.cancel(); closeWork?.cancel(); panel.orderOut(nil); panel.close() }
+
+    // MARK: Right click
+
+    /// The way into the app, and out of it.
+    func menu() -> NSMenu? {
+        guard !Activities.shared.locked, Tour.shared.step == nil else { return nil }
+        let m = NSMenu(); m.delegate = self
+        for (t, s, a) in [("Open Onset", "macwindow", #selector(openApp)), ("Quit Onset", "power", #selector(quitApp))] { let i = NSMenuItem(title: t, action: a, keyEquivalent: ""); i.target = self; i.image = NSImage(systemSymbolName: s, accessibilityDescription: nil); m.addItem(i) }
+        return m
+    }
+    @objc func openApp() { setOpen(false); MainWindow.shared.show() }
+    @objc private func quitApp() { NSApp.terminate(nil) }
+    func menuWillOpen(_ m: NSMenu) { openWork?.cancel(); openWork = nil; closeWork?.cancel(); closeWork = nil }
+    func menuDidClose(_ m: NSMenu) { DispatchQueue.main.async { [weak self] in self?.mouseMoved() } }
 
     private func hot(_ p: NSPoint, slack: CGFloat) -> Bool {
         let s = model.shape, f = screen.frame
@@ -106,7 +127,7 @@ final class NotchController {
         openWork?.cancel(); openWork = nil; setOpen(true, .shelf)
     }
     func mouseMoved() {
-        let p = Self.pointer(), inside = hot(p, slack: model.open ? 14 : 0)
+        let p = Self.pointer(), inside = hot(p, slack: model.open ? Self.edge : 0)
         if panel.ignoresMouseEvents == inside { panel.ignoresMouseEvents = !inside }
         // A card waits for a click, and stays while the pointer is on it.
         let says = Herald.shared.card != nil && !model.open; if says { Herald.shared.hold(self, inside) }
@@ -128,15 +149,16 @@ final class NotchController {
             if model.open, !waiting, closeWork == nil {
                 let w = DispatchWorkItem { [weak self] in
                     guard let self else { return }; self.closeWork = nil
-                    if !self.hot(Self.pointer(), slack: 14) && NSEvent.pressedMouseButtons == 0 { self.setOpen(false) }
+                    if !self.hot(Self.pointer(), slack: Self.edge) && NSEvent.pressedMouseButtons == 0 { self.setOpen(false) }
                 }
-                closeWork = w; DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: w)
+                // At once. The few points around it are enough for a hand that slips.
+                closeWork = w; DispatchQueue.main.async(execute: w)
             }
         }
     }
     /// Opens from a menu or a shortcut, and stays until the pointer has visited or something else is clicked.
     func open(_ t: NotchModel.Tab? = nil) { if let t, !NotchModel.Tab.inside.contains(t) { if model.open { setOpen(false) }; MainWindow.shared.show(t.page) } else if !model.open { setOpen(true, t) } else if let t { model.pick(t) }; waiting = model.open }
-    func clickedAway() { if model.open, waiting, !hot(Self.pointer(), slack: 14) { setOpen(false) } }
+    func clickedAway() { if model.open, waiting, !hot(Self.pointer(), slack: Self.edge) { setOpen(false) } }
     /// Builds the page out of sight. It happens as the pointer arrives, so a click has nothing left to wait for.
     func prepare() { warmUp() }
     /// The first time it is drawn takes longer than a frame. So it is drawn once, out of sight, while nobody is near the notch.
@@ -154,7 +176,7 @@ final class NotchController {
         if on { Herald.shared.away(); model.settle(tab) }
         // Building a page takes longer than one frame, so it is done first, out of sight. Turning back halfway then finds it still there.
         if on { prepare() }
-        withAnimation(Theme.spring) { model.open = on; model.pull = 0; model.near = false }
+        withAnimation(on ? Theme.spring : Theme.away) { model.open = on; model.pull = 0; model.near = false }
         if on { cool?.cancel(); cool = nil } else { cooling() }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in self?.mouseMoved() }
     }
@@ -195,7 +217,7 @@ final class NotchController {
     /// How far the edge follows the fingers. It resists more the further it is pulled.
     static func give(_ y: CGFloat, open: Bool) -> CGFloat { let d = open ? min(0, y) : max(0, y); return d == 0 ? 0 : (d < 0 ? -1 : 1) * 22 * (1 - 1 / (abs(d) / 30 + 1)) }
     func clicked(_ e: NSEvent) {
-        guard e.window === panel, !model.open else { return }
+        guard e.window === panel, !model.open, !e.modifierFlags.contains(.control) else { return } // a Control click is a right click
         if Tour.shared.step != nil { _ = Tour.shared.did(.click) } else if Herald.shared.card != nil { Herald.shared.tap() } else { setOpen(true) }
     }
 }

@@ -9,13 +9,17 @@ struct Rim: View {
     let corner: CGFloat; var strength = 1.0
     var body: some View { RoundedRectangle(cornerRadius: corner, style: .continuous).strokeBorder(LinearGradient(colors: [.white.opacity(0.42 * strength), .white.opacity(0.10 * strength), .white.opacity(0.26 * strength)], startPoint: .top, endPoint: .bottom), lineWidth: 0.9).blendMode(.plusLighter).allowsHitTesting(false).accessibilityHidden(true) }
 }
+private struct OnGlass: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues { var onGlass: Bool { get { self[OnGlass.self] } set { self[OnGlass.self] = newValue } } }
 /// One pane of clear glass. Nothing made of glass goes on top of it.
 struct GlassSheet: View {
     let corner: CGFloat; var pool = 0.2
+    /// In a window that is glass itself, the panes on it are drawn: glass on glass looks dull and costs twice.
+    @Environment(\.onGlass) private var onGlass
     var body: some View {
         let s = RoundedRectangle(cornerRadius: corner, style: .continuous)
         ZStack {
-            if Lens.ready, !Island.solid { Lens(round: corner, kind: 19); Haze(round: corner, radius: 5) } else { s.fill(Color(white: 0.16).opacity(Island.solid ? 1 : 0.7)) }
+            if onGlass { s.fill(.white.opacity(0.1)) } else if Lens.ready, !Island.solid { Lens(round: corner, kind: 19); Haze(round: corner, radius: 5) } else { s.fill(Color(white: 0.16).opacity(Island.solid ? 1 : 0.7)) }
             s.fill(.black.opacity(pool)); s.fill(LinearGradient(colors: [.white.opacity(0.14), .white.opacity(0.03)], startPoint: .top, endPoint: .bottom)).blendMode(.plusLighter); Rim(corner: corner)
         }.allowsHitTesting(false).accessibilityHidden(true)
     }

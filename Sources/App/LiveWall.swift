@@ -44,13 +44,15 @@ final class FilmView: NSView {
     private let film = AVPlayerLayer(), open = CALayer(), held = CALayer()
     /// The part of the view where the film moves. Nil is all of it.
     private(set) var room: CGRect?; private var edges: [(CALayer, CGRect)] = []
+    /// Where the whole film would be, when the view only shows a part of it.
+    var whole: CGRect? { didSet { needsLayout = true } }
     override init(frame f: NSRect) { super.init(frame: f); let l = CALayer(); l.masksToBounds = true; layer = l; wantsLayer = true; film.videoGravity = .resizeAspectFill; open.masksToBounds = true; held.contentsGravity = .resizeAspectFill; held.masksToBounds = true; open.addSublayer(held); open.addSublayer(film); l.addSublayer(open) }
     required init?(coder: NSCoder) { nil }
     override func hitTest(_ p: NSPoint) -> NSView? { nil }
     var player: AVPlayer? { get { film.player } set { if film.player !== newValue { film.player = newValue } } }
     /// The picture the film stopped at. It stays under the film, so the film itself can leave the memory and come back unseen.
     func hold(_ i: CGImage?) { CATransaction.begin(); CATransaction.setDisableActions(true); held.contents = i; CATransaction.commit() }
-    override func layout() { super.layout(); CATransaction.begin(); CATransaction.setDisableActions(true); let r = room ?? bounds; open.bounds = r; open.frame = r; film.frame = bounds; held.frame = bounds; for (e, f) in edges { e.frame = f }; CATransaction.commit() }
+    override func layout() { super.layout(); CATransaction.begin(); CATransaction.setDisableActions(true); let r = room ?? bounds; open.bounds = r; open.frame = r; film.frame = whole ?? bounds; held.frame = whole ?? bounds; for (e, f) in edges { e.frame = f }; CATransaction.commit() }
 
     /// Keeps the film still behind the Dock and the menu bar. macOS blurs what is behind them, and with a moving picture there it had to do that again sixty times a second, which cost more than the film itself.
     /// The film's first picture stands there in its place, and fades into the moving part. It also lies under the film, so the window is solid from the start and macOS doesn't mix in the desktop picture below.
@@ -153,7 +155,7 @@ final class LiveWall: NSObject, ObservableObject, URLSessionDownloadDelegate {
     private func build() {
         guard started || KeyTap.quiet else { return }; load(); let old = back; back = []
         if let q = player, !KeyTap.quiet { let i = NSImage(contentsOf: Self.still(p.id))?.cgImage(forProposedRect: nil, context: nil, hints: nil); back = NSScreen.screens.map { s in let w = Self.window(s.frame, q); if let v = w.contentView as? FilmView { v.calm(Self.room(s), i, scale: s.backingScaleFactor); if v.room != nil { w.isOpaque = true; w.backgroundColor = .black } }; return w }; back.forEach { $0.orderFrontRegardless() } }
-        old.forEach { $0.orderOut(nil); ($0.contentView as? FilmView)?.player = nil; $0.contentView = nil }; pace(); if !KeyTap.quiet { Depth.ready(p.id) }
+        old.forEach { $0.orderOut(nil); ($0.contentView as? FilmView)?.player = nil; $0.contentView = nil }; pace(); if !KeyTap.quiet { Depth.ready(p.id); WallWords.shared.refresh() }
     }
     /// The part of a display between the Dock and the menu bar. A bar that hides itself takes nothing.
     static func room(_ s: NSScreen) -> CGRect { room(s.frame, s.visibleFrame) }
@@ -188,11 +190,20 @@ final class LiveWall: NSObject, ObservableObject, URLSessionDownloadDelegate {
 
     // MARK: On the Lock Screen
 
-    /// The same film over the picture macOS draws. It is left open around the password field and the small icons, so those stay macOS's own, and every click goes through.
+    /// The part of the Lock Screen where the film moves: under the small icons at the top and above the password field, so those stay macOS's own.
+    static func band(_ s: CGSize) -> CGRect { let k = LockPlan.scale(s.height), top = max(30, 34 * k), low = s.height * (1 - LockPlan.reach) + 30 * k; return CGRect(x: 0, y: low, width: s.width, height: s.height - top - low) }
+    /// The same film over the picture macOS draws, and every click goes through.
+    /// It plays in a plain rectangle, and the still picture fades it out at the top and the bottom. Cutting a hole into the moving film itself looked the same and kept the graphics chip at 43%.
     @MainActor static func veil(_ r: NSRect, _ player: AVPlayer?, _ id: String) -> NSWindow {
-        let w = window(r, player); w.level = .mainMenu; w.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
-        guard let v = w.contentView else { return w }; let m = CALayer(); m.frame = v.bounds; m.contents = gap(r.size); m.contentsGravity = .resize; v.layer?.mask = m
-        v.addSubview(Depth.clock(r.size, id)); return w
+        let b = band(r.size), w = window(b.offsetBy(dx: r.minX, dy: r.minY), player); w.level = .mainMenu; w.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
+        guard let v = w.contentView as? FilmView else { return w }; v.whole = CGRect(x: 0, y: -b.minY, width: r.width, height: r.height)
+        if let i = NSImage(contentsOf: still(id))?.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+            let k = LockPlan.scale(r.height), top = 30 * k, low = 90 * k, z = NSScreen.main?.backingScaleFactor ?? 2
+            for (f, from, to) in [(CGRect(x: 0, y: b.maxY - top, width: r.width, height: top), CGPoint(x: 0, y: b.maxY), CGPoint(x: 0, y: b.maxY - top)), (CGRect(x: 0, y: b.minY, width: r.width, height: low), CGPoint(x: 0, y: b.minY), CGPoint(x: 0, y: b.minY + low))] {
+                guard let c = FilmView.edge(i, r.size, f, from, to, z) else { continue }; let l = CALayer(); l.contents = c; l.frame = f.offsetBy(dx: 0, dy: -b.minY); v.layer?.addSublayer(l)
+            }
+        }
+        let c = Depth.clock(r.size, id); c.frame.origin.y -= b.minY; v.addSubview(c); return w
     }
     /// Where the film shows: everywhere but the password field at the bottom and the icons at the top right, with soft edges.
     static func gap(_ s: CGSize) -> CGImage? {
@@ -403,6 +414,7 @@ struct WallpaperPage: View {
         Scroll {
             hero(now)
             if let e = w.problem { Label(e, systemImage: "exclamationmark.triangle").font(.system(size: 12.5)).foregroundStyle(Theme.ember) }
+            WordsEditor()
             ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 10) {
                 chip("All", nil, mine.count + ClipShelf.all.count); chip("Favorites", "heart.fill", t.wall.hearts.count); chip("Yours", nil, mine.count)
                 ForEach(ClipShelf.groups, id: \.self) { g in chip(g, nil, ClipShelf.all.filter { $0.group == g }.count) }

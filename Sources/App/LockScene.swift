@@ -112,7 +112,19 @@ struct LockClock: View {
     /// How much larger the numbers are when something stands in front of them.
     var grow: CGFloat = 1
     @ObservedObject var p = Prefs.shared
+    @ObservedObject private var tools = Tools.shared
     var body: some View {
+        if tools.text.on, tools.text.lock { TimelineView(.everyMinute) { c in worded(c.date) } } else { usual }
+    }
+    /// In the letters of the desktop. The time is always there: when neither line has it, it takes the place of the small one.
+    private func worded(_ d: Date) -> some View {
+        var t = tools.text; if !t.ticks { t.small = .time }; let a = t.say(t.small, t.smallWords, d), b = t.say(t.big, t.bigWords, d, large: true), wide = 700 * k * min(1.3, grow)
+        return VStack(spacing: 0) {
+            if !a.isEmpty, let i = WordsArt.line(a, t, small: true, tall: 15 * k, wide: 520 * k, plain: plain) { Image(nsImage: i).padding(.vertical, -22) }
+            if let i = WordsArt.line(b.isEmpty ? a : b, t, small: b.isEmpty, tall: min(98, CGFloat(t.size)) * k * grow, wide: wide, plain: plain) { Image(nsImage: i).padding(.top, -16 * k) }
+        }.fixedSize()
+    }
+    private var usual: some View {
         TimelineView(.everyMinute) { c in
             let f = p.lock.face, z = 124 * k * grow, time = Text(c.date, format: .dateTime.hour(.defaultDigits(amPM: .omitted)).minute()).font(f.font(z)).tracking(f.apart(z)).monospacedDigit()
             VStack(spacing: (-5 - (grow - 1) * 24) * k) {
@@ -296,7 +308,9 @@ final class LockCards {
         guard let s = NSScreen.main else { return }; let old = [panel, back], f = s.frame; panel = nil; back = nil
         if scene {
             // One window for all of it, so the cover, the player and the words move together. Where it is empty, clicks go through.
-            if Prefs.shared.lock.mode != .cover { back = board(f, 1, LockBack(size: f.size)); back?.ignoresMouseEvents = true }
+            if Prefs.shared.lock.mode != .cover { back = board(f, 1, LockBack(size: f.size)); back?.ignoresMouseEvents = true
+                // As long as nothing in it moves, it is one finished picture, and what moves behind it costs nothing more.
+                if Prefs.shared.lock.mode == .stage || !MovingCovers.shared.on || MovingCovers.shared.still { back?.contentView?.wantsLayer = true; back?.contentView?.layer?.shouldRasterize = true; back?.contentView?.layer?.rasterizationScale = Prefs.shared.lock.mode == .stage ? 1 : f.width > 0 ? s.backingScaleFactor : 1 } }
             let tall = f.height * LockPlan.reach; panel = board(NSRect(x: f.minX, y: f.maxY - tall, width: f.width, height: tall), 2, LockScene(size: f.size))
         }
         for o in old { o?.orderOut(nil); o?.close() }

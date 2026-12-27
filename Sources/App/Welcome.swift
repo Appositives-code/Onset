@@ -140,7 +140,7 @@ struct TourView: View {
                 title("Put it away", "Swipe up with two fingers, right here."); FingerDemo(way: .up); Spacer(minLength: 0)
                 HStack(spacing: 10) { round("chevron.left", "Back") { Tour.shared.back() }; Button("Skip the tour") { Tour.shared.end() }.buttonStyle(GlassButton()); Button("Next") { Tour.shared.next() }.buttonStyle(GlassButton()) }
             case .ready:
-                title("That's everything", "Drop files on the notch to keep them. Its button opens the app, where everything else is."); Spacer(minLength: 0)
+                title("That's everything", "Drop files on the notch to keep them. Right-click it to open the app, where everything else is."); Spacer(minLength: 0)
                 HStack(spacing: 10) { round("chevron.left", "Back") { Tour.shared.back() }; Button("Start using Onset") { Tour.shared.end() }.buttonStyle(GlassButton(main: true)).keyboardShortcut(.defaultAction) }
             case .click: EmptyView()
             }

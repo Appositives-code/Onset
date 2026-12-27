@@ -224,17 +224,17 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
         var f = s.frame
         if p.compact { let k = min(1.3, max(0.7, p.panel)), w = min(860 * k, f.width - 40), h = min(600 * k, f.height - 80); f = NSRect(x: f.midX - w / 2, y: f.midY - h / 2, width: w, height: h) }
         let w = LaunchPanel(contentRect: f, styleMask: [.borderless, .fullSizeContentView], backing: .buffered, defer: false)
-        w.isOpaque = false; w.backgroundColor = .clear; w.hasShadow = p.compact; w.level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 1); w.isReleasedWhenClosed = false
+        w.isOpaque = false; w.backgroundColor = .clear; w.hasShadow = false; w.level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 1); w.isReleasedWhenClosed = false
         w.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .ignoresCycle]; w.hidesOnDeactivate = false; w.acceptsMouseMovedEvents = true; w.delegate = self; w.appearance = NSAppearance(named: .darkAqua)
         w.contentView = NSHostingView(rootView: LauncherView(compact: p.compact)); w.setFrame(f, display: true); w.alphaValue = 0
-        panel = w; NSApp.activate(ignoringOtherApps: true); w.makeKeyAndOrderFront(nil)
+        panel = w; NSApp.activate(ignoringOtherApps: true); w.makeKeyAndOrderFront(nil); if p.compact { Halo.give(w, corner: 26) }
         NSAnimationContext.runAnimationGroup { $0.duration = 0.14; w.animator().alphaValue = 1 }
         monitors = [NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in self?.key(e) == true ? nil : e } as Any, NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] e in self?.scroll(e) == true ? nil : e } as Any]
     }
     private func showWheel() {
         let n = ringApps.count; guard n > 0 else { if !apps.isEmpty { MainWindow.shared.show(.launcher) }; return }
         let g = AppRing(n), m = NSEvent.mouseLocation, w = KeyPanel.make(NSSize(width: g.size, height: g.size), AppWheelView(), at: NSPoint(x: m.x - g.size / 2, y: m.y - g.size / 2))
-        w.hasShadow = false; w.isMovableByWindowBackground = false; w.acceptsMouseMovedEvents = true; w.delegate = self; panel = w; w.makeKeyAndOrderFront(nil)
+        w.halo = nil; w.isMovableByWindowBackground = false; w.acceptsMouseMovedEvents = true; w.delegate = self; panel = w; w.makeKeyAndOrderFront(nil)
         let see: () -> Void = { [weak self] in guard let self, let w = self.panel else { return }; let m = NSEvent.mouseLocation; self.aim(CGPoint(x: m.x - w.frame.midX, y: m.y - w.frame.midY)) }
         monitors = [NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in self?.key(e) == true ? nil : e } as Any,
                     NSEvent.addLocalMonitorForEvents(matching: .mouseMoved) { see(); return $0 } as Any, NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved) { _ in see() } as Any,

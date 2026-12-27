@@ -98,6 +98,8 @@ final class Tools: ObservableObject {
     @Published var fall: FallPrefs { didSet { Saved.write(fall, "t.fall", d); if live, fall != oldValue { Skyfall.shared.later() } } }
     /// The moving wallpaper. It names files and pictures on this Mac, so it stays out of exported settings.
     @Published var wall: WallPrefs { didSet { Saved.write(wall, "t.wall", d); if live, wall != oldValue { LiveWall.shared.changed(from: oldValue) } } }
+    /// The words on the wallpaper.
+    @Published var text: WallText { didSet { Saved.write(text, "t.text", d); if live, text != oldValue { WallWords.shared.refresh() } } }
     /// Which AI answers. Its key isn't here: it stays in the keychain, and out of exported settings.
     @Published var mind: MindPrefs { didSet { Saved.write(mind, "t.mind", d) } }
     @Published var shortcuts: [String: Shortcut] { didSet { Saved.write(ShortcutBox(all: shortcuts), "t.shortcuts", d); bindKeys() } }
@@ -109,7 +111,7 @@ final class Tools: ObservableObject {
         d = store
         on = Set((d.stringArray(forKey: "t.on") ?? []).compactMap(Feat.init))
         windows = Saved.read("t.windows", WindowPrefs(), d); clip = Saved.read("t.clip", ClipPrefs(), d)
-        sound = Saved.read("t.sound", SoundPrefs(), d); energy = Saved.read("t.energy", EnergyPrefs(), d); tools = Saved.read("t.tools", ToolPrefs(), d); monitor = Saved.read("t.monitor", MonitorPrefs(), d); air = Saved.read("t.air", Saved.read("t.phone", AirPrefs(), d), d); fall = Saved.read("t.fall", FallPrefs(), d); mind = Saved.read("t.mind", MindPrefs(), d); wall = Saved.read("t.wall", WallPrefs(), d)
+        sound = Saved.read("t.sound", SoundPrefs(), d); energy = Saved.read("t.energy", EnergyPrefs(), d); tools = Saved.read("t.tools", ToolPrefs(), d); monitor = Saved.read("t.monitor", MonitorPrefs(), d); air = Saved.read("t.air", Saved.read("t.phone", AirPrefs(), d), d); fall = Saved.read("t.fall", FallPrefs(), d); mind = Saved.read("t.mind", MindPrefs(), d); wall = Saved.read("t.wall", WallPrefs(), d); text = Saved.read("t.text", WallText(), d)
         shortcuts = Saved.read("t.shortcuts", ShortcutBox(all: [:]), d).all
     }
     func has(_ f: Feat) -> Bool { on.contains(f) }
@@ -147,12 +149,12 @@ final class Tools: ObservableObject {
     func pose(_ f: Set<Feat>) { on = f }
     /// Another action already using these keys.
     func clash(_ id: String) -> String? { guard let s = shortcuts[id] else { return nil }; if Self.launcherKeys.contains(s) { return "the launcher" }; return Act.all.first { $0.id != id && has($0.feat) && shortcuts[$0.id] == s }?.title }
-    struct File: Codable { var on: [String], windows: WindowPrefs, clip: ClipPrefs, sound: SoundPrefs, energy: EnergyPrefs, tools: ToolPrefs, monitor: MonitorPrefs, shortcuts: [String: Shortcut], look: NotchLook, bar: BarLook, windowSkin: Skin, launch: LaunchPrefs, convert: ConvertPrefs, lock: LockPrefs, air: AirPrefs, fall: FallPrefs, flags: [String: Bool]?, words: [String: String]?, muted: [String]? }
-    func file() -> Data { let p = Prefs.shared, e = JSONEncoder(); e.outputFormatting = [.prettyPrinted, .sortedKeys]; return (try? e.encode(File(on: on.map(\.rawValue).sorted(), windows: windows, clip: clip, sound: sound, energy: energy, tools: tools, monitor: monitor, shortcuts: shortcuts, look: p.look, bar: p.bar, windowSkin: p.windowSkin, launch: p.launch, convert: p.convert, lock: p.lock, air: air, fall: fall, flags: p.flags, words: ["left": p.idleLeft.rawValue, "right": p.idleRight.rawValue, "player": p.mediaFrom], muted: p.mutedApps))) ?? Data() }
+    struct File: Codable { var on: [String], windows: WindowPrefs, clip: ClipPrefs, sound: SoundPrefs, energy: EnergyPrefs, tools: ToolPrefs, monitor: MonitorPrefs, shortcuts: [String: Shortcut], look: NotchLook, bar: BarLook, windowSkin: Skin, launch: LaunchPrefs, convert: ConvertPrefs, lock: LockPrefs, air: AirPrefs, fall: FallPrefs, flags: [String: Bool]?, words: [String: String]?, muted: [String]?, text: WallText? }
+    func file() -> Data { let p = Prefs.shared, e = JSONEncoder(); e.outputFormatting = [.prettyPrinted, .sortedKeys]; return (try? e.encode(File(on: on.map(\.rawValue).sorted(), windows: windows, clip: clip, sound: sound, energy: energy, tools: tools, monitor: monitor, shortcuts: shortcuts, look: p.look, bar: p.bar, windowSkin: p.windowSkin, launch: p.launch, convert: p.convert, lock: p.lock, air: air, fall: fall, flags: p.flags, words: ["left": p.idleLeft.rawValue, "right": p.idleRight.rawValue, "player": p.mediaFrom], muted: p.mutedApps, text: text))) ?? Data() }
     func load(_ data: Data) -> Bool {
         guard let base = try? JSONDecoder().decode(File.self, from: file()), let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any], o["on"] != nil, o["shortcuts"] != nil else { return false }
         let f = Saved.merge(data, base), p = Prefs.shared
-        windows = f.windows; clip = f.clip; sound = f.sound; energy = f.energy; tools = f.tools; monitor = f.monitor; air = f.air; fall = f.fall; shortcuts = f.shortcuts
+        windows = f.windows; clip = f.clip; sound = f.sound; energy = f.energy; tools = f.tools; monitor = f.monitor; air = f.air; fall = f.fall; shortcuts = f.shortcuts; if let x = f.text { text = x }
         p.look = f.look.gray; p.bar = f.bar.gray; p.windowSkin = f.windowSkin.warmed; p.launch = f.launch.gray; p.convert = f.convert; p.lock = f.lock
         if let l = f.flags { p.flags = l }; if let w = f.words { if let r = w["left"].flatMap(Readout.init), r != p.idleLeft { p.idleLeft = r }; if let r = w["right"].flatMap(Readout.init), r != p.idleRight { p.idleRight = r }; if let b = w["player"], b != p.mediaFrom { p.mediaFrom = b } }; if let m = f.muted, m != p.mutedApps { p.mutedApps = m }
         let want = Set(f.on.compactMap(Feat.init)); for x in Feat.allCases { set(x, want.contains(x)) }

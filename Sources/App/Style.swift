@@ -118,6 +118,15 @@ struct Glass: NSViewRepresentable {
     }
 }
 
+/// Glass for something as large as a window. macOS's own glass works everything under it out again, in full detail, for every picture of a moving wallpaper, which kept the graphics chip busy at 70 to 90%.
+/// This one looks at what is behind it in a quarter of the detail, or half where it stays nearly sharp. Behind a blur nobody can tell, and it costs a fraction.
+struct Veneer: View {
+    let clear: Bool; var corner: CGFloat = 0, light = false
+    static let detail = ProcessInfo.processInfo.environment["ONSET_PANE"].flatMap(Double.init)
+    var body: some View {
+        if Haze.ready, Self.detail != 0 { ZStack { Haze(round: corner, radius: clear ? 3 : 24, scale: Self.detail ?? (clear ? 0.5 : 0.25)); if !clear { (light ? Color.white.opacity(0.5) : Color(white: 0.14).opacity(0.55)) } } } else { Glass(clear: clear, corner: corner, light: light) }
+    }
+}
 /// Moonlight: a soft glow from above, a faint halo and a few still stars.
 struct Moonlight: View {
     /// Places across the width and height, and how bright each star is.
@@ -163,7 +172,7 @@ struct SkinFill: View {
             case .solid: skin.top.color
             case .gradient: skin.gradient
             case .moonlight: skin.gradient; Moonlight()
-            case .clear, .frosted: Glass(clear: skin.finish == .clear, corner: corner, light: skin.pale); skin.gradient.opacity(skin.tint)
+            case .clear, .frosted: Veneer(clear: skin.finish == .clear, corner: corner, light: skin.pale); skin.gradient.opacity(skin.tint)
             }
             (skin.pale ? Color.white : .black).opacity(skin.scrim)
             if skin.finish == .clear { Sheen() }
@@ -181,14 +190,15 @@ extension View {
     @ViewBuilder func liquid<S: InsettableShape>(_ s: S, kind: CardGlass, round: CGFloat) -> some View {
         // The rim takes its color from what is behind it, as real glass does, so it is only a thin line of light.
         let rim = LinearGradient(colors: [.white.opacity(0.42), .white.opacity(0.12), .white.opacity(0.3)], startPoint: .topLeading, endPoint: .bottomTrailing)
-        if kind != .frosted, Lens.ready, !Island.solid {
-            background { ZStack { Lens(round: round, kind: 19); if kind == .soft { Haze(round: round); s.fill(.white.opacity(0.07)) } } }.overlay { s.strokeBorder(rim, lineWidth: 0.8).blendMode(.plusLighter).allowsHitTesting(false) }
+        // Something moves behind it all the time, so it looks at that in less detail. macOS's own glass kept the graphics chip at 86% on the Lock Screen.
+        if Haze.ready, Veneer.detail != 0, !Island.solid {
+            background { ZStack { switch kind { case .frosted: Haze(round: round, radius: 20, scale: 0.25); s.fill(.white.opacity(0.10)); case .soft: Haze(round: round, radius: 7, scale: 0.4); s.fill(.white.opacity(0.07)); default: Haze(round: round, radius: 2.2, scale: 0.5); s.fill(.white.opacity(0.03)) } } }.overlay { s.strokeBorder(rim, lineWidth: 0.8).blendMode(.plusLighter).allowsHitTesting(false) }
         } else { liquid(s, tint: kind == .frosted ? 0.08 : 0.04).overlay { s.strokeBorder(rim, lineWidth: 0.8).blendMode(.plusLighter).allowsHitTesting(false) } }
     }
 }
 /// A light blur over a piece of glass, softer than any material macOS offers. Without the parts it needs it draws nothing, and the glass stays sharp.
 struct Haze: NSViewRepresentable {
-    var round: CGFloat, radius = 2.6
+    var round: CGFloat, radius = 2.6, scale = 1.0
     private static let sheet = NSClassFromString("CABackdropLayer") as? CALayer.Type
     private static func blur(_ r: Double) -> NSObject? {
         let make = NSSelectorFromString("filterWithType:"); guard let c = NSClassFromString("CAFilter") as? NSObject.Type, c.responds(to: make), let f = c.perform(make, with: "gaussianBlur")?.takeUnretainedValue() as? NSObject else { return nil }
@@ -202,7 +212,7 @@ struct Haze: NSViewRepresentable {
     }
     func makeNSView(context: Context) -> Sheet {
         let v = Sheet(); v.wantsLayer = true; guard Haze.ready, let t = Haze.sheet, let b = Haze.blur(radius) else { return v }
-        let l = t.init(); l.cornerCurve = .continuous; l.masksToBounds = true; l.setValue(true, forKey: "windowServerAware"); l.setValue("onset-haze-\(ObjectIdentifier(v).hashValue)", forKey: "groupName"); l.setValue(1.0, forKey: "scale"); l.filters = [b]; v.layer?.addSublayer(l); v.glass = l; return v
+        let l = t.init(); l.cornerCurve = .continuous; l.masksToBounds = true; l.setValue(true, forKey: "windowServerAware"); l.setValue("onset-haze-\(ObjectIdentifier(v).hashValue)", forKey: "groupName"); l.setValue(scale, forKey: "scale"); l.filters = [b]; v.layer?.addSublayer(l); v.glass = l; return v
     }
     func updateNSView(_ v: Sheet, context: Context) { v.glass?.cornerRadius = round }
 }

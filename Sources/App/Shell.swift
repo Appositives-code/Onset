@@ -28,7 +28,7 @@ struct Shell: View {
         }
         .overlay(alignment: .top) { if finding, !query.trimmingCharacters(in: .whitespaces).isEmpty { found.padding(.top, 62).transition(.opacity) } }
         .background { if prefs.windowSkin.finish == .system { if plain || Island.solid { HomePage.floor } else { VistaView() } } else { SkinFill(skin: prefs.windowSkin) } }
-        .environment(\.colorScheme, .dark)
+        .environment(\.colorScheme, .dark).environment(\.onGlass, prefs.windowSkin.finish.glass && Veneer.detail != 0)
         .ignoresSafeArea().tint(Theme.accentDeep).accentColor(Theme.accentDeep)
         .background { Button("Search") { look(true) }.keyboardShortcut("f").opacity(0).accessibilityHidden(true) }
     }

@@ -49,13 +49,13 @@ final class MainWindow: NSObject, NSWindowDelegate {
             w.contentMinSize = NSSize(width: 900, height: 560); [.closeButton, .miniaturizeButton, .zoomButton].forEach { w.standardWindowButton($0)?.isHidden = true }; w.isMovableByWindowBackground = false; w.delegate = self; w.contentView = NSHostingView(rootView: Shell(nav: nav)); w.center(); win = w; restyle()
         }
         if let w = win, !(w.contentView is NSHostingView<Shell>) { w.contentView = NSHostingView(rootView: Shell(nav: nav)) }
-        NSApp.setActivationPolicy(.regular); win?.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true); count(true)
+        NSApp.setActivationPolicy(.regular); win?.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true); count(true); restyle()
     }
     /// The window is always dark enough for white words.
     func restyle() {
         guard let w = win else { return }; let f = Prefs.shared.windowSkin.finish, glass = f.glass
         w.isOpaque = !glass; w.backgroundColor = glass ? .clear : .windowBackgroundColor
-        w.appearance = NSAppearance(named: .darkAqua)
+        w.appearance = NSAppearance(named: .darkAqua); Halo.give(w, corner: 16, glass: glass)
     }
     /// Readings are taken for the window only while some of it can be seen.
     private func count(_ on: Bool) { guard on != counted else { return }; counted = on; Stats.shared.watchers += on ? 1 : -1 }
@@ -143,7 +143,8 @@ enum SettingsFile {
 enum News {
     static let items: [(String, String, String)] = [
         ("leaf", "Only the essentials", "18 tools in place of 75. Face Unlock and every mouse and keyboard tool are gone, and games are left alone."),
-        ("play.circle", "Music in the notch", "The player for songs and videos on one tab, your shelf on the other, and one button that opens the app. Everything else is on the Today page."),
+        ("play.circle", "Music in the notch", "The player for songs and videos on one tab, your shelf on the other. Right-click the notch to open the app or quit it."),
+        ("textformat", "Text on your wallpaper", "The day, the time or your own words, in any font and in clear glass, behind whoever stands out in the picture. Turn it on under Wallpapers."),
         ("bell.badge", "Notifications in the notch", "They come out of the notch, and the Mac's own banners stay away. Click one to open it, or swipe it up."),
         ("lock", "Three Lock Screens", "The cover with lyrics under it, a dark stage with lyrics beside it, or the album photo across the screen."),
         ("square.3.layers.3d", "Depth on the Lock Screen", "Whoever stands out in your live wallpaper stands in front of the clock, and the lyrics come exactly in time."),

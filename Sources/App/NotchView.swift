@@ -87,7 +87,7 @@ struct Meter: View {
     }
 }
 
-/// The notch: plain black at rest, with the cover and moving bars while something plays. A message or headphones that connect get a small card for a moment. Open, it holds the player and the shelf on a tab each, and one button that opens the app, where everything else is. It listens to nothing else, so it costs nothing while other things change.
+/// The notch: plain black at rest, with the cover and moving bars while something plays. A message or headphones that connect get a small card for a moment. Open, it holds the player and the shelf, with their two tabs at the top right. A right click opens the app, where everything else is, or quits it. It listens to nothing else, so it costs nothing while other things change.
 struct NotchView: View {
     @ObservedObject var model: NotchModel
     @ObservedObject var prefs = Prefs.shared
@@ -164,7 +164,7 @@ struct NotchView: View {
         .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
         .environment(\.colorScheme, .dark).environment(\.controlActiveState, .key).foregroundStyle(Theme.ink)
         .onDrop(of: [.fileURL], isTargeted: nil) { p in guard !Activities.shared.locked else { return false }; Haptic.tap(); model.pick(.shelf); return Shelf.shared.take(p) }
-        .animation(Theme.spring, value: s).steadyIfNeeded()
+        .animation(grown || card != nil || model.near ? Theme.spring : Theme.away, value: s).steadyIfNeeded()
         .onAppear { model.shape = s }.onChange(of: s) { _, n in model.shape = n }
     }
     @ViewBuilder private var inside: some View {
@@ -314,24 +314,18 @@ struct Glow: View {
     private static var last: (NSImage, NSImage)?
     static func small(_ i: NSImage) -> NSImage { if let l = last, l.0 === i { return l.1 }; let n = i.soft(); last = (i, n); return n }
 }
-/// The open notch: the player or the shelf, a tab for each, and the way into the app.
+/// The open notch: the player or the shelf, with a tab for each at the top right, where the page leaves room for them.
 struct OpenPanel: View {
     @ObservedObject var model: NotchModel
     let space: Namespace.ID, lead: Bool, close: () -> Void
     var body: some View {
         let tabs = NotchModel.Tab.shown, front = model.front
-        VStack(spacing: Island.stripGap) {
-            ZStack(alignment: .top) {
-                if front == .now { NowTab(space: space, lead: lead).transition(Self.turn(-34)) } else { ShelfTab().transition(Self.turn(34)) }
-            }.frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top) // a page that is too tall must never push the buttons out of place
-            HStack(spacing: 8) {
-                if tabs.count > 1 { TabPair(tabs: tabs, front: front) { t in Haptic.tap(); model.pick(t) } }
-                Button { Haptic.tap(); close(); MainWindow.shared.show() } label: {
-                    HStack(spacing: 7) { Image(systemName: "macwindow").font(.system(size: 12, weight: .semibold)); Text("Open Onset").font(.system(size: 12.5, weight: .semibold)) }
-                        .foregroundStyle(Theme.ink).frame(maxWidth: .infinity).frame(height: Island.strip).background(Theme.ink.opacity(0.15), in: Capsule()).overlay { Capsule().strokeBorder(Theme.ink.opacity(0.22), lineWidth: 0.8) }.contentShape(Capsule())
-                }.buttonStyle(Press()).help("Everything else is in the app")
-            }
-        }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        let room = tabs.count > 1 ? TabPair.wide : 0
+        ZStack(alignment: .top) {
+            if front == .now { NowTab(space: space, lead: lead, room: room).transition(Self.turn(-34)) } else { ShelfTab(room: room, notch: true).transition(Self.turn(34)) }
+        }.frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
+            // Over the page, so they stay where they are while it changes.
+            .overlay(alignment: .topTrailing) { if tabs.count > 1 { TabPair(tabs: tabs, front: front) { t in Haptic.tap(); model.pick(t) }.padding(.top, Island.stripTop) } }
     }
     /// The new page comes from its own side while the old one is already gone.
     private static func turn(_ x: CGFloat) -> AnyTransition { .asymmetric(insertion: .offset(x: x).combined(with: .opacity), removal: .opacity.animation(.easeOut(duration: 0.1))) }
@@ -340,12 +334,12 @@ struct OpenPanel: View {
 struct TabPair: View {
     let tabs: [NotchModel.Tab], front: NotchModel.Tab, pick: (NotchModel.Tab) -> Void
     @Namespace private var spot
-    static let each: CGFloat = 46
+    static let each: CGFloat = 36, wide: CGFloat = each * 2 + 6
     var body: some View {
         HStack(spacing: 0) { ForEach(tabs, id: \.self) { t in
             let on = t == front, name = t == .now ? "Music" : t.title
             Button { pick(t) } label: {
-                Image(systemName: t == .now ? "music.note" : on ? "tray.fill" : "tray").font(.system(size: 13, weight: .semibold)).foregroundStyle(on ? Theme.paper : Theme.ink)
+                Image(systemName: t == .now ? "music.note" : on ? "tray.fill" : "tray").font(.system(size: 12, weight: .semibold)).foregroundStyle(on ? Theme.paper : Theme.ink)
                     .frame(width: Self.each, height: Island.strip - 6).background { if on { Capsule().fill(Theme.ink).matchedGeometryEffect(id: "spot", in: spot) } }.contentShape(Rectangle())
             }.buttonStyle(Press()).help(name).accessibilityLabel(name).accessibilityAddTraits(on ? .isSelected : [])
         } }.padding(3).background(Theme.ink.opacity(0.15), in: Capsule()).overlay { Capsule().strokeBorder(Theme.ink.opacity(0.22), lineWidth: 0.8).allowsHitTesting(false) }

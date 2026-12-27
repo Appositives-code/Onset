@@ -125,11 +125,14 @@ final class Clipboard: ObservableObject {
 final class KeyPanel: NSPanel {
     var onKey: ((NSEvent) -> Bool)?, onClose: (() -> Void)?
     override var canBecomeKey: Bool { true }
+    /// How round the corners of its shadow are. None for a window that draws its own.
+    var halo: CGFloat? = 24
+    override func makeKeyAndOrderFront(_ s: Any?) { super.makeKeyAndOrderFront(s); if let halo { Halo.give(self, corner: halo) } }
     override func sendEvent(_ e: NSEvent) { if e.type == .keyDown, onKey?(e) == true { return }; super.sendEvent(e) }
     override func resignKey() { super.resignKey(); onClose?() }
     static func make(_ size: NSSize, _ v: some View, at o: NSPoint? = nil) -> KeyPanel {
         let p = KeyPanel(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel, .fullSizeContentView], backing: .buffered, defer: false)
-        p.isOpaque = false; p.backgroundColor = .clear; p.level = .popUpMenu; p.hasShadow = true; p.isReleasedWhenClosed = false; p.isMovableByWindowBackground = true; p.hidesOnDeactivate = false; p.appearance = NSAppearance(named: .darkAqua)
+        p.isOpaque = false; p.backgroundColor = .clear; p.level = .popUpMenu; p.hasShadow = false; p.isReleasedWhenClosed = false; p.isMovableByWindowBackground = true; p.hidesOnDeactivate = false; p.appearance = NSAppearance(named: .darkAqua)
         p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]; p.contentView = NSHostingView(rootView: v)
         let s = (NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main)?.visibleFrame ?? .zero
         var q = o ?? NSPoint(x: s.midX - size.width / 2, y: s.midY - size.height / 2 + s.height * 0.08); q.x = min(max(s.minX + 8, q.x), s.maxX - size.width - 8); q.y = min(max(s.minY + 8, q.y), s.maxY - size.height - 8)

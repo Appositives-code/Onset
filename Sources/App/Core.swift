@@ -21,6 +21,8 @@ enum Theme {
     /// A cover's color, made deep enough to read on a light surface.
     static func tone(_ c: Color) -> Color { pair(NSColor(c), RGB(c).deep.ns) }
     static var spring: Animation { let l = Prefs.shared.look; return .spring(response: l.speed, dampingFraction: 1 - l.bounce) }
+    /// The notch closing: quicker than it opens, and without a bounce.
+    static var away: Animation { .spring(response: min(0.24, Prefs.shared.look.speed), dampingFraction: 1) }
     static func heat(_ c: Double) -> Color { c >= 90 ? flare : c >= 75 ? ember : calm }
 }
 

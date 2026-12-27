@@ -10,10 +10,10 @@ enum Depth {
     private static var busy = Set<String>()
     /// Looks at a wallpaper that hasn't been looked at yet. An empty file means that nothing stands out.
     static func ready(_ id: String) {
-        guard Prefs.shared.lock.depth, LiveWall.has(id), !FileManager.default.fileExists(atPath: file(id).path), busy.insert(id).inserted else { return }
+        guard Prefs.shared.lock.depth || Tools.shared.text.on && Tools.shared.text.depth, LiveWall.has(id), !FileManager.default.fileExists(atPath: file(id).path), busy.insert(id).inserted else { return }
         Task.detached(priority: .background) {
             let m = await find(LiveWall.film(id)), d = m.flatMap { NSBitmapImageRep(cgImage: $0).representation(using: .png, properties: [:]) } ?? Data()
-            await MainActor.run { busy.remove(id); if LiveWall.has(id) { try? d.write(to: file(id), options: .atomic) } }
+            await MainActor.run { busy.remove(id); if LiveWall.has(id) { try? d.write(to: file(id), options: .atomic); WallWords.shared.refresh() } }
         }
     }
     static func saved(_ id: String) -> CGImage? { guard let d = try? Data(contentsOf: file(id)), !d.isEmpty else { return nil }; return NSBitmapImageRep(data: d)?.cgImage }
@@ -34,6 +34,12 @@ enum Depth {
         }
         guard !sum.isEmpty else { return nil }; let px = sum.map { UInt8(min(255, max(0, $0 / Float(n) * 255))) }
         return CGDataProvider(data: Data(px) as CFData).flatMap { CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 8, bytesPerRow: w, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue), provider: $0, decode: nil, shouldInterpolate: true, intent: .defaultIntent) }
+    }
+
+    /// The same for one still picture.
+    static func find(_ c: CGImage) -> CGImage? {
+        let q = VNGenerateForegroundInstanceMaskRequest(), v = VNImageRequestHandler(cgImage: c); guard (try? v.perform([q])) != nil, let o = q.results?.first, !o.allInstances.isEmpty, let m = try? o.generateScaledMaskForImage(forInstances: o.allInstances, from: v) else { return nil }
+        let i = CIImage(cvPixelBuffer: m); return CIContext().createCGImage(i, from: i.extent, format: .L8, colorSpace: CGColorSpaceCreateDeviceGray())
     }
 
     // MARK: Behind the clock
