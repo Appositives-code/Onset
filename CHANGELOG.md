@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.2.0
+
+**Meet Orson**
+- The assistant has a name. Ask Orson for a whole job, such as "open YouTube, scroll a little and play any video", and it carries it through after one yes.
+- It sees web pages in Chrome and browsers like it. Before, it saw only the toolbar.
+- It works in other apps too, such as Finder, Notes, Spotify and Obsidian, and opens a window by itself when an app has none.
+- It can look at apps that don't describe themselves, click and drag in them, right click, scroll sideways and wait for a page or a download. Only that app's window is in the picture.
+- Ask it to install an app, such as VLC: Orson gets it from its maker, macOS checks it, and it goes into Applications. Apps Apple hasn't checked are refused, and only you type your password.
+- A noise in the middle of a job no longer ends it. "Stop" does.
+- It still asks again before it sends, buys, deletes or accepts anything, and before it installs a download.
+
 ## 3.1.0
 
 **Words behind your wallpaper**

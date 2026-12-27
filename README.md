@@ -32,7 +32,8 @@ Onset puts your music and a shelf for your files at the top of your Mac's screen
 - Press a key, type or say what you want, and Onset does it: write an email, open or quit an app, add an event, find a file, set a timer, control the music, or run any Onset tool
 - Connect Gemini or Ollama with your own key, and choose the model. Both work on their own computers, so there is nothing to download and your Mac stays quick
 - With Gemini you talk: it listens as soon as it opens, answers aloud, and you can talk over it. With Ollama you type
-- It can work in your apps: read the window, click, type, use menus, and make, move or trash files. Before each task it says exactly what it will do and waits for your yes. It asks again before a button such as Send, Buy or Delete
+- It is called Orson, and does whole jobs in your apps: it reads the window or looks at it, clicks, types, scrolls, drags, uses menus, and makes, moves or trashes files. Before each job it says what it will do and waits for one yes. It asks again before a button such as Send, Buy or Delete
+- It installs apps from a download, after macOS has checked them and you have said yes
 - It never reads or fills in password fields, and stays out of password apps
 
 **Converter**
@@ -100,7 +101,7 @@ Each one is optional and only affects the feature beside it.
 | Permission | Used for |
 | --- | --- |
 | Accessibility | Notifications, letting the assistant work in your apps, unread counts, the layer behind the Dock, window layouts, menu commands and pasting for you |
-| Screen Recording | Screenshots, recording and text from the screen |
+| Screen Recording | Screenshots, recording, text from the screen, and letting the assistant look at an app |
 | Microphone | Speaking to the assistant, and recording your voice if you turn that on |
 | Calendar | Upcoming events, and adding the ones you ask the assistant for |
 | Automation | Controlling Music and Spotify, and emptying the Trash |
@@ -124,7 +125,7 @@ By default the only network request is the update check, which asks GitHub for t
 | Lyrics | lrclib.net | The song's title, artist, album and length |
 | Weather | open-meteo.com | The town you choose, or your approximate or exact location |
 | App updates | Each app's own update address and the App Store | The app's identifier, for App Store apps |
-| Assistant | Google or Ollama, whichever you connect | What you ask, and what it looks up to answer, such as events or file names. When you let it work in an app, also the words and buttons in that app's window |
+| Assistant | Google or Ollama, whichever you connect | What you ask, and what it looks up to answer, such as events or file names. When you let it work in an app, also the words and buttons in that app's window, and a picture of that window when it has to look |
 | Live wallpapers | The National Park Service, ESO, ESA/Webb and ESA/Hubble, for the ones you look at or choose. | Nothing about you |
 | Speaking to the assistant | Google | Everything the microphone hears while the call is on, until you hang up or mute it |
 | Speed test | Apple | Test data |
