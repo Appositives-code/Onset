@@ -1,18 +1,15 @@
-Onset 3.2.0 gives the assistant a name, Orson, and lets it carry whole jobs through in your apps. For the Mac app; the Windows app has not changed.
+Onset 3.2.1 makes Orson, the assistant, ask far less. For the Mac app; the Windows app has not changed.
 
 ## What's new
 
-- **Whole jobs after one yes.** Say "open YouTube, scroll a little and play any video". Orson says what it will do, waits for your yes, and goes on until it is done. Say "stop" and it stops
-- **It sees web pages.** In Chrome and browsers like it, the assistant saw only the toolbar. Now it reads the whole page
-- **More apps.** It works in Finder, Notes, Spotify, Obsidian and others, and opens a window by itself when an app has none. It can look at apps that don't describe themselves, and click, drag, right-click and scroll in them
-- **Installing apps.** It gets an app from its maker and puts it into Applications after macOS has checked it. Apps Apple hasn't checked are refused, and only you type your password
-- **It still asks again** before it sends, buys, deletes, accepts or installs anything, and before every step in System Settings and Terminal. It never touches password fields
+- **No question before every job.** Orson gets on with what you ask. It asks first only for sensitive things: before it sends, posts, buys, deletes, accepts or installs anything, changes a system setting, or runs a command in Terminal
+- **Everyday things need no yes.** Making and moving files, calendar events, closing apps, new lines in notes and moving around in System Settings
+- **Still careful with strangers' words.** After it has read a page or a message, it asks before opening an unusual web address. It never touches password fields, and "stop" stops it
+- **Macs with an M chip** have a second way to read temperatures, for chips whose sensors have new names
 
-Memory is the same as in 3.1.0, measured on a 16-inch MacBook Pro with an Intel chip.
+Orson knows most sensitive buttons by the words on them, so watch it the first few times: a button with an unusual name may not be recognized.
 
-When you let Orson work in an app, the words in that app's window go to Google or Ollama, whichever you connected, and a picture of that window when it has to look. The rest of your screen is never in the picture.
-
-Reading, clicking, typing and scrolling were tested in real apps, YouTube included, but by a script: Orson has not been tried with a real key yet, and neither have its pictures of windows. This version has not been run on an Apple silicon Mac yet.
+Orson has not been tried with a real key yet, and this version has not been run on an Apple silicon Mac yet.
 
 Everything else is in [CHANGELOG.md](https://github.com/Appositives-code/Onset/blob/main/CHANGELOG.md).
 
