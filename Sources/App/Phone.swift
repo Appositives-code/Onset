@@ -17,12 +17,17 @@ final class Phone {
     private let tell: (Event) -> Void
     init(_ t: @escaping (Event) -> Void) { tell = t }
 
+    /// Names that are easily misheard. A fixed list, so nothing about this Mac goes along.
+    static let names = ["Orson", "Onset", "YouTube", "Google Chrome", "Safari", "Gmail", "Google Docs", "Spotify", "Apple Music", "Netflix", "Discord", "WhatsApp", "Telegram", "Slack", "Zoom", "Obsidian", "Notion", "Finder", "System Settings", "App Store", "Terminal", "Xcode", "Visual Studio Code", "GitHub", "Claude", "ChatGPT", "Gemini", "DaVinci Resolve", "Final Cut Pro", "After Effects", "Premiere Pro", "Photoshop", "Figma", "Blender", "CapCut", "OBS Studio", "Minecraft", "Roblox", "Steam", "Reddit", "TikTok", "Instagram", "Twitch", "Wikipedia", "Amazon", "VLC", "Downloads folder", "Trash", "screenshot", "wallpaper", "dark mode"]
+    /// Whether Google takes the languages and the names as a help. If it ever refuses them, calls go on without.
+    static var hints = true
     static func setup(_ model: String, _ system: String, _ skills: [Skill], _ handle: String?) -> [String: Any] {
+        let help: [String: Any] = hints ? ["languageCodes": Array(Locale.preferredLanguages.prefix(4)), "customVocabulary": names] : [:]
         let tools = skills.map { s -> [String: Any] in var f: [String: Any] = ["name": s.id, "description": s.what, "behavior": "BLOCKING"]; if !s.parts.isEmpty { var p = s.schema; p["additionalProperties"] = nil; f["parameters"] = p }; return f }
         return ["setup": ["model": "models/" + model, "generationConfig": ["responseModalities": ["AUDIO"], "speechConfig": ["voiceConfig": ["prebuiltVoiceConfig": ["voiceName": Speech.voice]]]] as [String: Any],
                           "systemInstruction": ["parts": [["text": system]]], "tools": [["functionDeclarations": tools]],
-                          "realtimeInputConfig": ["automaticActivityDetection": ["prefixPaddingMs": 200, "silenceDurationMs": 500]],
-                          "inputAudioTranscription": [String: Any](), "outputAudioTranscription": [String: Any](), "sessionResumption": handle.map { ["handle": $0] } ?? [String: Any](), "contextWindowCompression": ["slidingWindow": [String: Any]()]] as [String: Any]]
+                          "realtimeInputConfig": ["automaticActivityDetection": ["endOfSpeechSensitivity": "END_SENSITIVITY_LOW", "prefixPaddingMs": 500, "silenceDurationMs": 900] as [String: Any]],
+                          "inputAudioTranscription": help, "outputAudioTranscription": [String: Any](), "sessionResumption": handle.map { ["handle": $0] } ?? [String: Any](), "contextWindowCompression": ["slidingWindow": [String: Any]()]] as [String: Any]]
     }
     func open(key k: String, system s: String, skills l: [Skill], handle h: String? = nil) { key = k; system = s; skills = l; at = 0; tries = 0; handle = h; connect() }
     private func connect() {
@@ -34,7 +39,7 @@ final class Phone {
     }
     static func text(_ o: [String: Any]) -> String { (try? JSONSerialization.data(withJSONObject: o)).map { String(decoding: $0, as: UTF8.self) } ?? "{}" }
 
-    private func send(_ o: [String: Any]) { let t = Self.text(o); if ready { line?.send(t) } else { wait.append(t); if wait.count > 60 { wait.removeFirst() } } }
+    private func send(_ o: [String: Any]) { let t = Self.text(o); if ready { line?.send(t) } else { wait.append(t); if wait.count > 220 { wait.removeFirst() } } }
     /// What you say while the line is still being made is kept for a moment, so the first words count.
     func sound(_ s: [Int16]) { let d = s.map(\.littleEndian).withUnsafeBytes { Data($0) }; send(["realtimeInput": ["audio": ["data": d.base64EncodedString(), "mimeType": "audio/pcm;rate=16000"]]]) }
     func silent() { send(["realtimeInput": ["audioStreamEnd": true]]) }
@@ -69,6 +74,7 @@ final class Phone {
         if l.contains("quota") || l.contains("resource_exhausted") || l.contains("resource exhausted") || l.contains("rate limit") || n == 429 { finish(Wire.words(.gemini, 429, "")); return }
         if l.contains("inactivity") { finish(nil); return }
         if n == 403 || l.contains("permission") { finish(Wire.words(.gemini, 403, "")); return }
+        if !was, Self.hints, n == 1007 || l.contains("invalid argument") || l.contains("unknown name") { Self.hints = false; connect(); return }
         // A model that is gone, not offered to this account, or that wants to be spoken to differently by now.
         if !was, n == 404 || n == 1007 || l.contains("not found") || l.contains("not supported") || l.contains("not available") { if at + 1 < Self.models.count { at += 1; handle = nil; connect() } else { line = nil; tell(.useOldWay) }; return }
         // An old conversation may be too old to go on with. Then a new one starts.

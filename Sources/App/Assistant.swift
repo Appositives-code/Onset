@@ -8,6 +8,10 @@ final class Assistant: ObservableObject {
     @Published var words = ""
     @Published private(set) var lines: [Line] = []
     @Published private(set) var busy = false
+    /// The whole conversation shows only after a click on the chat button, and is away again the next time.
+    @Published var chat = false
+    /// Without it: the newest answer when you type, because nothing reads it out, and otherwise only what went wrong.
+    var newest: Line? { guard let l = lines.last(where: { $0.who != .does }), l.who == .wrong || l.who == .says && !speaks else { return nil }; return l }
     /// A question that waits for your yes.
     @Published private(set) var question: String?
     @Published private(set) var hearing = false
@@ -45,14 +49,14 @@ final class Assistant: ObservableObject {
         let s = (NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main)?.visibleFrame ?? .zero, p = KeyPanel.make(Self.size, AssistantView(), at: NSPoint(x: s.midX - Self.size.width / 2, y: s.minY)); p.halo = nil; p.hasShadow = false; p.onClose = { [weak self] in if self?.call == .off { self?.hide() } }; p.onKey = { [weak self] e in guard let self else { return false }; if self.call != .off { if e.keyCode == 53 { self.hangUp(); return true }; if e.keyCode == 49 { self.cutIn(); return true }; return false }; if self.speaks, [36, 49].contains(e.keyCode) { self.startCall(); return true }; guard e.keyCode == 53 else { return false }; if self.question != nil { self.decide(false) } else if self.busy { self.stop() } else { self.hide() }; return true }
         panel = p; p.makeKeyAndOrderFront(nil); if speaks { startCall() }
     }
-    func hide() { let p = panel; panel = nil; p?.onClose = nil; p?.orderOut(nil); closed = Date(); endCall() }
+    func hide() { let p = panel; panel = nil; chat = false; p?.onClose = nil; p?.orderOut(nil); closed = Date(); endCall() }
     /// Makes room for the app the assistant is about to type in. A call comes back by itself.
     func stepAside() { guard call != .off, let p = panel else { hide(); return }; p.orderOut(nil); DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in if let self, self.panel === p, self.call != .off { p.orderFrontRegardless() } } }
     /// Gives the keys back to the app in front and stays on show.
     func letGo() { guard let p = panel, p.isKeyWindow else { return }; let f = p.onClose; p.onClose = nil; p.orderOut(nil); p.orderFrontRegardless(); p.onClose = f }
     /// Lets one click through when the pill lies over what is clicked. The point counts from the top, as macOS does for clicks.
     func clear(at c: CGPoint) { guard let p = panel, p.frame.contains(NSPoint(x: c.x, y: (NSScreen.screens.first?.frame.maxY ?? 0) - c.y)) else { return }; p.ignoresMouseEvents = true; DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak p] in p?.ignoresMouseEvents = false } }
-    func clear() { stop(); lines = []; talk = []; looked = false; words = ""; last = nil }
+    func clear() { stop(); chat = false; lines = []; talk = []; looked = false; words = ""; last = nil }
     func stop() { MainActor.assumeIsolated { Hands.end() }; decide(false); work?.cancel(); work = nil; busy = false }
     func decide(_ yes: Bool) { judge?.cancel(); if question != nil, call == .speaking || call == .listening { quiet(); voice.stop(); ear.stop(); hearing = false; level = 0; words = ""; call = .thinking }; let a = answer; answer = nil; question = nil; a?.resume(returning: yes) }
 
@@ -148,8 +152,7 @@ final class Assistant: ObservableObject {
         guard call == .off, speaks, !KeyTap.quiet || hears != nil || pretend else { return }; if panel == nil, !KeyTap.quiet { show(); return }
         muted = false; words = ""; heardAt = Date(); if hears == nil, !oldWay { join(); return }; call = busy ? .thinking : .listening; if call == .listening { hear() }
     }
-    /// Hangs up. The conversation can stay on show as text.
-    func hangUp(keep: Bool = false) { if question != nil || busy, !keep { stop() }; endCall(); if !keep { hide() } }
+    func hangUp() { if question != nil || busy { stop() }; endCall(); hide() }
     private func endCall() { guard call != .off else { return }; MainActor.assumeIsolated { Hands.end() }; leave(); call = .off; level = 0; words = ""; hearing = false; ear.stop(); voice.stop() }
     func mute() { guard call != .off else { return }; muted.toggle(); if live { heardAt = Date(); if muted { level = 0; phone?.silent() }; return }; if muted { ear.stop(); hearing = false; level = 0; words = "" } else { heardAt = Date(); if call == .listening { hear() } } }
     /// A click on the light, or the space bar, stops the voice and listens.
@@ -182,7 +185,8 @@ final class Assistant: ObservableObject {
 
     private static let spoken = """
 
-        This is a live spoken conversation, so talk the way people do: a sentence or two, warm, calm and precise, with a soft British accent when you speak English. Answer in the language they speak. Never read out links, symbols or lists.
+        This is a live spoken conversation, so talk the way people do: a sentence or two. Your voice is that of a refined British butler who runs the whole house: low, level and unhurried, with crisp consonants, quiet confidence and a trace of dry wit, and never excited or gushing. When you speak English, keep a refined British accent from the first word to the last. Answer in the language they speak. Never read out links, symbols or lists.
+        Listen closely. They may speak fast, with an accent, or start again in the middle of a sentence, and what counts is what they meant last. When a word sounds odd, take the app, website, song or person it most likely is from what you were talking about and what is on the screen. If you still can't tell, or a wrong guess would do something they didn't want, ask one short question, such as “Did you say Notes or Notion?”, instead of guessing. Noise, music, or people talking to somebody else are not for you: stay quiet.
         When they ask for something to be done, do it at once and say in a few words that it is done. Don't announce what you are about to do. During a job in other apps stay quiet between the steps, and speak when it is finished.
         """
     private func join() {
@@ -219,7 +223,7 @@ final class Assistant: ObservableObject {
             if question == nil, Voice.yes(words) == false, MainActor.assumeIsolated({ Hands.on }) { MainActor.assumeIsolated { Hands.end() } }
             // Only what you say after the question was asked can answer it, and only once you have finished: "yes, no, wait" is a no.
             if question != nil, asked { spoke += t; judge?.cancel(); let w = DispatchWorkItem { [weak self] in guard let self, self.question != nil else { return }; let s = self.spoke; if let y = Voice.yes(s) { self.decide(y) } }; judge = w; DispatchQueue.main.asyncAfter(deadline: .now() + 0.9, execute: w) }
-            else { pause?.cancel(); let w = DispatchWorkItem { [weak self] in guard let self, self.live, self.call == .listening else { return }; self.call = .thinking; self.level = 0; let w = DispatchWorkItem { [weak self] in if let self, self.live, self.call == .thinking, self.steps == nil { self.rest() } }; self.pause = w; DispatchQueue.main.asyncAfter(deadline: .now() + 9, execute: w) }; pause = w; DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: w) }
+            else { pause?.cancel(); let w = DispatchWorkItem { [weak self] in guard let self, self.live, self.call == .listening else { return }; self.call = .thinking; self.level = 0; let w = DispatchWorkItem { [weak self] in if let self, self.live, self.call == .thinking, self.steps == nil { self.rest() } }; self.pause = w; DispatchQueue.main.asyncAfter(deadline: .now() + 9, execute: w) }; pause = w; DispatchQueue.main.asyncAfter(deadline: .now() + 1.2, execute: w) }
         case .sound(let d): guard !drop else { return }; pause?.cancel(); whole = false; yours = nil; if question != nil { asked = true }; if call != .speaking { level = 0; call = .speaking }; talker?.play(d)
         case .says(let t): if !drop { whole = false; yours = nil; write(t, .says, &theirs) }
         case .cut: talker?.hush(); drop = false; whole = true; theirs = nil; if call == .speaking { rest() }
@@ -270,17 +274,19 @@ struct AssistantView: View {
         VStack(spacing: 8) {
             Spacer(minLength: 0)
             if let q = a.question { sheet { ask(q) } }
-            else if a.call == .off { if !t.mind.ready { sheet { connect } } else if !a.lines.isEmpty { sheet { list } } else if !a.speaks { sheet { ideas } } }
+            else if a.chat, !a.lines.isEmpty { sheet { list } }
+            else if a.call == .off { if !t.mind.ready { sheet { connect } } else if let n = a.newest { sheet { only(n) } } else if a.lines.isEmpty, !a.speaks { sheet { ideas } } }
             if a.call != .off { CallView().modifier(Pill()) }
             else { HStack(spacing: 9) {
                 Orb(busy: a.busy || a.hearing, size: 22)
                 if a.speaks { Text(a.busy ? "Working" : a.lines.isEmpty ? "Talk to \(Assistant.name)" : "Call ended").font(.system(size: 13.5, weight: .medium)).lineLimit(1).fixedSize(); Spacer(minLength: 0) }
                 else { TextField("", text: $a.words, prompt: Text(a.lines.isEmpty ? "What should I do?" : "Anything else?").foregroundStyle(.white.opacity(0.6))).textFieldStyle(.plain).font(.system(size: 13.5, weight: .medium)).focused($typing).onSubmit { a.send() }.accessibilityLabel("What should I do?") }
                 if t.mind.ready, !a.speaks { model }
+                if !a.lines.isEmpty { button("text.bubble", a.chat ? "Hide the conversation" : "Show the conversation", a.chat) { a.chat.toggle() } }
                 if a.speaks { button("gearshape", "Assistant settings", false) { a.hide(); MainWindow.shared.show(.assistant) }; button("mic.fill", "Talk", true) { a.startCall() } }
                 if a.busy { button("stop.fill", "Stop", false) { a.stop() } }
-            }.padding(.leading, 11).padding(.trailing, 7).frame(width: a.speaks ? (a.busy ? 240 : 210) : 320, height: 42).modifier(Pill()) }
-        }.padding(20).frame(width: Assistant.size.width, height: Assistant.size.height).foregroundStyle(.white).environment(\.colorScheme, .dark).animation(Island.calm ? nil : .spring(response: 0.32, dampingFraction: 0.88), value: a.lines).animation(.easeOut(duration: 0.18), value: a.question).animation(Island.calm ? nil : .spring(response: 0.36, dampingFraction: 0.86), value: a.call == .off).onAppear { typing = true }
+            }.padding(.leading, 11).padding(.trailing, 7).frame(width: a.speaks ? (a.busy ? 240 : 210) + (a.lines.isEmpty ? 0 : 37) : 320, height: 42).modifier(Pill()) }
+        }.padding(20).frame(width: Assistant.size.width, height: Assistant.size.height).foregroundStyle(.white).environment(\.colorScheme, .dark).animation(Island.calm ? nil : .spring(response: 0.32, dampingFraction: 0.88), value: a.lines).animation(.easeOut(duration: 0.18), value: a.question).animation(Island.calm ? nil : .spring(response: 0.32, dampingFraction: 0.88), value: a.chat).animation(Island.calm ? nil : .spring(response: 0.36, dampingFraction: 0.86), value: a.call == .off).onAppear { typing = true }
     }
     private struct Pill: ViewModifier { func body(content: Content) -> some View { content.background { LiquidPane(corner: 21) } } }
     private func sheet<C: View>(@ViewBuilder _ c: () -> C) -> some View { c().frame(width: 330).background { LiquidPane(corner: 24, pool: 0.42) }.transition(.opacity.combined(with: .scale(scale: 0.95, anchor: .bottom))) }
@@ -291,8 +297,9 @@ struct AssistantView: View {
     }
     private var connect: some View { HStack(spacing: 12) { VStack(alignment: .leading, spacing: 2) { Text("Connect an AI first").font(.system(size: 14, weight: .semibold)); Text("Gemini or Ollama, with your own key").font(.system(size: 12.5)).foregroundStyle(.white.opacity(0.72)) }; Spacer(); pill("Connect", true) { a.hide(); MainWindow.shared.show(.assistant) } }.padding(14) }
     private var ideas: some View { VStack(alignment: .leading, spacing: 2) { ForEach(Self.ideas, id: \.self) { s in Button { a.send(s) } label: { HStack(spacing: 10) { Image(systemName: "arrow.up.right").font(.system(size: 11, weight: .semibold)).opacity(0.55); Text(s).font(.system(size: 13.5)); Spacer() }.foregroundStyle(.white.opacity(0.85)).padding(.horizontal, 10).frame(height: 32).contentShape(Rectangle()) }.buttonStyle(Press()) } }.padding(10) }
+    @ViewBuilder private func only(_ l: Assistant.Line) -> some View { if l.text.count > 420 || l.text.filter({ $0 == "\n" }).count > 8 { ScrollView(showsIndicators: false) { row(l).padding(14).frame(maxWidth: .infinity, alignment: .leading) }.frame(height: 250) } else { row(l).padding(14).frame(maxWidth: .infinity, alignment: .leading) } }
     private var list: some View {
-        ScrollViewReader { r in ScrollView(showsIndicators: false) { VStack(alignment: .leading, spacing: 10) { ForEach(a.lines) { row($0).id($0.id) } }.padding(14).frame(maxWidth: .infinity, alignment: .leading) }.frame(maxHeight: 250).fixedSize(horizontal: false, vertical: a.lines.count < 5 && a.lines.map(\.text.count).reduce(0, +) < 500).onChange(of: a.lines) { _, l in if let i = l.last?.id { withAnimation { r.scrollTo(i, anchor: .bottom) } } } }
+        ScrollViewReader { r in ScrollView(showsIndicators: false) { VStack(alignment: .leading, spacing: 10) { ForEach(a.lines) { row($0).id($0.id) } }.padding(14).frame(maxWidth: .infinity, alignment: .leading) }.frame(maxHeight: 250).fixedSize(horizontal: false, vertical: a.lines.count < 5 && a.lines.map(\.text.count).reduce(0, +) < 500).onChange(of: a.lines) { _, l in if let i = l.last?.id { withAnimation { r.scrollTo(i, anchor: .bottom) } } }.onAppear { if let i = a.lines.last?.id { r.scrollTo(i, anchor: .bottom) } } }
     }
     @ViewBuilder private func row(_ l: Assistant.Line) -> some View {
         switch l.who {

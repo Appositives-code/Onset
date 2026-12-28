@@ -4,8 +4,8 @@ import NaturalLanguage
 /// Google turns speech into words and words into speech. This Mac only records and plays, so talking costs it next to nothing.
 enum Speech {
     static let hears = "gemini-transcribe-1", says = "gemini-3.8-flash-lite-tts"
-    /// One of Google's own voices.
-    static let voice = "Algieba"
+    /// One of Google's own voices: low and level, for a butler who is never surprised.
+    static let voice = "Charon"
     static func words(_ s: [Int16], key: String) async throws -> String {
         let part: [String: Any] = ["inlineData": ["mimeType": "audio/wav", "data": wav(s).base64EncodedString()]]
         return heard(try await Wire.ask(.gemini, Wire.google(hears, "generateContent", key: key, ["contents": [["role": "user", "parts": [part]] as [String: Any]]])))
@@ -15,7 +15,7 @@ enum Speech {
     }
     private static func parts(_ o: [String: Any]) -> [[String: Any]] { ((o["candidates"] as? [[String: Any]])?.first?["content"] as? [String: Any])?["parts"] as? [[String: Any]] ?? [] }
     static func body(_ t: String) -> [String: Any] {
-        let english = NLLanguageRecognizer.dominantLanguage(for: t) == .english, how = "calm, composed and precise" + (english ? ", with a soft British accent" : "")
+        let english = NLLanguageRecognizer.dominantLanguage(for: t) == .english, how = "low, calm, composed and precise, quietly confident and a little dry" + (english ? ", with a refined British accent" : "")
         return ["contents": [["role": "user", "parts": [["text": t, "speech_metadata": ["style": how]] as [String: Any]]] as [String: Any]], "generationConfig": ["responseModalities": ["AUDIO"], "speechConfig": ["voiceConfig": ["voice": voice]]] as [String: Any]]
     }
     /// The answer as sound, piece by piece, so it starts before all of it is made.

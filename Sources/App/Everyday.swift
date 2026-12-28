@@ -67,7 +67,7 @@ final class CommandBar: ObservableObject {
             if has("clips"), q.count > 2 { out += Clipboard.shared.clips.filter { $0.text.localizedStandardContains(q) || $0.label?.localizedStandardContains(q) == true }.prefix(3).map { c in Command(id: "clip:\(c.id)", title: c.label ?? String(c.line.prefix(80)), note: "Clipboard", symbol: "doc.on.clipboard", score: 250) { ClipWindow.shared.use(c) } } }
             if has("emoji"), q.count > 1 { out += Emoji.find(q).prefix(3).map(Self.emoji) }
             if q.hasPrefix("http://") || q.hasPrefix("https://") || q.range(of: "^[a-z0-9-]+(\\.[a-z0-9-]+)+(/\\S*)?$", options: [.regularExpression, .caseInsensitive]) != nil, let u = URL(string: q.contains("://") ? q : "https://" + q) { out.append(Command(id: "url", title: "Open \(q)", note: "Website", symbol: "safari", score: 800) { NSWorkspace.shared.open(u) }) }
-            if has("web"), let e = q.addingPercentEncoding(withAllowedCharacters: .alphanumerics), let u = URL(string: "https://duckduckgo.com/?q=" + e) { out.append(Command(id: "web", title: "Search the web for “\(q)”", note: "DuckDuckGo", symbol: "magnifyingglass", score: -500) { NSWorkspace.shared.open(u) }) }
+            if has("web"), let u = Skill.google(q) { out.append(Command(id: "web", title: "Search the web for “\(q)”", note: "Google", symbol: "magnifyingglass", score: -500) { NSWorkspace.shared.open(u) }) }
         }
         list = Array(out.sorted { $0.score > $1.score }.prefix(40)); index = min(index, max(0, list.count - 1)); if has("files") { lookForFiles(q) }
     }
