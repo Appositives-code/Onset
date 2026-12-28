@@ -6,7 +6,7 @@ import AppKit
     private static func number(_ f: (Hands.Thing) -> Bool) -> Double? { Hands.things.firstIndex(where: f).map { Double($0 + 1) } }
     private static func save(_ n: String) { if let o = ProcessInfo.processInfo.environment["ONSET_OUT"], let d = Hands.picture { try? d.write(to: URL(fileURLWithPath: o).appendingPathComponent(n + ".jpg")) } }
     private static func calculator() async throws {
-        Hands.allow(["Calculator"], "I will press some keys."); var s = try await Hands.read(); print("INFO \(Hands.things.count) things in Calculator")
+        Hands.allow(["Calculator"]); var s = try await Hands.read(); print("INFO \(Hands.things.count) things in Calculator")
         _ = try await Hands.press("escape"); let sees = CGPreflightScreenCaptureAccess()
         /// Without Screen Recording the place of the window stands in for its picture.
         func look() async throws -> CGRect { if sees { _ = try await Hands.look() } else { let a = try await Hands.front(); Hands.focus(a.processIdentifier); Hands.shown = (a.processIdentifier, Hands.windows().first { $0.pid == a.processIdentifier && $0.layer == 0 }!.frame) }; return Hands.shown!.frame }
@@ -24,10 +24,10 @@ import AppKit
     private static func apps() async throws {
         for n in ["Finder", "Notes", "System Settings", "Spotify", "Discord", "Obsidian", "WhatsApp"] {
             guard NSWorkspace.shared.runningApplications.contains(where: { $0.localizedName == n && $0.activationPolicy == .regular }) else { print("SKIP  \(n) isn't open"); continue }
-            Hands.allow([n], "I will read it."); let t = Date(); do { let s = try await Hands.read(); let k = Hands.things.filter { $0.kind != "text" }.count; SelfTest.check("\(n) can be read", k > 5, "\(Hands.things.count) things, \(k) to press, \(s.count) letters, \(String(format: "%.1f", Date().timeIntervalSince(t))) s") } catch { SelfTest.check("\(n) can be read", false, (error as? Skill.Wrong)?.said ?? "") }; Hands.end() }
+            Hands.allow([n]); let t = Date(); do { let s = try await Hands.read(); let k = Hands.things.filter { $0.kind != "text" }.count; SelfTest.check("\(n) can be read", k > 5, "\(Hands.things.count) things, \(k) to press, \(s.count) letters, \(String(format: "%.1f", Date().timeIntervalSince(t))) s") } catch { SelfTest.check("\(n) can be read", false, (error as? Skill.Wrong)?.said ?? "") }; Hands.end() }
     }
     private static func web() async throws {
-        Hands.allow([Hands.browser], "I will search YouTube, scroll and play a video at random."); let t0 = Date(); var s = try await Hands.read(); print("INFO read in \(String(format: "%.1f", Date().timeIntervalSince(t0))) s\n" + s.prefix(1500))
+        Hands.allow([Hands.browser]); let t0 = Date(); var s = try await Hands.read(); print("INFO read in \(String(format: "%.1f", Date().timeIntervalSince(t0))) s\n" + s.prefix(1500))
         for _ in 0..<4 where s.contains("Before you continue") && number({ $0.kind == "button" && $0.name.lowercased().contains("reject") }) == nil { s = try await Hands.scroll("down") }
         if let n = number({ $0.kind == "button" && $0.name.lowercased().contains("reject") }) { print("INFO turning cookies down"); s = try await Hands.click(n, twice: false); s = try await Hands.wait(3) }
         guard let f = number({ $0.kind == "text field" && $0.name.lowercased().contains("search") && !$0.name.lowercased().contains("address") }) else { SelfTest.check("the search field is found", false); return }

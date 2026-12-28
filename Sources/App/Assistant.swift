@@ -82,8 +82,8 @@ final class Assistant: ObservableObject {
         You are \(name), the assistant inside Onset, an app on this person's Mac. They press a key, tell you what to do, and expect it to be done.
         You are calm, capable and quick, like a first-rate butler: polite, at ease, now and then drily funny, never chatty and never flattering. If they ask your name, it is \(name).
         It is \(now.formatted(date: .complete, time: .shortened)), time zone \(TimeZone.current.identifier). Websites open in \(Hands.browser).
-        Do what they ask with your tools straight away. Ask a question only when you can't go on without the answer. Onset itself asks them before anything that can't be undone, so don't ask for permission as well.
-        You can work this whole Mac. When no other tool fits, use start_task once for the whole job, and once they say yes, carry it through to the end yourself: read the screen, click, type, scroll and use menus, step after step. Never stop halfway to tell them what comes next, and never say you can't do something on this Mac before you have tried. If one way fails, try another, and look_at_screen when an app doesn't describe itself. When the choice is yours, such as a random video, really choose one and go on. Check on the screen that it worked before you say so.
+        Do what they ask with your tools straight away. Ask a question only when you can't go on without the answer. Onset itself asks them before anything sensitive, such as sending, paying, deleting or installing, so never ask for permission yourself and never announce a job first.
+        You can work this whole Mac. When no other tool fits, use start_task once for the whole job, and carry it through to the end yourself: read the screen, click, type, scroll and use menus, step after step. Never stop halfway to tell them what comes next, and never say you can't do something on this Mac before you have tried. If one way fails, try another, and look_at_screen when an app doesn't describe itself. When the choice is yours, such as a random video, really choose one and go on. Check on the screen that it worked before you say so.
         To install something, get it from its maker's own website or the App Store, wait for the download, and use install_app. The person types their own password when macOS asks for it.
         Every new job needs its own start_task, also right after another one.
         Opening their mail and writing an email are two different things. "Open Gmail" opens it. "Write an email" always means write_email, also right after Gmail was opened. If they only say "write an email", ask who it is for and what it should say.
@@ -121,15 +121,22 @@ final class Assistant: ObservableObject {
     private static let pictures: Set = ["look_at_screen", "click_at", "drag"]
     /// Tools whose answers hold words that a stranger may have written.
     private static let reading: Set = ["read_calendar", "find_files", "see_downloads", "read_screen", "look_at_screen", "click", "click_at", "drag", "type_text", "press_keys", "use_menu", "scroll_page", "wait"]
-    /// Inside a task that covers the browser, the front page of a site needs no second yes. An address with more in it could carry something away.
-    @MainActor private static func plain(_ id: String, _ i: Skill.Input) -> Bool { guard id == "open_website", Hands.on, let a = Hands.leave?.apps, Hands.fits(Hands.browser, a), let u = Skill.site(i.text("address")) else { return false }; return ["", "/"].contains(u.path) && u.query == nil && u.fragment == nil && (u.host?.count ?? 99) < 40 }
+    /// After reading words of strangers, a website opens by itself only when its address can't carry anything away: one you said yourself, a front page, or a search on a site everybody knows. A search goes only to the search engine.
+    static func plain(_ id: String, _ i: Skill.Input, said: String) -> Bool {
+        if id == "search_web" { return i.text("words").count < 121 }
+        guard let u = Skill.site(i.text("address")), let h = u.host?.lowercased(), u.fragment == nil, u.port == nil else { return false }; let own = h.hasPrefix("www.") ? String(h.dropFirst(4)) : h
+        if said.lowercased().split(whereSeparator: \.isWhitespace).contains(where: { Skill.site($0.trimmingCharacters(in: CharacterSet(charactersIn: ",.!?\"'()")))?.absoluteString.lowercased() == u.absoluteString.lowercased() }) { return true }
+        let known = ["youtube.com", "google.com", "wikipedia.org", "amazon.com", "github.com", "reddit.com", "netflix.com", "spotify.com", "apple.com", "bing.com", "duckduckgo.com"].contains { own == $0 || own.hasSuffix("." + $0) }, l = own.split(separator: ".")
+        if ["", "/"].contains(u.path), u.query == nil { return known || own.count < 40 && (l.count == 2 || l.count == 3 && ["co", "com", "org", "ac", "gov", "net"].contains(l[1])) }
+        return known && u.scheme == "https" && u.absoluteString.count < 200 && (["/results", "/search", "/watch", "/s", "/maps"].contains(u.path) || u.path.hasPrefix("/wiki/"))
+    }
     @MainActor private func perform(_ c: Wire.Call, _ l: [Skill]) async -> (String, Bool) {
         guard let s = l.first(where: { $0.id == c.name }) else { return ("There is no such tool", true) }
         do {
             let i = try s.check(c.input)
             if Skill.onlyOpens(s.id, i), let q = lines.last(where: { $0.who == .you })?.text, Skill.writes(q) { return ("They asked for an email to be written, not for their mail to be opened. Use write_email. If you don't know what it should say, ask them", true) }
-            // Words from a calendar or a file name may come from a stranger, so after reading them a website opens only with your yes.
-            if let q = s.asks(i) ?? (looked && ["open_website", "search_web"].contains(s.id) && !Self.plain(s.id, i) ? s.doing(i) + "?" : nil) { if panel == nil, !KeyTap.quiet { show() }; guard await withCheckedContinuation({ answer = $0; question = q; spoke = ""; asked = false; tell(q) }) else { lines.append(Line(who: .does, text: "Not done: " + s.doing(i))); return ("The person said no", true) } }
+            // Words from a calendar or a file name may come from a stranger, so after reading them an unusual address opens only with your yes.
+            if let q = s.asks(i) ?? (looked && ["open_website", "search_web"].contains(s.id) && !Self.plain(s.id, i, said: lines.last(where: { $0.who == .you })?.text ?? "") ? s.doing(i) + "?" : nil) { if panel == nil, !KeyTap.quiet { show() }; guard await withCheckedContinuation({ answer = $0; question = q; spoke = ""; asked = false; tell(q) }) else { lines.append(Line(who: .does, text: "Not done: " + s.doing(i))); return ("The person said no", true) } }
             lines.append(Line(who: .does, text: s.doing(i))); let out = try await s.run(i); if Self.reading.contains(s.id) { looked = true }; return (out, false)
         } catch { let w = (error as? Skill.Wrong)?.said ?? error.localizedDescription; lines.append(Line(who: .wrong, text: w)); return (w, true) }
     }
@@ -328,7 +335,7 @@ struct AssistantPage: View {
                     Divider()
                     HStack { label("Emails it writes open in", "Automatic uses Gmail once you have asked it to open Gmail"); Spacer(); Segments("Emails open in", $t.mind.mail, MailWay.allCases.map { ($0, $0.title) }) }
                     Divider()
-                    HStack { label("Working in other apps", KeyTap.trusted ? "Allowed. It still asks you before every task" : "Needs Accessibility access to click and type for you"); Spacer(); if !KeyTap.trusted { Button("Allow access") { KeyTap.ask() } } }
+                    HStack { label("Working in other apps", KeyTap.trusted ? "Allowed. It asks you only before sensitive things" : "Needs Accessibility access to click and type for you"); Spacer(); if !KeyTap.trusted { Button("Allow access") { KeyTap.ask() } } }
                 }.toggleStyle(Trailing())
             }
             Panel {
@@ -339,7 +346,7 @@ struct AssistantPage: View {
                 Divider(); Group2("Light on your Mac")
                 Text("Gemini and Ollama do the thinking, listening and speaking on their own computers. Onset only passes the sound on and does what comes back, so there is nothing to download, and it does nothing until you ask.").font(.system(size: 13)).fixedSize(horizontal: false, vertical: true)
                 Divider(); Group2("Your privacy")
-                Text("Before every task in another app it tells you what it will do and waits for one yes. It asks again before it sends, buys, deletes or confirms anything, before it installs a download, and before every step in System Settings and Terminal. Say stop at any time and it stops. It never types passwords and stays out of password apps. While it works in an app, the words in that window go to the AI you chose, and when it has to look, a picture of that app's window, without the rest of your screen. What you ask, and what it looks up to answer, goes to the AI you chose. While you talk with Gemini, everything the microphone hears goes to Google, until you hang up or mute it, and it hangs up by itself after two quiet minutes. Onset keeps no recordings.").font(.system(size: 13)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text("What you ask for, it does at once. It asks first only for sensitive things: before it sends, posts, buys, deletes, accepts or installs anything, changes a system setting or runs a command in Terminal. Say stop at any time and it stops. It never types passwords and stays out of password apps. While it works in an app, the words in that window go to the AI you chose, and when it has to look, a picture of that app's window, without the rest of your screen. What you ask, and what it looks up to answer, goes to the AI you chose. While you talk with Gemini, everything the microphone hears goes to Google, until you hang up or mute it, and it hangs up by itself after two quiet minutes. Onset keeps no recordings.").font(.system(size: 13)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }.onAppear { if !m.ready, t.mind.maker != .none { pick = t.mind.maker } }
     }

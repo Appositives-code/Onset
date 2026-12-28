@@ -39,10 +39,11 @@ extension Hands {
         return "Click “\(real.isEmpty || real.count > 80 ? what : real)” in \(app)?"
     }
     static func clickAt(_ x: Double, _ y: Double, _ how: String, _ what: String) async throws -> String {
-        try await same(); let p = try place(x, y); guard !under(p, shown?.pid ?? 0).secret else { throw Skill.Wrong(said: "That is a password field. The person has to do that") }
+        ready = false; try await same(); let p = try place(x, y); guard !under(p, shown?.pid ?? 0).secret else { throw Skill.Wrong(said: "That is a password field. The person has to do that") }
         try tap(p, how == "twice" ? 2 : 1, right: how == "right"); return try await seen("Clicked \(what).")
     }
     static func drag(_ a: (Double, Double), _ b: (Double, Double)) async throws -> String {
+        ready = false
         try await same(); let p = try place(a.0, a.1), q = try place(b.0, b.1); try clear(p); try clear(q); let was = CGEvent(source: nil)?.location
         var last = p
         func send(_ t: CGEventType, _ at: CGPoint) { let e = CGEvent(mouseEventSource: nil, mouseType: t, mouseCursorPosition: at, mouseButton: .left); if t != .mouseMoved { e?.setIntegerValueField(.mouseEventClickState, value: 1) }; e?.setIntegerValueField(.mouseEventDeltaX, value: Int64((at.x - last.x).rounded())); e?.setIntegerValueField(.mouseEventDeltaY, value: Int64((at.y - last.y).rounded())); e?.setIntegerValueField(.eventSourceUserData, value: Keyboard.mark); last = at; e?.post(tap: .cghidEventTap) }

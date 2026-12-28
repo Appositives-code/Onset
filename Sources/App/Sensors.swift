@@ -42,6 +42,18 @@ final class SMC {
     }
     /// One number for a chip with dozens of sensors: the middle of its warmest quarter, so a single odd reading doesn't decide it.
     static func warm(_ v: [Double]) -> Double? { let s = v.sorted(by: >), n = max(1, s.count / 4); return s.isEmpty ? nil : s[n / 2] }
+    /// The second way on Apple silicon, for a chip whose SMC names are new: macOS's own list. pACC and eACC are the processor's cores. Without them, tdie is the whole chip, which then stands for the processor. tcal is a fixed number and not a temperature.
+    static func listed(_ all: [(name: String, value: Double)]) -> [Sensor] {
+        let real = all.filter { $0.value > 5 && $0.value < 130 }
+        var cpu = real.filter { $0.name.contains("ACC MTR") }; if cpu.isEmpty { cpu = real.filter { $0.name.contains("tdie") } }
+        let gpu = real.filter { $0.name.hasPrefix("GPU MTR") }
+        return cpu.enumerated().map { Sensor(id: "cpu\($0)", name: "CPU sensor \($0 + 1)", group: .cpu, value: $1.value) } + gpu.enumerated().map { Sensor(id: "gpu\($0)", name: "GPU sensor \($0 + 1)", group: .gpu, value: $1.value) }
+    }
+    /// Adds from macOS's list only what the SMC left out.
+    static func filled(_ out: [Sensor], _ list: () -> [(name: String, value: Double)]) -> [Sensor] {
+        let gone = [Sensor.Group.cpu, .gpu].filter { g in !out.contains { $0.group == g } }
+        return gone.isEmpty ? out : (listed(list()).filter { gone.contains($0.group) } + out).sorted { $0.group.order < $1.group.order }
+    }
     private func scan() {
         scanned = true
         guard onset_smc_open() == 0 else { return }
@@ -74,6 +86,9 @@ final class SMC {
         func now(_ k: String) -> Double? { var x = 0.0; return temps.contains { $0.key == k } && onset_smc_read(k, &x, nil) == 0 && x > 5 && x < 130 ? x : nil }
         let quick = all ? nil : Self.processor(now), quickGPU = quick == nil ? nil : Self.graphics(now)
         if quick == nil { for t in temps where (all || t.group == .cpu || t.group == .gpu) && onset_smc_read(t.key, &v, nil) == 0 && v > 5 && v < 130 { out.append(Sensor(id: t.key, name: t.name, group: t.group, value: v)) } }
+        #if arch(arm64)
+        out = Self.filled(out) { var l: [(name: String, value: Double)] = []; onset_warmth { l.append(($0, $1)) }; return l }
+        #endif
         func at(_ k: String) -> Double? { out.first { $0.id == k }?.value }
         let cores = out.filter { $0.group == .cpu && $0.name.hasPrefix("Core ") }.map(\.value)
         let armCPU = out.filter { $0.name.hasPrefix("CPU sensor") }.map(\.value), armGPU = out.filter { $0.group == .gpu }.map(\.value)
