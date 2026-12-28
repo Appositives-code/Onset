@@ -1,5 +1,21 @@
 # Changelog
 
+## 3.2.2
+
+**Orson listens better**
+- A short pause no longer ends your sentence. Orson waits almost a second instead of half of one, so it answers a little later.
+- The start of your first word is kept, and so is what you say while it is still connecting.
+- Google gets the languages your Mac is set to and a fixed list of well-known names, such as Obsidian and DaVinci Resolve, so those are misheard less.
+- When Orson isn't sure what you said, it asks instead of guessing.
+
+**A quieter pill**
+- The conversation stays out of sight until you click the chat button. Another click hides it, and the call goes on.
+- Without it you see only what Orson is doing, a question that needs your yes, and anything that went wrong. If you type, you still see the newest answer.
+
+**Also**
+- A new voice for Orson: lower and calmer, like a British butler.
+- Web searches from Orson and the command bar go to Google instead of DuckDuckGo, in your default browser.
+
 ## 3.2.1
 
 **Orson asks less**
