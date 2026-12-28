@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.2.1
+
+**Orson asks less**
+- Orson gets on with what you ask, without a question before every job.
+- It asks first only for sensitive things: before it sends, posts, buys, deletes, accepts or installs anything, changes a system setting, or runs a command in Terminal.
+- Making and moving files, calendar events, closing apps, new lines in notes and moving around in System Settings no longer need a yes.
+- After it has read a page or a message, it still asks before opening an unusual web address, because the address could carry something away. Say "stop" at any time and it stops.
+
+**Macs with an M chip**
+- A second way to read temperatures, from macOS's own list of sensors, for chips whose sensors have new names. Not tried on a real M chip yet.
+
 ## 3.2.0
 
 **Meet Orson**

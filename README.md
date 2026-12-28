@@ -32,7 +32,7 @@ Onset puts your music and a shelf for your files at the top of your Mac's screen
 - Press a key, type or say what you want, and Onset does it: write an email, open or quit an app, add an event, find a file, set a timer, control the music, or run any Onset tool
 - Connect Gemini or Ollama with your own key, and choose the model. Both work on their own computers, so there is nothing to download and your Mac stays quick
 - With Gemini you talk: it listens as soon as it opens, answers aloud, and you can talk over it. With Ollama you type
-- It is called Orson, and does whole jobs in your apps: it reads the window or looks at it, clicks, types, scrolls, drags, uses menus, and makes, moves or trashes files. Before each job it says what it will do and waits for one yes. It asks again before a button such as Send, Buy or Delete
+- It is called Orson, and does whole jobs in your apps: it reads the window or looks at it, clicks, types, scrolls, drags, uses menus, and makes, moves or trashes files. It gets on with what you ask, and asks first only for sensitive things: sending, posting, buying, deleting, accepting, installing, changing a system setting or running a command
 - It installs apps from a download, after macOS has checked them and you have said yes
 - It never reads or fills in password fields, and stays out of password apps
 
