@@ -26,7 +26,7 @@ final class Assistant: ObservableObject {
     @Published private(set) var level: CGFloat = 0
     private var heardAt = Date(); private let voice = Voice()
     // The live call: one open line, and one engine for the microphone and the speaker.
-    private var phone: Phone?, talker: Talker?, yours: UUID?, theirs: UUID?, spoke = "", asked = false, whole = true, drop = false, steps: Task<Void, Never>?, withdrawn: Set<String> = [], judge: DispatchWorkItem?, pause: DispatchWorkItem?, watch: Timer?, last: String?, asking: ((String) -> Void)?, oldWay = false, cutShort = false
+    private var phone: Phone?, talker: Talker?, yours: UUID?, theirs: UUID?, spoke = "", asked = false, whole = true, drop = false, steps: Task<Void, Never>?, withdrawn: Set<String> = [], judge: DispatchWorkItem?, pause: DispatchWorkItem?, watch: Timer?, eyes: Timer?, peeking = false, last: String?, asking: ((String) -> Void)?, oldWay = false, cutShort = false
     var live: Bool { phone != nil }
     /// For checks: a live call without a microphone or a speaker.
     var pretend = false
@@ -58,6 +58,11 @@ final class Assistant: ObservableObject {
     func clear(at c: CGPoint) { guard let p = panel, p.frame.contains(NSPoint(x: c.x, y: (NSScreen.screens.first?.frame.maxY ?? 0) - c.y)) else { return }; p.ignoresMouseEvents = true; DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak p] in p?.ignoresMouseEvents = false } }
     func clear() { stop(); chat = false; lines = []; talk = []; looked = false; words = ""; last = nil }
     func stop() { MainActor.assumeIsolated { Hands.end() }; decide(false); work?.cancel(); work = nil; busy = false }
+    /// Escape twice: the job ends where it is, and a call goes on.
+    func halt() {
+        guard live else { stop(); lines.append(Line(who: .does, text: "Stopped")); return }
+        if question != nil { decide(false) }; MainActor.assumeIsolated { Hands.end() }; quiet(); lines.append(Line(who: .does, text: "Stopped")); phone?.note("Onset says: they stopped this job by hand. Do nothing more, say nothing, and wait for what they want."); if steps == nil { rest() }
+    }
     func decide(_ yes: Bool) { judge?.cancel(); if question != nil, call == .speaking || call == .listening { quiet(); voice.stop(); ear.stop(); hearing = false; level = 0; words = ""; call = .thinking }; let a = answer; answer = nil; question = nil; a?.resume(returning: yes) }
 
     // MARK: Connecting
@@ -87,7 +92,7 @@ final class Assistant: ObservableObject {
         You are calm, capable and quick, like a first-rate butler: polite, at ease, now and then drily funny, never chatty and never flattering. If they ask your name, it is \(name).
         It is \(now.formatted(date: .complete, time: .shortened)), time zone \(TimeZone.current.identifier). Websites open in \(Hands.browser).
         Do what they ask with your tools straight away. Ask a question only when you can't go on without the answer. Onset itself asks them before anything sensitive, such as sending, paying, deleting or installing, so never ask for permission yourself and never announce a job first.
-        You can work this whole Mac. When no other tool fits, use start_task once for the whole job, and carry it through to the end yourself: read the screen, click, type, scroll and use menus, step after step. Never stop halfway to tell them what comes next, and never say you can't do something on this Mac before you have tried. If one way fails, try another, and look_at_screen when an app doesn't describe itself. When the choice is yours, such as a random video, really choose one and go on. Check on the screen that it worked before you say so.
+        You can work this whole Mac. When no other tool fits, use start_task once for the whole job, and carry it through to the end yourself: read the screen, click, type, scroll and use menus, step after step, and several steps at once with do_steps whenever you know them. Never stop halfway to tell them what comes next, and never say you can't do something on this Mac before you have tried. If one way fails, try another, and look_at_screen when an app doesn't describe itself. When the choice is yours, such as a random video, really choose one and go on. Check on the screen that it worked before you say so.
         To install something, get it from its maker's own website or the App Store, wait for the download, and use install_app. The person types their own password when macOS asks for it.
         Every new job needs its own start_task, also right after another one.
         Opening their mail and writing an email are two different things. "Open Gmail" opens it. "Write an email" always means write_email, also right after Gmail was opened. If they only say "write an email", ask who it is for and what it should say.
@@ -124,7 +129,7 @@ final class Assistant: ObservableObject {
     /// Tools that only make sense to somebody who can see a picture.
     private static let pictures: Set = ["look_at_screen", "click_at", "drag"]
     /// Tools whose answers hold words that a stranger may have written.
-    private static let reading: Set = ["read_calendar", "find_files", "see_downloads", "read_screen", "look_at_screen", "click", "click_at", "drag", "type_text", "press_keys", "use_menu", "scroll_page", "wait"]
+    private static let reading: Set = ["read_calendar", "find_files", "see_downloads", "read_screen", "look_at_screen", "click", "click_at", "drag", "do_steps", "type_text", "press_keys", "use_menu", "scroll_page", "wait"]
     /// After reading words of strangers, a website opens by itself only when its address can't carry anything away: one you said yourself, a front page, or a search on a site everybody knows. A search goes only to the search engine.
     static func plain(_ id: String, _ i: Skill.Input, said: String) -> Bool {
         if id == "search_web" { return i.text("words").count < 121 }
@@ -201,6 +206,8 @@ final class Assistant: ObservableObject {
             t.began = { [weak self] in self?.hearing = true }; t.silent = { [weak self] in if let self, self.whole, self.call == .speaking { self.rest() } }
             t.trouble = { [weak self] w in self?.fail(w) }; t.start()
             let w = Timer(timeInterval: 10, repeats: true) { [weak self] _ in guard let self, self.live, self.call == .listening, Date().timeIntervalSince(self.heardAt) > 120 else { return }; self.fail(nil) }; w.tolerance = 3; RunLoop.main.add(w, forMode: .common); watch = w
+            // While it works in an app it sees that window live, as often as Google takes pictures.
+            let y = Timer(timeInterval: 1, repeats: true) { [weak self, weak p] _ in MainActor.assumeIsolated { guard let self, let p, self.phone === p, self.call != .joining, Hands.on, !self.peeking else { return }; self.peeking = true; Task { @MainActor [weak self, weak p] in let d = await Hands.glance(); guard let self else { return }; self.peeking = false; if let d, let p, self.phone === p { p.see(d) } } } }; y.tolerance = 0.2; RunLoop.main.add(y, forMode: .common); eyes = y
         }
         Task { @MainActor [weak self] in guard let self else { return }; let k = await secret(.gemini); guard phone === p else { return }; guard let k else { fail("Your key is missing. Connect Gemini again."); return }; p.open(key: k, system: Self.intro() + Self.spoken, skills: l, handle: last) }
     }
@@ -208,7 +215,7 @@ final class Assistant: ObservableObject {
     func newWay() { oldWay = false }
     /// Ends the call and says why. An open microphone shouldn't be forgotten, so silence ends it too.
     private func fail(_ why: String?) { stop(); endCall(); lines.append(why.map { Line(who: .wrong, text: $0) } ?? Line(who: .does, text: "The call ended after two quiet minutes")) }
-    private func leave() { guard let p = phone else { return }; last = p.handle ?? last; phone = nil; p.close(); talker?.stop(); talker = nil; steps?.cancel(); steps = nil; judge?.cancel(); pause?.cancel(); watch?.invalidate(); watch = nil; asking = nil; if question != nil { decide(false) } }
+    private func leave() { guard let p = phone else { return }; last = p.handle ?? last; phone = nil; p.close(); talker?.stop(); talker = nil; steps?.cancel(); steps = nil; judge?.cancel(); pause?.cancel(); watch?.invalidate(); watch = nil; eyes?.invalidate(); eyes = nil; asking = nil; if question != nil { decide(false) } }
     /// Stops the voice. What still comes of the same answer isn't played.
     private func quiet() { guard live else { return }; talker?.hush(); if !whole { drop = true } }
     private func rest() { heardAt = Date(); words = ""; call = .listening }

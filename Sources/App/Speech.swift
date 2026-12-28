@@ -131,7 +131,7 @@ final class Voice: NSObject, AVSpeechSynthesizerDelegate {
     private func finish() { let d = done; stop(); d?() }
     static func samples(_ d: Data) -> [Float] { d.withUnsafeBytes { r in (0..<d.count / 2).map { Float(Int16(littleEndian: r.loadUnaligned(fromByteOffset: $0 * 2, as: Int16.self))) / 32768 } } }
     private func play(_ d: Data, _ mine: Int) -> Bool {
-        if engine == nil { let e = AVAudioEngine(), p = AVAudioPlayerNode(); e.attach(p); e.connect(p, to: e.mainMixerNode, format: Self.form); do { try e.start() } catch { return false }; engine = e; player = p; p.play() }
+        if engine == nil { let e = AVAudioEngine(), p = AVAudioPlayerNode(); e.attach(p); e.connect(p, to: e.mainMixerNode, format: Self.form); do { try e.start() } catch { return false }; guard onset_play(p) else { e.stop(); return false }; engine = e; player = p }
         // A sample can be split over two pieces.
         odd += d; let n = odd.count / 2 * 2; let s = Self.samples(Data(odd.prefix(n))); odd = Data(odd.dropFirst(n)); guard !s.isEmpty, let b = AVAudioPCMBuffer(pcmFormat: Self.form, frameCapacity: AVAudioFrameCount(s.count)) else { return left > 0 }
         b.frameLength = b.frameCapacity; s.withUnsafeBufferPointer { b.floatChannelData![0].update(from: $0.baseAddress!, count: s.count) }; left += 1

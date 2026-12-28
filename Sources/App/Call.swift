@@ -5,7 +5,7 @@ struct CallView: View {
     @ObservedObject var a = Assistant.shared
     /// Where it stands, and what it is doing right now. What is said stays behind the chat button.
     private var state: String {
-        switch a.call { case .joining: return "Connecting"; case .listening: return a.muted ? "Muted" : "Listening"; case .thinking: return a.lines.last.flatMap { $0.who == .does ? $0.text : nil } ?? "Working on it"; case .speaking: return "Speaking"; default: return "" }
+        switch a.call { case .joining: return "Connecting"; case .listening: return a.muted ? "Muted" : a.live && !a.pretend && !a.hearing ? "Connecting" : "Listening"; case .thinking: return a.lines.last.flatMap { $0.who == .does ? $0.text : nil } ?? "Working on it"; case .speaking: return "Speaking"; default: return "" }
     }
     var body: some View {
         let s = state, loud = a.call == .listening ? a.level : a.call == .speaking ? 0.35 : 0
