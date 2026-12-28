@@ -190,3 +190,22 @@ NSData *onset_old_secret(NSString *n) {
 }
 void onset_drop_old_secret(NSString *n) { SecKeychainSetUserInteractionAllowed(false); SecItemDelete((__bridge CFDictionaryRef)old(n)); SecKeychainSetUserInteractionAllowed(true); }
 #pragma clang diagnostic pop
+
+void onset_warmth(void (^each)(NSString *, double)) {
+    static CFTypeRef client; static CFArrayRef parts; static dispatch_once_t once;
+    static CFTypeRef (*property)(CFTypeRef, CFStringRef), (*event)(CFTypeRef, int64_t, int32_t, int64_t); static double (*value)(CFTypeRef, int32_t);
+    dispatch_once(&once, ^{
+        CFTypeRef (*make)(CFAllocatorRef) = dlsym(RTLD_DEFAULT, "IOHIDEventSystemClientCreate");
+        void (*match)(CFTypeRef, CFDictionaryRef) = dlsym(RTLD_DEFAULT, "IOHIDEventSystemClientSetMatching");
+        CFArrayRef (*list)(CFTypeRef) = dlsym(RTLD_DEFAULT, "IOHIDEventSystemClientCopyServices");
+        property = dlsym(RTLD_DEFAULT, "IOHIDServiceClientCopyProperty"); event = dlsym(RTLD_DEFAULT, "IOHIDServiceClientCopyEvent"); value = dlsym(RTLD_DEFAULT, "IOHIDEventGetFloatValue");
+        if (!make || !match || !list || !property || !event || !value || !(client = make(kCFAllocatorDefault))) return;
+        match(client, (__bridge CFDictionaryRef)@{@"PrimaryUsagePage": @0xff00, @"PrimaryUsage": @5}); // Apple's own page, temperature sensors
+        parts = list(client);
+    });
+    for (CFIndex i = 0; parts && i < CFArrayGetCount(parts); i++) {
+        CFTypeRef s = CFArrayGetValueAtIndex(parts, i), e = event(s, 15, 0, 0); if (!e) continue; // 15 is a temperature
+        double v = value(e, 15 << 16); CFRelease(e);
+        id n = CFBridgingRelease(property(s, CFSTR("Product"))); if ([n isKindOfClass:NSString.class]) each(n, v);
+    }
+}

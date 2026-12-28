@@ -28,6 +28,8 @@ void  onset_mouse_linear(bool on);
 bool  onset_monitor_set(CGDirectDisplayID d, uint8_t code, uint16_t value);
 bool  onset_monitor_get(CGDirectDisplayID d, uint8_t code, uint16_t *value, uint16_t *top);
 void  onset_lock_screen(void);
+/// The temperature sensors macOS itself lists on Apple silicon, as name and degrees. Undocumented, so it is empty when a part of it is missing.
+void  onset_warmth(void (^_Nonnull each)(NSString *_Nonnull name, double degrees));
 /// Disconnects one display, or brings it back. macOS keeps it off even after the app has gone, so something has to bring it back.
 bool  onset_display_apart(CGDirectDisplayID d, bool off);
 
