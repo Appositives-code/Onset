@@ -1,13 +1,13 @@
-Onset 3.2.2 makes Orson, the assistant, listen better and stay out of the way. For the Mac app; the Windows app has not changed.
+Onset 3.2.3 fixes a crash in calls with Orson, the assistant, and the reason it heard you badly. For the Mac app; the Windows app has not changed.
 
 ## What's new
 
-- **Listens better.** A short pause no longer ends your sentence, your first words are kept while it connects, and well-known names such as Obsidian or DaVinci Resolve are misheard less. When Orson isn't sure, it asks instead of guessing. It answers a little later, because it waits for you to finish
-- **A quieter pill.** The conversation shows only after a click on the chat button, and the call goes on while you read
-- **A new voice.** Lower and calmer, like a British butler
-- **Google for searches,** instead of DuckDuckGo, in your default browser
+- **No more crash.** Onset could quit at the start of a call
+- **Hears you properly.** The part of macOS that takes out echo and noise never started on our test Mac. Now it does, and you can talk over Orson
+- **Works faster.** In a call it sees the window it works in live, and it can do several small steps in one go. It still asks before anything sensitive
+- **Escape twice stops a job,** and the call goes on
 
-The new listening settings and the voice have not been tried in a real call yet, and this version has not been run on an Apple silicon Mac yet.
+The microphone was tested on an Intel Mac. A whole call with Google has not been tried with this version yet, and neither has an Apple silicon Mac.
 
 Everything else is in [CHANGELOG.md](https://github.com/Appositives-code/Onset/blob/main/CHANGELOG.md).
 
