@@ -1,6 +1,7 @@
 #ifndef ONSET_SHIM_H
 #define ONSET_SHIM_H
 #import <Foundation/Foundation.h>
+#import <AVFAudio/AVFAudio.h>
 #import <CoreGraphics/CoreGraphics.h>
 #import <ApplicationServices/ApplicationServices.h>
 #import "smc.h"
@@ -30,6 +31,10 @@ bool  onset_monitor_get(CGDirectDisplayID d, uint8_t code, uint16_t *value, uint
 void  onset_lock_screen(void);
 /// The temperature sensors macOS itself lists on Apple silicon, as name and degrees. Undocumented, so it is empty when a part of it is missing.
 void  onset_warmth(void (^_Nonnull each)(NSString *_Nonnull name, double degrees));
+/// Starts a player of sounds. macOS throws the whole app out when its engine has just stopped, so this says no instead.
+bool  onset_play(AVAudioPlayerNode *_Nonnull p);
+/// Runs something of macOS's that may throw. Gives the reason, or nothing when it went well.
+NSString *_Nullable onset_try(void (NS_NOESCAPE ^_Nonnull what)(void));
 /// Disconnects one display, or brings it back. macOS keeps it off even after the app has gone, so something has to bring it back.
 bool  onset_display_apart(CGDirectDisplayID d, bool off);
 

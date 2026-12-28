@@ -209,3 +209,5 @@ void onset_warmth(void (^each)(NSString *, double)) {
         id n = CFBridgingRelease(property(s, CFSTR("Product"))); if ([n isKindOfClass:NSString.class]) each(n, v);
     }
 }
+bool onset_play(AVAudioPlayerNode *p) { @try { [p play]; return p.isPlaying; } @catch (NSException *e) { return false; } }
+NSString *onset_try(void (NS_NOESCAPE ^what)(void)) { @try { what(); return nil; } @catch (NSException *e) { return e.reason ?: e.name; } }
