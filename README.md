@@ -125,7 +125,7 @@ By default the only network request is the update check, which asks GitHub for t
 | Lyrics | lrclib.net | The song's title, artist, album and length |
 | Weather | open-meteo.com | The town you choose, or your approximate or exact location |
 | App updates | Each app's own update address and the App Store | The app's identifier, for App Store apps |
-| Assistant | Google or Ollama, whichever you connect | What you ask, and what it looks up to answer, such as events or file names. When you let it work in an app, also the words and buttons in that app's window, and a picture of that window when it has to look |
+| Assistant | Google or Ollama, whichever you connect | What you ask, and what it looks up to answer, such as events or file names. When you let it work in an app, also the words and buttons in that app's window, and a picture of that window when it has to look. In a call with Gemini it sees that window live until the job is done, at most one picture a second |
 | Live wallpapers | The National Park Service, ESO, ESA/Webb and ESA/Hubble, for the ones you look at or choose. | Nothing about you |
 | Speaking to the assistant | Google | Everything the microphone hears while the call is on, until you hang up or mute it, and which languages your Mac is set to |
 | Speed test | Apple | Test data |

@@ -1,5 +1,21 @@
 # Changelog
 
+## 3.2.3
+
+**Orson hears you properly**
+- Fixed: the part of macOS that takes out echo and background noise never started on the Mac this was tested on, so Orson heard the raw room, and nothing at all while it was talking. It now starts, and you can talk over Orson.
+- Orson answers a little sooner after you stop talking.
+- The pill says Connecting until the microphone really hears you.
+- When headphones connect or macOS stops the sound in the middle of a call, the call goes on.
+
+**No more crash**
+- Fixed: Onset could quit at the start of a call, when macOS stopped the sound in the same moment.
+
+**Orson works faster**
+- During a job in a call, Orson sees the window it works in live, at most one picture a second and only when something changed. It needs Screen Recording access, and it never sees password apps.
+- It can do up to eight small steps in one go, and waits less between steps. It still stops to ask before anything sensitive.
+- Press Escape twice to stop a job. The call goes on.
+
 ## 3.2.2
 
 **Orson listens better**
